@@ -56,32 +56,6 @@ Rules for mixed content:
 
 Planning metadata must not leak into branches, commit subjects, pull request titles or bodies, squash messages, tags, filenames, directories, identifiers, labels, or product-facing names. Derive the durable implementation outcome before creating delivery text.
 
-## Skills
-
-Skills are optional personal tooling installed from the [engineering playbook](https://github.com/acevedo-daniel/engineering-playbook); build and test commands do not require them.
-
-| Work | Skill |
-| --- | --- |
-| Plan a feature, phase, or refactor | `plan-implementation` |
-| Implement a planned task, fix, or feature | `implement-task` |
-| Write or repair tests | `write-tests` |
-| Set up or change CI or protect main | `setup-ci` |
-| Branch, commit, PR, or merge text | `git-delivery` |
-| Visual direction and design tokens | `define-design` |
-| Any visible UI change or visual review | `build-ui` |
-| Hand work to a teammate | `delegate-task` |
-| Audit this project against the playbook | `apply-playbook` |
-| Record a recurring agent mistake | `record-lesson` |
-
-A skill owns its procedure and output format. Do not duplicate those procedures in project documentation.
-
-## Delegation
-
-- **Issue language:** Spanish (see Language policy).
-- **Tracker:** none. One maintainer develops SGTA, working from the roadmap and local execution plans.
-
-Delegation is inactive until the user says teammates are back. When it resumes, mark a plan task `Delegable: yes` only when a teammate can complete it from the issue alone and no other task depends on it. Use `delegate-task` or the Task issue form; the skill owns issue drafting and creation. Create an issue only when explicitly requested. If an issue does not match the repository or its next step is unclear, comment on the issue and wait; sending the comment requires authorization from the user or the invoked delegation skill.
-
 ## Sources of truth
 
 ### Current state and evidence
@@ -99,6 +73,41 @@ Use existing decision documents instead of creating competing specifications. Up
 ### Local planning material
 
 `local-docs/` is a private boundary for planning, execution packets, screenshots, audits, and personal routing notes. It is not product authority and a fresh clone must remain understandable without it.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Verify (mirrors CI Gate) | `corepack pnpm verify` |
+| Template placeholder check | `corepack pnpm check:templates` |
+| Install | `corepack pnpm install --frozen-lockfile` |
+| Dev | `corepack pnpm dev` |
+| Migration check | `corepack pnpm db:check` |
+| Generate migrations | `corepack pnpm db:generate` |
+| Apply migrations | `corepack pnpm db:migrate` |
+| Bootstrap Admin | `corepack pnpm auth:bootstrap-admin` |
+| Import initial data (dry-run by default) | `corepack pnpm data:import` |
+| Verify initial data | `corepack pnpm data:verify` |
+| Review database query plans | `corepack pnpm db:query-audit` |
+| Lint | `corepack pnpm lint` |
+| Type check | `corepack pnpm typecheck` |
+| Unit/component tests | `corepack pnpm test` |
+| PostgreSQL integration tests | `corepack pnpm test:integration` |
+| E2E | `corepack pnpm test:e2e` |
+| Screenshots (README images) | `corepack pnpm screenshots` |
+| Review screenshots (every view, three widths) | `corepack pnpm screenshots:review` |
+| Production build | `corepack pnpm build` |
+
+The E2E browser may require `corepack pnpm exec playwright install chromium` once per environment.
+
+## Key paths
+
+- `design/` - approved visual direction and interface behavior specifications.
+- `docs/` - current-state documentation, testing contract, and development roadmap.
+- `.github/ISSUE_TEMPLATE/` - task intake and security reporting contact.
+- `.github/workflows/ci.yml` - CI topology and `CI Gate`.
+- `.github/PULL_REQUEST_TEMPLATE.md` - pull request structure.
+- `SECURITY.md` - vulnerability disclosure policy.
 
 ## Technology and architecture
 
@@ -135,41 +144,6 @@ tests/e2e/                       Playwright browser scenarios
 
 Keep route composition thin and place feature-specific behavior under its owner in `src/features/`.
 
-## Key paths
-
-- `design/` - approved visual direction and interface behavior specifications.
-- `docs/` - current-state documentation, testing contract, and development roadmap.
-- `.github/ISSUE_TEMPLATE/` - task intake and security reporting contact.
-- `.github/workflows/ci.yml` - CI topology and `CI Gate`.
-- `.github/PULL_REQUEST_TEMPLATE.md` - pull request structure.
-- `SECURITY.md` - vulnerability disclosure policy.
-
-## Commands
-
-| Task | Command |
-| --- | --- |
-| Verify (mirrors CI Gate) | `corepack pnpm verify` |
-| Template placeholder check | `corepack pnpm check:templates` |
-| Install | `corepack pnpm install --frozen-lockfile` |
-| Dev | `corepack pnpm dev` |
-| Migration check | `corepack pnpm db:check` |
-| Generate migrations | `corepack pnpm db:generate` |
-| Apply migrations | `corepack pnpm db:migrate` |
-| Bootstrap Admin | `corepack pnpm auth:bootstrap-admin` |
-| Import initial data (dry-run by default) | `corepack pnpm data:import` |
-| Verify initial data | `corepack pnpm data:verify` |
-| Review database query plans | `corepack pnpm db:query-audit` |
-| Lint | `corepack pnpm lint` |
-| Type check | `corepack pnpm typecheck` |
-| Unit/component tests | `corepack pnpm test` |
-| PostgreSQL integration tests | `corepack pnpm test:integration` |
-| E2E | `corepack pnpm test:e2e` |
-| Screenshots (README images) | `corepack pnpm screenshots` |
-| Review screenshots (every view, three widths) | `corepack pnpm screenshots:review` |
-| Production build | `corepack pnpm build` |
-
-The E2E browser may require `corepack pnpm exec playwright install chromium` once per environment.
-
 ## Code rules
 
 - Use React Server Components by default; add Client Components only for hooks, event listeners, or browser interaction.
@@ -178,6 +152,7 @@ The E2E browser may require `corepack pnpm exec playwright install chromium` onc
 - When protected behavior is implemented, enforce authentication and authorization on the server rather than through client-only role checks.
 - Future domain work must preserve cycle-aware data, auditable changes, and movement-derived hour balances from the approved project decisions.
 - Prefer established idiomatic patterns unless an approved change replaces them. Do not edit generated artifacts manually.
+- Do not commit secrets, credentials, personal data, production logs, or data exports.
 - Compose visible UI from primitives in `src/components/ui/` and tokens registered in `design/PROJECT-DESIGN.md`; add a missing primitive or variant instead of restyling at the call site.
 
 ## Always
@@ -186,8 +161,10 @@ The E2E browser may require `corepack pnpm exec playwright install chromium` onc
 - If the same check still fails after two fix attempts, stop and report the command, failure output, and hypothesis.
 - Never weaken, skip, or retry a check merely to obtain a pass.
 - Choose each artifact's language from the Language policy.
+- Follow `git-delivery` for Git actions and honor the user's commit choice for each task. An explicit decision to defer a commit holds until the user authorizes that commit. A push, pull request, or merge request alone grants no authority to commit.
 - Planning labels (phase, task, and milestone names or numbers) never appear in branches, commits, PRs, files, or identifiers.
 - Current code is evidence of what exists; `docs/DEVELOPMENT-ROADMAP.md`, `design/PROJECT-DESIGN.md`, and `design/UI-SPEC.md` are the approved target.
+- `local-docs/` is git-ignored and never linked from tracked files: active plans in `execution/`, issue drafts in `issues/`, human-kept material in `keep/`, and every other agent-written file (scripts, PR text, screenshots, build output) in `tmp/`. Deleting `tmp/` contents, plans whose PRs merged, and posted issue drafts needs no confirmation; never delete `keep/`.
 
 ## Ask before
 
@@ -200,11 +177,37 @@ Ask the user before the following actions unless the current request or approved
 - Editing approved decision documents (`docs/DEVELOPMENT-ROADMAP.md`, `design/PROJECT-DESIGN.md`, `design/UI-SPEC.md`).
 - Creating branches, commits, pushes, or pull requests that were not requested.
 
+## Skills
+
+Skills are optional local tooling installed from the [engineering playbook](https://github.com/acevedo-daniel/engineering-playbook). Project-local copies in `.agents/skills/` and `.claude/skills/` are ignored by Git. Build and test commands run independently of the skills.
+
+| Work | Skill |
+| --- | --- |
+| Plan a feature, phase, or refactor | `plan-implementation` |
+| Implement a planned task, fix, or feature | `implement-task` |
+| Write or repair tests | `write-tests` |
+| Set up or change CI or protect main | `setup-ci` |
+| Branch, commit, push, PR, merge, or branch cleanup | `git-delivery` |
+| Visual direction and design tokens | `define-design` |
+| Any visible UI change or visual review | `build-ui` |
+| Hand work to a teammate | `delegate-task` |
+| Bootstrap or audit this project against the playbook | `apply-playbook` |
+| Record a recurring agent mistake | `record-lesson` |
+
+A skill owns its procedure and output format. Do not duplicate those procedures in project documentation.
+
+## Delegation
+
+- **Issue language:** Spanish (see Language policy).
+- **Tracker:** none. One maintainer develops SGTA, working from the roadmap and local execution plans.
+
+Delegation is inactive until the user says teammates are back. When it resumes, mark a plan task `Delegable: yes` only when a teammate can complete it from the issue alone and no other task depends on it. Use `delegate-task` or the Task issue form; the skill owns issue drafting and creation. Create an issue only when explicitly requested. If an issue does not match the repository or its next step is unclear, comment on the issue and wait; sending the comment requires authorization from the user or the invoked delegation skill.
+
 ## Testing rules
 
 - Keep unit/component tests co-located with their implementation and Playwright scenarios under `tests/e2e/`.
 - Add integration or authorization checks only when the corresponding runtime boundary exists.
-- Use deterministic synthetic data; never commit secrets, credentials, personal data, production logs, or data exports.
+- Use deterministic synthetic data.
 - Run the smallest relevant checks and use the CI contract documented in `docs/TESTING.md`.
 - Timeouts are budgets set once in `playwright.config.ts`, `vitest.config.ts`, and `src/test/setup.ts`; never add per-test or per-wait overrides. A test that hits its budget has a cause to fix.
 - Browser tests import `test` from `tests/e2e/fixtures.ts`, which waits for `html[data-hydrated="true"]`; call `waitForHydration` after click-driven full navigations.
@@ -217,10 +220,9 @@ Ask the user before the following actions unless the current request or approved
 - Current-state docs describe verified repository facts; keep target decisions in their existing authoritative documents.
 - Remove stale claims instead of layering contradictory notes.
 - When a change alters a view in UI-SPEC's README screenshot column, regenerate its screenshot with `corepack pnpm screenshots` in the same change.
-- `local-docs/` is git-ignored and never linked from tracked files: active plans in `execution/`, issue drafts in `issues/`, human-kept material in `keep/`, and every other agent-written file (scripts, PR text, screenshots, build output) in `tmp/`. Deleting `tmp/` contents, plans whose PRs merged, and posted issue drafts needs no confirmation; never delete `keep/`.
 
 ## Repository delivery
 
 - Use focused, outcome-oriented branches and pull requests with one dominant outcome per PR.
 - Use the normal protected-branch PR flow and keep `main` runnable after each coherent delivery.
-- Follow `git-delivery` for naming and delivery text. Merge or squash remains a manual user action unless explicitly requested.
+- Merge or squash only when explicitly requested.
