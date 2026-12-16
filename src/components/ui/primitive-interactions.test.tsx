@@ -36,7 +36,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "./sheet";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
 import { Textarea } from "./textarea";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group";
 import {
@@ -304,30 +303,5 @@ describe("primitive keyboard and accessibility contracts", () => {
       expect(screen.queryByRole("menu")).not.toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: "Cuenta" })).toHaveFocus();
-  });
-
-  it("selects Tabs with arrows and exposes the associated panel", async () => {
-    const user = userEvent.setup();
-    render(
-      <Tabs defaultValue="summary">
-        <TabsList aria-label="Información">
-          <TabsTrigger value="summary">Resumen</TabsTrigger>
-          <TabsTrigger value="hours">Horas</TabsTrigger>
-        </TabsList>
-        <TabsContent value="summary">Resumen del tutor</TabsContent>
-        <TabsContent value="hours">Saldo del tutor</TabsContent>
-      </Tabs>,
-    );
-    await user.tab();
-    await user.keyboard("{ArrowRight}");
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Horas" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      ),
-    );
-    expect(screen.getByRole("tabpanel", { name: "Horas" })).toHaveTextContent(
-      "Saldo del tutor",
-    );
   });
 });

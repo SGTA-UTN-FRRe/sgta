@@ -88,7 +88,6 @@ Use existing decision documents instead of creating competing specifications. Up
 | Bootstrap Admin | `corepack pnpm auth:bootstrap-admin` |
 | Import initial data (dry-run by default) | `corepack pnpm data:import` |
 | Verify initial data | `corepack pnpm data:verify` |
-| Review database query plans | `corepack pnpm db:query-audit` |
 | Lint | `corepack pnpm lint` |
 | Type check | `corepack pnpm typecheck` |
 | Unit/component tests | `corepack pnpm test` |
@@ -132,7 +131,6 @@ src/features/tutor-self-service/ Owner-scoped Tutor views
 src/features/tutors/              Tutor registry, academic catalogs, and coverage
 src/shared/                      Small cross-feature product components and utilities
 src/components/ui/               Low-level reusable UI primitives
-src/mocks/                       Synthetic test fixtures; production code must not import them
 src/config/                      Validated environment configuration
 src/auth/                        Authentication, sessions, provisioning, and authorization
 src/db/                          PostgreSQL client, schema, and audit boundary

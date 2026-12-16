@@ -62,14 +62,10 @@ The route returns 404 in a production build.
 
 ## UI lint rules
 
-Production TypeScript and TSX files under `src/` must not import fixtures from
-`src/mocks/`; ESLint reports these imports as errors. Tests may import those
-fixtures.
-
 Raw `button`, `input`, `select`, `textarea`, and `dialog` elements in TSX views
 trigger ESLint errors. Compose primitives from `src/components/ui/` instead.
-The primitive and mock directories and `*.test.ts` and `*.test.tsx` files are
-exempt from these UI restrictions.
+The primitive directory and `*.test.ts` and `*.test.tsx` files are exempt from
+these UI restrictions.
 
 Arbitrary color, radius, shadow, font, type-size, line-height, tracking, and
 layering utilities also trigger errors outside `src/components/ui/`. Use
@@ -87,7 +83,6 @@ Test boundaries and CI behavior are documented in [Testing](TESTING.md).
 | `corepack pnpm auth:bootstrap-admin` | Creates or updates one enabled Admin; supply `-- --email=admin@example.com --name="SGTA Admin"` and the intended database connection. |
 | `corepack pnpm data:import` | Dry-run by default; writes require `--apply --yes` and an enabled Admin in the target database. |
 | `corepack pnpm data:verify` | Read-only reconciliation; `--expected=<path>` supplies private aggregate expectations. |
-| `corepack pnpm db:query-audit` | On-demand query-plan inspection in disposable PostgreSQL; Docker is required. |
 
 ## Agent tooling
 

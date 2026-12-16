@@ -1,5 +1,4 @@
-import type { ScreenStateFixture } from "./screen-state";
-import type { HoursScreenData } from "@/features/hours/hours-screen-types";
+import type { HoursScreenData, HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 
 const cycle = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -209,4 +208,4 @@ export const hoursStateFixtures = [
     description: "El balance se calcula dentro de un ciclo administrativo abierto.",
     actionLabel: "Configurar ciclo",
   },
-] satisfies ScreenStateFixture[];
+] satisfies Array<HoursStateDetail & { state: HoursScreenState }>;

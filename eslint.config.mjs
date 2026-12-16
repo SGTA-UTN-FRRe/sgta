@@ -20,23 +20,6 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/mocks/**", "**/*.test.{ts,tsx}"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: ["@/mocks", "@/mocks/*"],
-              message: "Production code must not import test fixtures from src/mocks.",
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
     files: ["tests/e2e/**/*.ts", "tests/screenshots/**/*.ts"],
     ignores: ["tests/e2e/fixtures.ts"],
     rules: {
@@ -87,7 +70,7 @@ const eslintConfig = defineConfig([
   },
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/components/ui/**", "src/mocks/**", "**/*.test.{ts,tsx}"],
+    ignores: ["src/components/ui/**", "**/*.test.{ts,tsx}"],
     rules: {
       "no-restricted-syntax": [
         "error",

@@ -2,8 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hoursScreenData, hoursStateFixtures } from "@/mocks/hours.mock";
-
+import { hoursScreenData, hoursStateFixtures } from "./hours-screen.fixtures";
 import { MovementHistoryScreen } from "./movement-history-screen";
 
 const cycle = {

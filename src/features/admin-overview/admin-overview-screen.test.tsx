@@ -1,9 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { adminOverviewScreenData } from "@/mocks/admin-overview.mock";
-
 import { adminOverviewStateCopy } from "./admin-overview-copy";
+import { adminOverviewScreenData } from "./admin-overview-screen.fixtures";
 import { AdminOverviewScreen } from "./admin-overview-screen";
 
 const data = adminOverviewScreenData;

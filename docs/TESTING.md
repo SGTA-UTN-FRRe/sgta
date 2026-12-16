@@ -76,15 +76,6 @@ Install Playwright Chromium once when it is not available locally:
 corepack pnpm exec playwright install chromium
 ```
 
-The on-demand query-plan review is not a CI gate:
-
-```bash
-corepack pnpm db:query-audit
-```
-
-It starts a disposable PostgreSQL container and prints `EXPLAIN (ANALYZE,
-BUFFERS)` results for selected query shapes.
-
 ## End-to-end verification
 
 The browser suite covers public login and protected-route redirects, responsive

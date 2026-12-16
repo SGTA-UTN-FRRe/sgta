@@ -1,12 +1,4 @@
-import type { AdminOverviewScreenData } from "@/features/admin-overview/admin-overview-types";
-
-export type {
-  AdminOverviewScreenData,
-  AttentionItem,
-  AttentionTone,
-  CycleSummary,
-  DutyView,
-} from "@/features/admin-overview/admin-overview-types";
+import type { AdminOverviewScreenData } from "./admin-overview-types";
 
 export const adminOverviewScreenData = {
   cycle: {
