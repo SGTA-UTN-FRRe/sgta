@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
 import {
   listAdministrativeCycles,
@@ -72,6 +73,8 @@ export default async function AdminHourMovementsPage({
 }: {
   searchParams: HistorySearchParams;
 }) {
+  await requireRole("ADMIN");
+
   let cycles: SafeAdministrativeCycle[] = [];
   let movements: SafeHourMovement[] = [];
   let selectedCycleId: string | null = null;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
 import { SubjectCoverageScreen } from "@/features/tutors/subject-coverage-screen";
 import type { SafeSubjectCoverageResult } from "@/features/tutors/tutor-service";
@@ -19,6 +20,8 @@ const emptyCoverage: SafeSubjectCoverageResult = {
 };
 
 export default async function AdminTutorSubjectsPage() {
+  await requireRole("ADMIN");
+
   let coverage = emptyCoverage;
   let loadError: string | undefined;
 

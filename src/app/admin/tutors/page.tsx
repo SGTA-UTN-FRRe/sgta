@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
 import { TutorsScreen } from "@/features/tutors/tutors-screen";
 import type { TutorsScreenData } from "@/features/tutors/tutor-screen-types";
@@ -35,6 +36,8 @@ function toScreenData(
 export default async function AdminTutorsPage({ searchParams }: {
   searchParams?: Promise<{ search?: string | string[] }>;
 }) {
+  await requireRole("ADMIN");
+
   const query = (await searchParams) ?? {};
   const initialSearch = (Array.isArray(query.search) ? query.search[0] : query.search) ?? "";
   const database = getDatabase();

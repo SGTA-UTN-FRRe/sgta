@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
 import {
   getOperationalReport,
@@ -59,6 +60,8 @@ function filterErrorMessages(error: ReportFilterValidationError) {
 export default async function AdminReportsPage({
   searchParams,
 }: ReportsPageProps) {
+  await requireRole("ADMIN");
+
   const query = (await searchParams) ?? {};
   let report: OperationalReport | null = null;
   let filterErrors: string[] = [];

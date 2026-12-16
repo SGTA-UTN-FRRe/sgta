@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
 import {
   HOUR_ERROR_CODES,
@@ -71,6 +72,8 @@ function errorMessageFor(error: unknown) {
 }
 
 export default async function AdminHoursPage() {
+  await requireRole("ADMIN");
+
   let data = emptyData;
   let state: "default" | "error" | "required-action" = "default";
   let stateDetail: HoursStateDetail | undefined;
