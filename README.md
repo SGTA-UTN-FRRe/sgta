@@ -1,8 +1,11 @@
-# SGTA — Sistema de Gestión de Tutorías
+# SGTA · Sistema de Gestión de Tutorías
 
 [![CI](https://github.com/SGTA-UTN-FRRe/sgta/actions/workflows/ci.yml/badge.svg)](https://github.com/SGTA-UTN-FRRe/sgta/actions/workflows/ci.yml)
 
-> An operational workspace for the Tutorias area at UTN FRRe.
+> A workspace for the Tutorías team at UTN FRRe to manage schedules, tutor hours, and consultations.
+
+The presentation deployment requires a Google account enabled by an administrator.
+See [Screenshots](#screenshots) for a preview.
 
 SGTA supports Admin workflows for tutors, academic relationships, cycles,
 schedules, hour movements, consultation curation, and reporting. Tutors get a
