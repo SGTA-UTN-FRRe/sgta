@@ -4,7 +4,6 @@ import { Sparkles } from "lucide-react";
 
 import {
   EmptyState,
-  FaroIllustration,
   ICON_STROKE_WIDTH,
   PageContainer,
   PageHeader,
@@ -130,12 +129,12 @@ describe("Shared UI Primitives (SGTA)", () => {
         />,
       );
 
-      expect(screen.getByRole("status")).toBeInTheDocument();
+      const status = screen.getByRole("status");
       expect(screen.getByRole("heading", { level: 3, name: "Todo en orden" })).toBeInTheDocument();
       expect(
         screen.getByText("No hay guardias pendientes para el día de hoy."),
       ).toBeInTheDocument();
-      expect(screen.queryByTestId("faro-illustration")).not.toBeInTheDocument();
+      expect(status.querySelector("svg")).toBeNull();
     });
 
     it("renders optional contextual resolution action button", () => {
@@ -159,16 +158,6 @@ describe("Shared UI Primitives (SGTA)", () => {
       );
 
       expect(screen.queryByTestId("custom-art")).not.toBeInTheDocument();
-      expect(screen.queryByTestId("faro-illustration")).not.toBeInTheDocument();
-    });
-  });
-
-  describe("FaroIllustration", () => {
-    it("renders svg with aria-hidden and distinct brand accents", () => {
-      render(<FaroIllustration />);
-      const svg = screen.getByTestId("faro-illustration");
-      expect(svg).toHaveAttribute("aria-hidden", "true");
-      expect(svg).toHaveClass("h-24", "w-24");
     });
   });
 

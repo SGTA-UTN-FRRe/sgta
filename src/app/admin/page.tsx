@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
 import { AdminOverviewScreen } from "@/features/admin-overview/admin-overview-screen";
 import { buildAdminOverviewViewModel, emptyScreenData, overviewFailure } from "@/features/admin-overview/attention";
@@ -14,6 +15,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export default async function AdminOverviewPage() {
+  await requireRole("ADMIN");
+
   let overview;
   try {
     const model = await getAdminOverviewReadModel(getDatabase());

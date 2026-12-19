@@ -4,7 +4,7 @@
 
 The visual identity of SGTA is anchored in the official brand symbols of **Tutorías UTN FRRe** (Secretaría de Asuntos Universitarios - Universidad Tecnológica Nacional, Facultad Regional Resistencia).
 
-On **October 12, 2026**, the Coordinación de Tutorías UTN FRRe authorized the canonical digital master assets for application integration, replacing the provisional placeholder lighthouse icon (`FaroIcon`) with the authentic institutional lighthouse-and-shield brandmark and logotype across all application surfaces, browser metadata, and documentation.
+On **October 12, 2026**, the Coordinación de Tutorías UTN FRRe authorized the digital master assets for application integration. The institutional lighthouse-and-shield brandmark and logotype appear across the application, browser metadata, and documentation.
 
 ## Master Assets
 
@@ -19,7 +19,8 @@ Both source files are master reference assets and are preserved under version co
 
 ## Derived Deliverables & Target Specifications
 
-The application uses deterministic derived assets generated from the master sources:
+The application serves the committed SVGs in `public/brand/` and browser icons
+in `src/app/` as static assets derived from the digital master assets.
 
 ### 1. Vector Brand Assets
 
@@ -71,23 +72,6 @@ Implemented in `src/shared/components/tutorias-mark.tsx` and exported via `src/s
   - `LoginScreen` (`src/app/login/login-screen.tsx`): Institutional brand lockup header.
   - `ForbiddenPage` (`src/app/forbidden/page.tsx`): Card header icon.
   - `NotFound` (`src/app/not-found.tsx`): Card header icon.
-
-## Regeneration Workflow
-
-All derived assets are reproducible via a zero-dependency Node.js script:
-
-```bash
-# Regenerate all brand assets (SVGs, ICO, and PNG)
-node scripts/generate-brand-assets.mjs
-```
-
-### Script Architecture
-
-- `scripts/generate-brand-assets.mjs`: Orchestrator that decodes master PNGs, extracts vector contours, computes Douglas-Peucker polygon simplifications, and writes output files.
-- `scripts/vector-tracer.mjs`: Moore-neighbor contour tracing and line simplification utilities using Node.js standard libraries (`node:fs`, `node:zlib`).
-- `scripts/image-utils.mjs`: Pure binary PNG and ICO format encoders using Node.js built-in `zlib` deflate and CRC-32 checksum calculations.
-
-No third-party imaging dependencies (such as `sharp` or `canvas`) are required in `package.json`.
 
 ## Quality & Accessibility Checklist
 

@@ -4,7 +4,6 @@ import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
 const eslint = new ESLint({ overrideConfigFile: "eslint.config.mjs" });
-const fixtureImport = 'import { hoursScreenData } from "@/mocks/hours.mock";';
 const rawInteractiveElements = `
 export default function RawElements() {
   return (
@@ -33,35 +32,6 @@ const arbitraryDesignClasses = [
   "z-[70]",
   "z-50",
 ];
-
-describe("production fixture import restriction", () => {
-  it("reports imports from src/mocks in production source", async () => {
-    const [result] = await eslint.lintText(fixtureImport, {
-      filePath: "src/features/example/example.tsx",
-    });
-
-    const restrictedImport = result.messages.find(
-      (message) => message.ruleId === "no-restricted-imports",
-    );
-
-    expect(restrictedImport?.severity).toBe(2);
-    expect(restrictedImport?.message).toContain(
-      "Production code must not import test fixtures from src/mocks.",
-    );
-  });
-
-  it("allows imports from src/mocks in test files", async () => {
-    const [result] = await eslint.lintText(fixtureImport, {
-      filePath: "src/features/example/example.test.tsx",
-    });
-
-    expect(
-      result.messages.filter(
-        (message) => message.ruleId === "no-restricted-imports",
-      ),
-    ).toEqual([]);
-  });
-});
 
 describe("raw interactive element restriction", () => {
   it("reports an error on each restricted element in a feature view", async () => {
@@ -147,14 +117,9 @@ describe("arbitrary design value restriction", () => {
       `<div className="${arbitraryDesignClasses.join(" ")}" />`,
       { filePath: "src/features/example/example.test.tsx" },
     );
-    const [mockResult] = await eslint.lintText(
-      `<div className="${arbitraryDesignClasses.join(" ")}" />`,
-      { filePath: "src/mocks/example.tsx" },
-    );
 
     expect(featureResult.messages).toEqual([]);
     expect(primitiveResult.messages).toEqual([]);
     expect(testResult.messages).toEqual([]);
-    expect(mockResult.messages).toEqual([]);
   });
 });

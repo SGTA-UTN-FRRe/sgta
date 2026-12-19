@@ -1,3 +1,4 @@
+import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
 import {
   getCurrentAdministrativeCycle,
@@ -38,6 +39,8 @@ const emptySettings: {
 };
 
 export default async function AdminSettingsPage() {
+  await requireRole("ADMIN");
+
   let settings = emptySettings;
   let initialErrorMessage: string | undefined;
 
