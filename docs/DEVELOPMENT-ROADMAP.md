@@ -15,9 +15,11 @@ Help Tutorías at UTN FRRe prepare and share a weekly schedule, record and corre
 
 ## Current focus
 
-Finish the repository work already in progress. The playbook update, unused code cleanup and Admin page guards are in place. Continue with account access and session revocation, then finish the database, request security, test and CI work. Preserve existing behavior during this work.
+Finish the repository work already in progress. The playbook update, unused code cleanup and Admin page guards are in place. Patch the vulnerable runtime dependencies next. Continue with account access and session revocation, then finish the database, request security, test and CI work. Preserve existing behavior during this work.
 
-Next, simplify the product one workflow at a time. Identify what must survive before removing dependencies on cycles, legacy reports or unused screens. Complete the retained workflows on that smaller foundation. Reviewing forms and report definitions with coordination can proceed independently of implementation.
+Next, simplify the product one workflow at a time. Identify what must survive before removing dependencies on cycles, legacy reports or unused screens. Then deliver the first calendar workflow on that smaller foundation, followed by the remaining retained workflows.
+
+Two activities need no application code and can run alongside the current phase: the [schedule editor exercise](#early-usage-evidence) and the new forms for [2027 data capture](#2027-data-capture).
 
 SGTA has a presentation deployment. [Functional status](PROJECT.md#functional-status) describes the current application and the limits of its testing. Daily use by Tutorías remains unverified. A synthetic trial, an internal release with real tutor data and institutional production are separate decisions.
 
@@ -39,13 +41,28 @@ Keep the presentation deployment on Vercel and Neon during rehabilitation and si
 
 Revisit a separate process only for a demonstrated need, such as an import that must resume after interruption. Measure the affected workflow first. A second API, a client rewrite and a hosting migration are outside the planned core.
 
+## 2027 data capture
+
+Open the new forms with the first 2027 administrative cycle, subject to coordination's review. This work is independent of application development and belongs to no phase. Responses collected with the old fields cannot be completed later, so a delay reduces what 2027 reports can show. The forms and their sheets must be useful without SGTA.
+
+These definitions apply to the forms now and to any later integration. Coordination can correct them during the review:
+
+- **Records.** An attention is one Tutor intervention on one matter. An activity is organized for several people. A participation is one identified student at a GET. A student links those records.
+- **Figures.** Registered consultations, people served, attendance at activities and identified students have published definitions and are never added together.
+- **Identity.** The student form requires DNI and accepts an optional legajo. Matching is deterministic: a matching identifier with a compatible surname links records, a conflict goes to review, and a name alone never links them.
+- **Subjects.** One catalog, where a subject can belong to several careers. It lists tutored subjects plus `Seminario Universitario` and `Otra`.
+- **GETs.** Each modality is its own GET, with its own responsible Tutors and declared attendance. While forms are in use, responses join a GET by subject, date and modality. An ambiguous join keeps the participation without a specific GET and changes no figure.
+
+Integration with SGTA is later work under [Product expansion](#phase-product-expansion). Until then, responses stay in the area's sheets. Loading identified student data also requires [Production readiness](#phase-production-readiness).
+
 ## Phases
 
 | Phase | Outcome | Depends on |
 | --- | --- | --- |
 | Repository rehabilitation | Account access, database behavior and verification are predictable. | None |
 | Product simplification | Retained workflows have clear boundaries and historical records survive approved changes. | Repository rehabilitation |
-| Core product completion | The team can manage calendars, hour balances, tutors and access in a recoverable internal environment. | Product simplification |
+| First calendar workflow | Coordination can prepare, change and share one week without maintaining a second copy by hand. | Product simplification |
+| Core product completion | The team can manage calendars, hour balances, tutors and access in a recoverable internal environment. | First calendar workflow |
 | Product expansion | Each additional capability solves a confirmed recurring task. | Core product completion. Production readiness also applies to identified student data. |
 | Production readiness | An institutional owner can operate and recover the service. | Core product completion. Independent of optional expansion. |
 
@@ -58,6 +75,7 @@ Finish the existing maintenance work while preserving the running presentation a
 ### Scope
 
 - Retain the playbook alignment, removal of verified dead tooling and page-level Admin checks already on the working branch.
+- Patch runtime dependencies with known critical or high vulnerabilities. Keep development tooling upgrades separate.
 - Protect the last enabled Admin and prevent self-lockout under concurrent changes. Revoke sessions atomically on disable or role change. Preserve bootstrap and audit rollback.
 - Bound database connection waits and run queries sequentially on a shared transaction in hour writes. Exercise concurrent reversal against PostgreSQL.
 - Enforce a browser security policy compatible with the application, omit untrusted audit addresses and confine browser test mode to loopback.
@@ -76,11 +94,23 @@ Finish the existing maintenance work while preserving the running presentation a
 
 Remove unnecessary work for operators while preserving every retained record and access boundary. Start with a dependency map for the retained workflows. Record what to keep, isolate or retire, who consumes it and how to verify preservation. Unresolved data or retention decisions block only the affected removal. Calendar export and new features can wait until the core is simpler.
 
+### Early usage evidence
+
+Before deciding what to remove, reconstruct one fictitious week in the existing schedule editor. This needs no code and can run during Repository rehabilitation. Record where the week comes from, what must appear in the shared image, who edits it, what is copied into another tool and the specific gaps in the editor. Use the findings to decide what to keep, isolate or retire.
+
 ### Decisions before removal
 
 - Inventory consumers in pages, APIs, navigation, account redirects, background commands, test fixtures, documentation and exports. Check the actual target database and local import packages again. Treat historical records as potentially real and useful until their ownership, retention and recovery have been checked.
-- Agree with coordination on the meaning of balances across periods, closed history, effective dates, tutor eligibility and the disposition of existing assignments. Current cycle closure blocks writes and does not automatically carry balances forward. Do not sum historical cycles into a new opening balance by default.
+- Use the proposed defaults below during the recess so reversible work can continue. Coordination can correct any of them. Destructive changes still wait for explicit approval.
 - Review the affected instructions and design decisions before replacing cycle-dependent behavior. Obtain explicit approval for schema changes, retirements and dependency removal.
+
+| Decision | Proposed default |
+| --- | --- |
+| Balances across periods | Keep each period's balance separate, as recorded. Closing a period carries nothing forward, and historical periods are never summed into an opening balance. A carried balance requires an explicit, authorized movement. |
+| Closed history | Keep closed periods read-only and available for consultation, including their movements, assignments and audit records. |
+| Effective dates | Keep the stored dates of plans, movements and consultations, along with their original cycle reference. Do not infer or rewrite dates. |
+| Tutor eligibility | Keep the current rule of active status plus membership in the cycle. If mandatory cycles are removed, active status decides and memberships remain as history. Deactivation blocks new records and leaves existing ones unchanged. |
+| Existing assignments | Keep every assignment in its original plan with its times, modality and status. Do not move, merge or delete any automatically. An Admin retires an assignment explicitly. |
 
 ### Scope and exit criteria
 
@@ -94,36 +124,38 @@ Remove unnecessary work for operators while preserving every retained record and
 
 Start with reversible changes that leave existing data intact. For changes to persisted data, use reviewed forward migrations. Exercise a fresh database and a seeded upgrade, compare before and after, and prove a recovery path before touching a shared environment. Update current-state documentation and affected specifications with each approved change. Run local verification and CI Gate on each deliverable.
 
-## Phase: Core product completion
+## Phase: First calendar workflow
 
 ### Objective
 
-Complete calendars, hour balances, tutor records, catalogs, delegated access and a lightweight home. Verify the retained workflows with synthetic data. A decision to operate SGTA with real data is separate.
-
-### First calendar workflow
-
 Let coordination prepare next week's schedule, handle a change and distribute a readable version without maintaining another copy by hand. Start with the existing schedule editor.
 
-#### Trial
+### Scope
 
-1. Reconstruct the known process with a fictitious week. Record where the week comes from, what must appear in the shared image, who edits it and what is copied into another tool. Try the existing schedule editor first and record the specific gaps.
-2. Start with one Admin, synthetic tutors and one weekly `Oficina` schedule. Reuse existing access, catalog and storage where possible. Allow copying a base week, changing a single shift and reopening the saved week without changing the base.
+1. Start from the gaps recorded in the [schedule editor exercise](#early-usage-evidence).
+2. Use one Admin, synthetic tutors and one weekly `Oficina` schedule. Reuse existing access, catalog and storage where possible. Allow copying a base week, changing a single shift and reopening the saved week without changing the base.
 3. Export the revised week as a PNG suitable for sharing from a phone. For the demo, use the week, day, shift times and synthetic display names. Exclude private contacts, balances and notes. Confirm the shareable fields with coordination before exposing any real roster. Check readability on a phone and compare the image with the saved schedule.
 4. Demonstrate the handoff on a phone. Check that the PNG is legible when shared in WhatsApp. If the team also organizes Instagram duties by week, try the same format with synthetic assignments. Defer platform-specific layouts until a concrete need is observed. Keep posting and social account management outside SGTA.
 5. After export works, let enabled team members open the same designated week in a private read-only view. Reuse the current Tutor schedule surface where possible. The existing view is owner-scoped. Approve the team visibility rule and update the UI specification before widening it. Expose only the agreed schedule fields. Keep editing, other people’s private details and personal hour records out of the team view.
 
 Keep the trial limited to the weekly workflow. Evaluate broader calendar needs separately. Anonymous student access and a public calendar require a separate publishing decision. Do not introduce a recurrence engine or connect shift edits to hour mutations.
 
-#### Calendar checks
+### Exit criteria
 
 - A browser scenario proves the original week survives an edit to its copy, the change persists after reload, and the export matches the revised week. The balance and movement history stay unchanged.
 - If team visibility is approved, the exported image and private team view must use the same saved week. Verify the latest shift after a refresh, denied anonymous and disabled access, and rejected Tutor edit requests. Existing personal views remain owner-scoped. The export can ship independently while the team visibility rule is pending.
 - Review changed views at 390, 768 and 1440 px, including keyboard use and visible focus. Regenerate affected README images. Inspect the exported image at phone size separately.
 - A maintainer can repeat the demonstration using documented synthetic inputs and produce a legible artifact. Development can continue while institutional validation is pending.
 
-#### When coordination is available
+### When coordination is available
 
 Ask one person to repeat the exercise without coaching. Compare time with the current method and record help, duplicate work, missing details and willingness to repeat next week. Keep observations anonymous. If the image still needs manual reconstruction, fix that obstacle before widening the calendar scope. If scheduling offers little benefit, prioritize the next observed bottleneck. Only real use can establish adoption.
+
+## Phase: Core product completion
+
+### Objective
+
+Complete calendars, hour balances, tutor records, catalogs, delegated access and a lightweight home. Verify the retained workflows with synthetic data. A decision to operate SGTA with real data is separate.
 
 ### Hour adjustments and history
 
@@ -155,10 +187,10 @@ Select an increment only when the team can describe who uses it, what repeated w
 
 - **Tutor portal.** Evaluate additional personal self-service separately from read-only team schedules. Restrict profile, movements and assignments to the authenticated owner. Define inactive-account behavior before changing current access.
 - **GETs and activities.** Distinguish planning from completion. Reuse date, topic, modality, link and responsible tutors for calendars and shareable materials. Credit hours only through an explicit authorized decision per participant.
-- **Surveys and reporting.** Review forms and spreadsheet definitions with coordination independently of development. Agree on source fields, identity, duplicates, count definitions and retention before integration. Preserve raw inputs and version mappings, normalize deterministically, review exceptions and prove that re-importing the same source changes no totals. Validate safe CSV, PDF or spreadsheet exports individually.
+- **Surveys and reporting.** Integrate the forms from [2027 data capture](#2027-data-capture) using its definitions. Agree on duplicates and retention before integration. Preserve raw inputs and version mappings, normalize deterministically, review exceptions and prove that re-importing the same source changes no totals. Validate safe CSV, PDF or spreadsheet exports individually.
 - **Optional assistance.** Consider AI only for a measurable review or drafting task with an approved cost limit, synthetic inputs and human review. Keep calculations deterministic and the entire workflow usable without it.
 
-**Exit criteria.** Each increment works independently, preserves external tools, demonstrates the agreed improvement and passes authorization, privacy and regression checks. No live form change or external publication follows from this roadmap.
+**Exit criteria.** Each increment works independently, preserves external tools, demonstrates the agreed improvement and passes authorization, privacy and regression checks. Integration never writes to the forms or their sheets, and no external publication follows from this roadmap.
 
 ## Phase: Production readiness
 

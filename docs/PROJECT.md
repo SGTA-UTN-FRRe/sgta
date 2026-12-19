@@ -72,8 +72,8 @@ Tutor signs in with an enabled identity linked to a Tutor record
 
 ## Functional status
 
-State verified prior to the recovery and simplification roadmap in
-[Development roadmap](DEVELOPMENT-ROADMAP.md#current-focus).
+State on 2026-10-16, before the rehabilitation and simplification work in the
+[roadmap](DEVELOPMENT-ROADMAP.md#current-focus) began.
 "Automated" means covered by unit, integration, or browser tests in CI. No area
 has been validated in daily use by the Tutorias area.
 
