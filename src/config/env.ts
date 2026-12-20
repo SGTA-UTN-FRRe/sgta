@@ -67,6 +67,16 @@ function isHttpUrl(value: string) {
   }
 }
 
+const loopbackHostnames = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function isLoopbackUrl(value: string | undefined) {
+  return (
+    value !== undefined &&
+    URL.canParse(value) &&
+    loopbackHostnames.has(new URL(value).hostname)
+  );
+}
+
 const optionalSecret = z.preprocess(
   emptyToUndefined,
   z.string().trim().min(32, "must contain at least 32 characters").optional(),
@@ -122,6 +132,8 @@ const serverEnvSchema = z
     SGTA_E2E_NOW: optionalE2ENow,
     SGTA_E2E_CONSULTATION_SOURCE_URL: optionalTestSourceUrl,
     TEST_DATABASE_URL: optionalPostgresUrl,
+    // Set to "1" by Vercel; identifies the trusted request proxy.
+    VERCEL: optionalNonEmptyString,
   })
   .superRefine((value, context) => {
     const hasClientId = value.GOOGLE_CLIENT_ID !== undefined;
@@ -132,6 +144,14 @@ const serverEnvSchema = z
         code: "custom",
         path: [hasClientId ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID"],
         message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be provided together",
+      });
+    }
+
+    if (value.SGTA_E2E_MODE === "true" && !isLoopbackUrl(value.BETTER_AUTH_URL)) {
+      context.addIssue({
+        code: "custom",
+        path: ["BETTER_AUTH_URL"],
+        message: "requires a loopback origin when SGTA_E2E_MODE=true",
       });
     }
 

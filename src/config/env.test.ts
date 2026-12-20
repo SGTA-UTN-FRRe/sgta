@@ -120,7 +120,7 @@ describe("server environment configuration", () => {
       parseServerEnv({
         NODE_ENV: "production",
         DATABASE_URL: "postgresql://db.example.test:5432/sgta",
-        BETTER_AUTH_URL: "https://sgta.example.test",
+        BETTER_AUTH_URL: "http://localhost:3000",
         BETTER_AUTH_SECRET: "a".repeat(32),
         GOOGLE_CLIENT_ID: "client-id",
         GOOGLE_CLIENT_SECRET: "client-secret",
@@ -145,11 +145,58 @@ describe("server environment configuration", () => {
     expect(
       parseServerEnv({
         NODE_ENV: "development",
+        BETTER_AUTH_URL: "http://localhost:3000",
         SGTA_E2E_MODE: "true",
         SGTA_E2E_NOW: fixedNow,
       }).SGTA_E2E_NOW,
     ).toBe(fixedNow);
   });
+
+  it.each([
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://[::1]:3000",
+  ])("accepts E2E mode on the loopback origin %s", (url) => {
+    expect(
+      parseServerEnv({
+        NODE_ENV: "development",
+        BETTER_AUTH_URL: url,
+        SGTA_E2E_MODE: "true",
+      }).SGTA_E2E_MODE,
+    ).toBe("true");
+  });
+
+  it.each(["development", "test", "production"] as const)(
+    "rejects E2E mode without a loopback origin when NODE_ENV is %s",
+    (nodeEnv) => {
+      for (const url of [
+        undefined,
+        "",
+        "not-a-url",
+        "https://sgta.example.test",
+        "http://localhost.example.test",
+        "http://127.0.0.1.example.test",
+        "http://localhost@example.test",
+        "http://example.test/localhost",
+        "http://0.0.0.0:3000",
+        "http://[::2]:3000",
+      ]) {
+        expect(
+          () =>
+            parseServerEnv({
+              NODE_ENV: nodeEnv,
+              DATABASE_URL: "postgresql://db.example.test:5432/sgta",
+              BETTER_AUTH_URL: url,
+              BETTER_AUTH_SECRET: "a".repeat(32),
+              GOOGLE_CLIENT_ID: "client-id",
+              GOOGLE_CLIENT_SECRET: "client-secret",
+              SGTA_E2E_MODE: "true",
+            }),
+          String(url),
+        ).toThrow(/BETTER_AUTH_URL: (requires a loopback|must be a valid URL)/);
+      }
+    },
+  );
 
   it("rejects an invalid or unauthorized E2E instant and treats empty as absent", () => {
     const fixedNow = "2026-12-01T15:00:00.000Z";

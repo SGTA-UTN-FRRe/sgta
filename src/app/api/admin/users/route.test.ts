@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -48,6 +48,10 @@ function requestWithBody(body: unknown, headers?: HeadersInit) {
 }
 
 describe("Admin user provisioning route", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getDatabase.mockReturnValue({});
@@ -101,6 +105,7 @@ describe("Admin user provisioning route", () => {
   });
 
   it("provisions through the Admin guard and returns the safe user shape", async () => {
+    vi.stubEnv("VERCEL", "1");
     const database = {};
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
@@ -116,7 +121,7 @@ describe("Admin user provisioning route", () => {
         },
         {
           "x-request-id": "request-1",
-          "x-forwarded-for": "203.0.113.10, 10.0.0.1",
+          "x-forwarded-for": "203.0.113.10",
         },
       ),
     );

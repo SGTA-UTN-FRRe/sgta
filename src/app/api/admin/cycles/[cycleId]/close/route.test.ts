@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -59,6 +59,10 @@ function context(cycleId = "cycle-1") {
 }
 
 describe("Admin cycle close route", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getDatabase.mockReturnValue({});
@@ -86,6 +90,7 @@ describe("Admin cycle close route", () => {
   });
 
   it("closes a cycle with the Admin actor and request context", async () => {
+    vi.stubEnv("VERCEL", "1");
     const database = {};
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
@@ -94,7 +99,7 @@ describe("Admin cycle close route", () => {
     const response = await POST(
       request({
         "x-request-id": "request-2",
-        "x-real-ip": "198.51.100.10",
+        "x-forwarded-for": "198.51.100.10",
       }),
       context(),
     );
