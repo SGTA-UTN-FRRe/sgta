@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getDatabase: vi.fn(),
@@ -54,6 +54,10 @@ function request(body?: string) {
 }
 
 describe("Admin hour movement reversal route", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getDatabase.mockReturnValue({});
@@ -85,6 +89,7 @@ describe("Admin hour movement reversal route", () => {
   });
 
   it("creates a reversal with the Admin request context", async () => {
+    vi.stubEnv("VERCEL", "1");
     const database = {};
     const result = {
       original: { id: movementId, reversalState: "REVERSED" },
@@ -104,7 +109,7 @@ describe("Admin hour movement reversal route", () => {
           method: "POST",
           headers: {
             "x-request-id": "reverse-1",
-            "x-real-ip": "198.51.100.10",
+            "x-forwarded-for": "198.51.100.10",
           },
         },
       ),

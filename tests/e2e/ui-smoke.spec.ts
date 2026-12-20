@@ -1,9 +1,27 @@
 import { expect, test } from "./fixtures";
 
+import { makeSignature } from "better-auth/crypto";
+
 import { collectSeriousAccessibilityViolations } from "./accessibility-helpers";
+import {
+  E2E_ADMIN_SESSION_TOKEN,
+  E2E_AUTH_SECRET,
+  E2E_TUTOR_SESSION_TOKEN,
+} from "./e2e-test-data";
 import { expectFocusOutline } from "./keyboard-helpers";
+import { addE2ESessionCookie } from "./session-cookie";
 
 const requiredSecurityHeaders = {
+  "content-security-policy": [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; "),
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -14,6 +32,8 @@ function expectSecurityHeaders(headers: Record<string, string>) {
   for (const [name, value] of Object.entries(requiredSecurityHeaders)) {
     expect(headers[name]).toBe(value);
   }
+  // The HTTPS serving boundary owns HSTS; local HTTP must not send it.
+  expect(headers["strict-transport-security"]).toBeUndefined();
 }
 
 test.describe("UI smoke journeys", () => {
@@ -67,6 +87,71 @@ test.describe("UI smoke journeys", () => {
     expect(callbackResponse.headers().location).toBe(
       "/login?error=access_denied",
     );
+  });
+
+  test("enforces the content policy without blocking the login page or protected shells", async ({
+    context,
+    page,
+  }) => {
+    const policyErrors: string[] = [];
+    page.on("console", (message) => {
+      if (message.text().includes("Content Security Policy")) {
+        policyErrors.push(message.text());
+      }
+    });
+
+    await page.goto("/login");
+    await expect(page.getByRole("button", { name: /Continuar/ })).toBeVisible();
+
+    for (const shell of [
+      { route: "/admin", heading: "Inicio", token: E2E_ADMIN_SESSION_TOKEN },
+      { route: "/tutor", heading: "Mi resumen", token: E2E_TUTOR_SESSION_TOKEN },
+    ]) {
+      await addE2ESessionCookie(
+        context,
+        `${shell.token}.${await makeSignature(shell.token, E2E_AUTH_SECRET)}`,
+      );
+      await page.goto(shell.route);
+      await expect(page).toHaveURL(new RegExp(`${shell.route}$`));
+      await expect(
+        page.getByRole("heading", { level: 1, name: shell.heading }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          return [...document.fonts].some((font) => font.status === "loaded");
+        }),
+      ).toBe(true);
+    }
+    expect(policyErrors).toEqual([]);
+
+    const blockedDirectives = await page.evaluate(async () => {
+      async function violationFrom(parent: HTMLElement, element: HTMLElement) {
+        const violation = new Promise<string>((resolve) => {
+          document.addEventListener(
+            "securitypolicyviolation",
+            (event) => resolve(event.effectiveDirective),
+            { once: true },
+          );
+        });
+        parent.append(element);
+        return violation;
+      }
+
+      const base = document.createElement("base");
+      base.href = "https://external.example.test/";
+      const script = document.createElement("script");
+      script.src = "https://external.example.test/script.js";
+      const object = document.createElement("object");
+      object.data = "/icon.svg";
+
+      return [
+        await violationFrom(document.head, base),
+        await violationFrom(document.head, script),
+        await violationFrom(document.body, object),
+      ];
+    });
+    expect(blockedDirectives).toEqual(["base-uri", "script-src-elem", "object-src"]);
   });
 
   test("redirects the root route to login", async ({ page }) => {

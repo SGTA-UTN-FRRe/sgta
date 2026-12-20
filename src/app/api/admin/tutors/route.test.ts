@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createTutor: vi.fn(),
@@ -69,6 +69,10 @@ function requestWithBody(body: unknown, headers?: HeadersInit) {
 }
 
 describe("Admin tutor collection routes", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getDatabase.mockReturnValue(database);
@@ -141,6 +145,7 @@ describe("Admin tutor collection routes", () => {
   });
 
   it("creates through the Admin guard with bounded request context", async () => {
+    vi.stubEnv("VERCEL", "1");
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.createTutor.mockResolvedValue(tutor);
 
@@ -156,7 +161,7 @@ describe("Admin tutor collection routes", () => {
         },
         {
           "x-request-id": "tutor-create-1",
-          "x-forwarded-for": "203.0.113.10, 10.0.0.1",
+          "x-forwarded-for": "203.0.113.10",
         },
       ),
     );

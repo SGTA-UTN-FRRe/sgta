@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getDatabase: vi.fn(),
@@ -71,6 +71,10 @@ const validBody = {
 };
 
 describe("Admin hour movement collection routes", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getDatabase.mockReturnValue({});
@@ -130,6 +134,7 @@ describe("Admin hour movement collection routes", () => {
   });
 
   it("records a bulk movement with the authenticated Admin context", async () => {
+    vi.stubEnv("VERCEL", "1");
     const database = {};
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
@@ -142,7 +147,7 @@ describe("Admin hour movement collection routes", () => {
     const response = await POST(
       requestWithBody(validBody, {
         "x-request-id": "movement-1",
-        "x-forwarded-for": "203.0.113.10, 10.0.0.1",
+        "x-forwarded-for": "203.0.113.10",
       }),
     );
 

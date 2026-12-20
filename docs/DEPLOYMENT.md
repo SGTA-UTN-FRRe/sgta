@@ -48,6 +48,7 @@ selection. Presentation data remains separate from the eventual production data.
    `/admin` and `/tutor`, and sign-in with the provisioned Admin and Tutor
    identities. A successful build or public login page alone does not verify
    database, OAuth, or Sheets access.
+7. Complete the [HTTPS deployment check](#https-deployment-check).
 
 The Vercel Production branch is configured in the provider console, not in Git;
 confirm it points to the reviewed release branch before deployment.
@@ -59,6 +60,57 @@ confirm it points to the reviewed release branch before deployment.
 - **Build:** `corepack pnpm build`
 - **Runtime:** Vercel's Next.js runtime in `gru1`
 - **Validation:** verify the public route, protected redirects, and provisioned sign-in after deployment.
+
+## Request and browser boundaries
+
+### Client addresses
+
+Audit events record a client address only when Vercel serves the request. Vercel
+documents that it [overwrites `X-Forwarded-For`](https://vercel.com/docs/headers/request-headers)
+and does not forward external values. The application identifies that boundary by
+the [`VERCEL=1` system variable](https://vercel.com/docs/environment-variables/system-environment-variables)
+and accepts the header only when it contains one valid IP address.
+
+The address is omitted when the variable is absent, or when the header is missing,
+malformed, or lists several hops. `X-Real-IP` is not read. Keep system environment
+variables exposed in the Vercel project to record addresses, and never set `VERCEL`
+on another host. With another proxy in front of Vercel, the recorded address may
+be that proxy's; review this boundary before adding one.
+
+This rule covers audit events. Better Auth resolves the address it stores with a
+session separately.
+
+### Content Security Policy
+
+[`next.config.ts`](../next.config.ts) sends an enforced policy with every
+application response:
+
+- Scripts, styles, fonts, connections, and form submissions are limited to the
+  application origin. Images also allow `data:` URLs.
+- Plugins and framing by any site are blocked, and `<base>` cannot point to
+  another origin.
+
+The policy allows inline scripts and styles because Next.js emits them, so it does
+not stop injected inline script. Removing that allowance requires per-request
+nonces and dynamic rendering of every page. Development also allows `eval` for
+React diagnostics.
+
+Browser tests check the policy on the login page, protected redirects, a simulated
+Google error callback, and both protected shells. They do not use a live Google
+account.
+
+### HTTPS deployment check
+
+The application does not send `Strict-Transport-Security`, so local HTTP stays
+usable. Vercel documents that it
+[redirects HTTP to HTTPS and adds HSTS](https://vercel.com/docs/cdn-security/encryption)
+to its own and custom domains. Local tests and CI do not cover this behavior. After
+each deployment, request the application URL and confirm that:
+
+- `http://` redirects to `https://`;
+- the HTTPS `/login` response includes `Strict-Transport-Security` and
+  `Content-Security-Policy`;
+- sign-in with a provisioned Google account completes.
 
 ## Presentation runtime configuration
 
@@ -81,8 +133,10 @@ values in the team's secret manager and provider settings, never in Git or
 | `GOOGLE_SHEETS_HEADER_MAP` | Consultation import | JSON mapping for the exact headers in the selected copy. |
 
 Leave `SGTA_E2E_MODE`, `SGTA_E2E_CONSULTATION_SOURCE_URL`, and
-`TEST_DATABASE_URL` unset in deployed environments. The local test harness sets
-its own isolated database and loopback source configuration.
+`TEST_DATABASE_URL` unset in deployed environments. The application rejects
+`SGTA_E2E_MODE=true` unless `BETTER_AUTH_URL` uses `localhost`, `127.0.0.1`, or
+`[::1]`. The local test harness sets its own isolated database and loopback source
+configuration.
 
 ## Google access
 

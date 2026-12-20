@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createHourCategory: vi.fn(),
@@ -56,6 +56,10 @@ function requestWithBody(body: unknown, headers?: HeadersInit) {
 }
 
 describe("Admin hour category collection routes", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getDatabase.mockReturnValue({});
@@ -109,6 +113,7 @@ describe("Admin hour category collection routes", () => {
   });
 
   it("creates a category with bounded actor request context", async () => {
+    vi.stubEnv("VERCEL", "1");
     const database = {};
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
@@ -119,7 +124,7 @@ describe("Admin hour category collection routes", () => {
         { name: " Team meeting ", activityKind: "MEETING" },
         {
           "x-request-id": "category-1",
-          "x-forwarded-for": "203.0.113.20, 10.0.0.1",
+          "x-forwarded-for": "203.0.113.20",
         },
       ),
     );

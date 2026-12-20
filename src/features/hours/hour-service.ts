@@ -1421,10 +1421,8 @@ export async function recordHourMovementInTransaction(
     );
   }
 
-  const [actor, cycle] = await Promise.all([
-    requireActor(db, actorId),
-    requireCycleForWrite(db, parsed.cycleId, { lock: true }),
-  ]);
+  const actor = await requireActor(db, actorId);
+  const cycle = await requireCycleForWrite(db, parsed.cycleId, { lock: true });
   assertMovementDateWithinCycle(parsed.movementDate, cycle);
 
   const category = await requireActiveCategory(db, parsed.categoryId);
@@ -1712,10 +1710,12 @@ export async function reverseHourMovementInTransaction(
     ipAddress: context.ipAddress ?? null,
   });
 
-  const [safeOriginal, safeReversal] = await Promise.all([
-    getMovementById(db, original.cycleId, original.id),
-    getMovementById(db, original.cycleId, createdReversal.id),
-  ]);
+  const safeOriginal = await getMovementById(db, original.cycleId, original.id);
+  const safeReversal = await getMovementById(
+    db,
+    original.cycleId,
+    createdReversal.id,
+  );
 
   return {
     original: safeOriginal,

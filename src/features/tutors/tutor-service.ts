@@ -913,10 +913,8 @@ export async function getTutorDetail(
       );
     }
 
-    const [subjectRows, membershipRows] = await Promise.all([
-      getTutorSubjectRecords(db, parsedTutorId),
-      getTutorMembershipRecords(db, parsedTutorId),
-    ]);
+    const subjectRows = await getTutorSubjectRecords(db, parsedTutorId);
+    const membershipRows = await getTutorMembershipRecords(db, parsedTutorId);
     const currentMembership = membershipRows.find(
       (membership) => membership.cycleStatus === "OPEN",
     );
