@@ -124,6 +124,51 @@ describe("arbitrary design value restriction", () => {
   });
 });
 
+describe("inline style raw color restriction", () => {
+  const inlineStyleColorMessage =
+    "Use a CSS custom property token (var(--...)) instead of a raw color value.";
+  const rawColorValues = [
+    "#fff",
+    "#112233",
+    "#112233cc",
+    "rgb(255, 0, 0)",
+    "rgba(255, 0, 0, 0.5)",
+    "hsl(120, 100%, 50%)",
+    "hsla(120, 100%, 50%, 0.5)",
+    "oklch(0.6 0.2 250)",
+  ];
+
+  it.each(rawColorValues)("reports raw color literal %s in JSX style", async (color) => {
+    const [result] = await eslint.lintText(
+      `export function RawColor() {\n  return <div style={{ color: "${color}" }} />;\n}\n`,
+      { filePath: "src/features/example/inline-styles.tsx" },
+    );
+
+    expect(result.errorCount).toBe(1);
+    expect(result.warningCount).toBe(0);
+    expect(result.messages[0].message).toBe(inlineStyleColorMessage);
+    expect(result.messages[0].severity).toBe(2);
+  });
+
+  it("allows CSS custom property tokens and layout styles, and exempts primitives and tests", async () => {
+    const allowedSource = `export function AllowedStyles() {\n  return <div style={{ color: "var(--primary)", height: "12rem", top: 16 }} />;\n}\n`;
+    const exemptSource = `export function ExemptStyles() {\n  return <div style={{ color: "#fff", backgroundColor: "oklch(0.6 0.2 250)" }} />;\n}\n`;
+    const [featureResult] = await eslint.lintText(allowedSource, {
+      filePath: "src/features/example/inline-styles.tsx",
+    });
+    const [primitiveResult] = await eslint.lintText(exemptSource, {
+      filePath: "src/components/ui/example.tsx",
+    });
+    const [testResult] = await eslint.lintText(exemptSource, {
+      filePath: "src/features/example/example.test.tsx",
+    });
+
+    expect(featureResult.messages).toEqual([]);
+    expect(primitiveResult.messages).toEqual([]);
+    expect(testResult.messages).toEqual([]);
+  });
+});
+
 describe("browser assertion timeout restriction", () => {
   const assertionTimeoutMessage = "Assertion budgets live in playwright.config.ts.";
   const lintSpec = async (source: string) => {
