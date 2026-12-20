@@ -17,14 +17,6 @@ export const adminOverviewScreenData = {
       href: "/admin/hours",
       tone: "danger",
     },
-    {
-      id: "consultations-to-review",
-      label: "Consultas por revisar",
-      count: 7,
-      description: "Registros nuevos o con clasificación pendiente.",
-      href: "/admin/consultations?status=PENDING_REVIEW",
-      tone: "info",
-    },
   ],
   upcomingDuties: [
     {

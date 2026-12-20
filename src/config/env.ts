@@ -38,26 +38,6 @@ const optionalApplicationUrl = z.preprocess(
     .optional(),
 );
 
-const optionalTestSourceUrl = z.preprocess(
-  emptyToUndefined,
-  z
-    .string()
-    .trim()
-    .url("must be a valid URL")
-    .refine((value) => {
-      const url = new URL(value);
-      return (
-        url.protocol === "http:" &&
-        url.hostname === "127.0.0.1" &&
-        url.port.length > 0 &&
-        url.pathname === "/" &&
-        url.search.length === 0 &&
-        url.hash.length === 0
-      );
-    }, "must be a loopback HTTP URL with an explicit port")
-    .optional(),
-);
-
 function isHttpUrl(value: string) {
   try {
     const protocol = new URL(value).protocol;
@@ -123,14 +103,8 @@ const serverEnvSchema = z
     GOOGLE_CLIENT_ID: optionalNonEmptyString,
     GOOGLE_CLIENT_SECRET: optionalNonEmptyString,
     GOOGLE_HOSTED_DOMAIN: optionalHostedDomain,
-    GOOGLE_SHEETS_SPREADSHEET_ID: optionalNonEmptyString,
-    GOOGLE_SHEETS_RANGE: optionalNonEmptyString,
-    GOOGLE_SHEETS_SERVICE_ACCOUNT_EMAIL: optionalNonEmptyString,
-    GOOGLE_SHEETS_PRIVATE_KEY: optionalNonEmptyString,
-    GOOGLE_SHEETS_HEADER_MAP: optionalNonEmptyString,
     SGTA_E2E_MODE: optionalE2EMode,
     SGTA_E2E_NOW: optionalE2ENow,
-    SGTA_E2E_CONSULTATION_SOURCE_URL: optionalTestSourceUrl,
     TEST_DATABASE_URL: optionalPostgresUrl,
     // Set to "1" by Vercel; identifies the trusted request proxy.
     VERCEL: optionalNonEmptyString,
@@ -152,18 +126,6 @@ const serverEnvSchema = z
         code: "custom",
         path: ["BETTER_AUTH_URL"],
         message: "requires a loopback origin when SGTA_E2E_MODE=true",
-      });
-    }
-
-    if (
-      value.SGTA_E2E_CONSULTATION_SOURCE_URL !== undefined &&
-      value.NODE_ENV !== "test" &&
-      value.SGTA_E2E_MODE !== "true"
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["SGTA_E2E_CONSULTATION_SOURCE_URL"],
-        message: "requires NODE_ENV=test or SGTA_E2E_MODE=true",
       });
     }
 

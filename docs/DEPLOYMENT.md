@@ -14,7 +14,6 @@ Browser
   -> Vercel-hosted Next.js application (region gru1)
        -> Neon PostgreSQL staging branch
        -> Google OAuth for provisioned identities
-       -> Google Sheets read-only consultation import
 GitHub Actions -> CI verification (no deployment job)
 ```
 
@@ -23,7 +22,6 @@ GitHub Actions -> CI verification (no deployment job)
 | SGTA application | Vercel | Hosts the Next.js application; `vercel.json` selects the Next.js framework, locked install/build commands, and region `gru1`. |
 | Application database | Neon | Presentation PostgreSQL; use a pooled connection for the app and a direct connection to the same database for operator migrations. Branch and region are configured in the provider console, not in Git. |
 | Sign-in | Google OAuth through Better Auth | Accepts only enabled identities provisioned in SGTA. Public sign-up is disabled. |
-| Consultation source | Google Sheets | Read-only input to Admin import and review; the application does not write to the source. |
 | Verification | GitHub Actions | Runs the CI workflow for pull requests to `main` and on manual dispatch; the workflow does not deploy the application. |
 
 Verify the presentation URL, Vercel project, and Neon branch in the provider
@@ -47,7 +45,7 @@ selection. Presentation data remains separate from the eventual production data.
 6. Confirm the deployment is ready. Check `/login`, anonymous redirects from
    `/admin` and `/tutor`, and sign-in with the provisioned Admin and Tutor
    identities. A successful build or public login page alone does not verify
-   database, OAuth, or Sheets access.
+   database or OAuth access.
 7. Complete the [HTTPS deployment check](#https-deployment-check).
 
 The Vercel Production branch is configured in the provider console, not in Git;
@@ -115,9 +113,9 @@ each deployment, request the application URL and confirm that:
 ## Presentation runtime configuration
 
 Set application values in the Vercel Production environment. Keep Preview and
-Development free of database, OAuth, and Sheets credentials. Store secret
-values in the team's secret manager and provider settings, never in Git or
-`NEXT_PUBLIC_*` variables.
+Development free of database and OAuth credentials. Store secret values in the
+team's secret manager and provider settings, never in Git or `NEXT_PUBLIC_*`
+variables.
 
 | Variable | Component | Requirement |
 | --- | --- | --- |
@@ -126,17 +124,11 @@ values in the team's secret manager and provider settings, never in Git or
 | `BETTER_AUTH_SECRET` | Better Auth | Server-only random secret of at least 32 characters. |
 | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | Better Auth | Team-owned Google web OAuth client pair. |
 | `GOOGLE_HOSTED_DOMAIN` | Better Auth | Optional; leave unset when personal Google accounts must be allowed. |
-| `GOOGLE_SHEETS_SPREADSHEET_ID` | Consultation import | ID of the presentation copy, not the live form response sheet. |
-| `GOOGLE_SHEETS_RANGE` | Consultation import | Range including the header row from the selected presentation copy. |
-| `GOOGLE_SHEETS_SERVICE_ACCOUNT_EMAIL` | Consultation import | Reader service account with Viewer access to the selected copy. |
-| `GOOGLE_SHEETS_PRIVATE_KEY` | Consultation import | Server-only service account key; encode line breaks as `\n` when required by the provider. |
-| `GOOGLE_SHEETS_HEADER_MAP` | Consultation import | JSON mapping for the exact headers in the selected copy. |
 
-Leave `SGTA_E2E_MODE`, `SGTA_E2E_NOW`, `SGTA_E2E_CONSULTATION_SOURCE_URL`, and
-`TEST_DATABASE_URL` unset in deployed environments. The application rejects
-`SGTA_E2E_MODE=true` unless `BETTER_AUTH_URL` uses `localhost`, `127.0.0.1`, or
-`[::1]`. The local test harness sets its own isolated database and loopback source
-configuration.
+Leave `SGTA_E2E_MODE`, `SGTA_E2E_NOW`, and `TEST_DATABASE_URL` unset in deployed
+environments. The application rejects `SGTA_E2E_MODE=true` unless
+`BETTER_AUTH_URL` uses `localhost`, `127.0.0.1`, or `[::1]`. The local test
+harness sets its own isolated database.
 
 ## Google access
 
@@ -146,23 +138,12 @@ the provider console, not in Git. Set the web client's redirect URI to
 `<application-url>/api/auth/callback/google` for the selected HTTPS application
 URL. Request only OpenID, email, and profile scopes.
 
-Enable the Google Sheets API and use a team-owned copy with a `Respuestas` tab.
-Share the copy with the import service account as Viewer. Do not sort, delete,
-or move source rows because consultation identity includes its source row.
-
-## Database migrations and initial data
+## Database migrations
 
 Migrations are separate operator commands, not a build step. The repository
 contains forward SQL migrations and no automated down-migration or database
 rollback command. Correct an applied schema change with a reviewed forward
 migration; restoring application code does not restore database state.
-
-Keep the initial registry package and a private expectations file outside the
-repository. The importer defaults to dry-run; run `corepack pnpm data:import`
-before `corepack pnpm data:import --apply --yes` against the intended database.
-Use `corepack pnpm data:verify --expected=<path>` to compare aggregate counts
-with the private expectations file. Verification uses a read-only transaction
-and does not print Tutor identities or individual balances.
 
 Creating a Google identity does not create or link a Tutor record. Provision an
 enabled Tutor identity, then link the same account email to the intended Tutor

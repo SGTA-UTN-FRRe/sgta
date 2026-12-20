@@ -30,18 +30,3 @@ export function formatTutorName(
     .filter((part): part is string => part !== null)
     .join(", ");
 }
-
-export function getTutorNameAliases(tutor: TutorNameParts): string[] {
-  const firstName = cleanNamePart(tutor.firstName);
-  const lastName = cleanNamePart(tutor.lastName);
-  const fullName = [firstName, lastName]
-    .filter((part): part is string => part !== null)
-    .join(" ");
-  const aliases = [
-    cleanNamePart(tutor.preferredDisplayName),
-    fullName.length > 0 ? fullName : null,
-    formatTutorName(tutor, "formal"),
-  ];
-
-  return [...new Set(aliases.filter((alias): alias is string => alias !== null))];
-}

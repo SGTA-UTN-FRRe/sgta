@@ -31,8 +31,6 @@ const adminRoutes = [
     title: "Movimientos",
     action: "Horas",
   },
-  { path: "/admin/consultations", title: "Consultas", action: "Actualizar consultas" },
-  { path: "/admin/reports", title: "Reportes", action: "Aplicar filtros" },
   { path: "/admin/settings", title: "Configuración", action: "Cerrar ciclo" },
 ];
 

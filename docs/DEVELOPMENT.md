@@ -31,14 +31,7 @@ protected flows. Keep secrets in that ignored file; never commit them.
 | `BETTER_AUTH_SECRET` | For sign-in | None | Server-only signing/encryption secret; use at least 32 characters. |
 | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | For real Google sign-in | None | Configure both values together. |
 | `GOOGLE_HOSTED_DOMAIN` | No | None | Optional Google Workspace domain restriction. |
-| `GOOGLE_SHEETS_SPREADSHEET_ID` | No | None | Source spreadsheet for read-only consultation imports. |
-| `GOOGLE_SHEETS_RANGE` | No | None | Source range, including the header row. |
-| `GOOGLE_SHEETS_SERVICE_ACCOUNT_EMAIL` | No | None | Service account with read access to the source. |
-| `GOOGLE_SHEETS_PRIVATE_KEY` | No | None | Server-only key for that service account. |
-| `GOOGLE_SHEETS_HEADER_MAP` | No | None | JSON mapping to the exact source column headers. |
 | `TEST_DATABASE_URL` | No | None | Optional manual test target; integration and E2E suites create isolated databases. |
-
-Set the five `GOOGLE_SHEETS_*` variables together; leave all of them empty to disable imports.
 
 Do not expose server settings through `NEXT_PUBLIC_*`. The public login shell
 can be inspected without production credentials; protected flows require a
@@ -93,8 +86,6 @@ Test boundaries and CI behavior are documented in [Testing](TESTING.md).
 | Operator command | Notes |
 | --- | --- |
 | `corepack pnpm auth:bootstrap-admin` | Creates or updates one enabled Admin; supply `-- --email=admin@example.com --name="SGTA Admin"` and the intended database connection. |
-| `corepack pnpm data:import` | Dry-run by default; writes require `--apply --yes` and an enabled Admin in the target database. |
-| `corepack pnpm data:verify` | Read-only reconciliation; `--expected=<path>` supplies private aggregate expectations. |
 
 ## Agent tooling
 
@@ -112,13 +103,6 @@ schema change, generate a migration with `corepack pnpm db:generate`, review the
 generated SQL, and run `corepack pnpm db:check` before applying it with
 `corepack pnpm db:migrate`. `corepack pnpm db:drift` fails when `src/db/schema.ts` has changes without a committed migration. Migration commands that write require a valid
 `DATABASE_URL`; generated migrations are not edited by hand.
-
-The initial-data importer defaults to dry-run. Inspect its diagnostics with
-`corepack pnpm data:import` or `corepack pnpm data:import --dry-run` before writing
-with `corepack pnpm data:import --apply --yes`. Writes require an explicit database
-connection and an enabled Admin. Keep private registry input and aggregate
-expectations outside tracked files. `corepack pnpm data:verify --expected=<path>`
-compares a loaded package with the private expectations in a read-only transaction.
 
 ## Related documentation
 

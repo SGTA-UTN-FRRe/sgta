@@ -17,7 +17,7 @@ unexamined behavior rather than as a release target.
 | Layer | Purpose | Tool and location |
 | --- | --- | --- |
 | Unit and component | Validate feature logic, UI states, input rules, and authorization helpers without PostgreSQL. | Vitest and Testing Library; co-located under `src/` and selected CLI smoke coverage under `scripts/`. |
-| Integration | Verify PostgreSQL schema, migrations, transactions, feature services, API authorization, reporting, and import behavior. | Vitest with `tests/integration/`, one file per domain, and `vitest.integration.config.ts`. |
+| Integration | Verify PostgreSQL schema, migrations, transactions, feature services, and API authorization. | Vitest with `tests/integration/`, one file per domain, and `vitest.integration.config.ts`. |
 | E2E | Exercise protected routes and Admin/Tutor workflows through the running Next.js application. | Playwright with `tests/e2e/`. |
 | Production build | Check that the deployable Next.js application compiles. | `corepack pnpm build`. |
 
@@ -40,10 +40,8 @@ It verifies preserved balances, movements, activities, categories, audits, plann
 Cleanup removes the temporary database and migration folder; operational connections and the shared integration database are untouched.
 
 Fixtures are deterministic and synthetic. The E2E web-server wrapper seeds its
-database and sessions, then serves the built application with `next start`. The
-consultation journey uses a loopback HTTP fixture for the read-only Sheets
-values contract; it does not call Google. Unit/component tests do not require
-PostgreSQL or Docker.
+database and sessions, then serves the built application with `next start`.
+Unit/component tests do not require PostgreSQL or Docker.
 
 E2E server and browser contexts use the fixed business instant
 `2026-12-01T15:00:00.000Z`, before the seeded 2027 cycle. Seeded authentication
@@ -104,16 +102,16 @@ intended change, run `corepack pnpm db:generate` and review the migration.
 
 The browser suite covers public login and protected-route redirects, responsive
 Admin pages and navigation, Tutor owner-scoped reads, schedule plan switching
-and assignment editing, hour movement registration/reversal, consultation
-review, and cycle lifecycle. It runs with one worker because authenticated
+and assignment editing, hour movement registration/reversal, and
+cycle lifecycle. It runs with one worker because authenticated
 journeys share a mutable database. Accessibility scenarios scan supported Admin
 and Tutor layouts and representative states. In [`playwright.config.ts`](../playwright.config.ts),
 the `cycle-lifecycle` project depends on `chromium` and runs last because its
 mutations close the shared cycle used by other journeys.
 
 The E2E server creates its own PostgreSQL container, Better Auth sessions, and
-synthetic records. It does not use `TEST_DATABASE_URL`, production Google
-credentials, or a live consultation source.
+synthetic records. It does not use `TEST_DATABASE_URL` or production Google
+credentials.
 
 ### Reliability
 
@@ -188,9 +186,9 @@ corepack pnpm screenshots:review
 corepack pnpm screenshots
 ```
 
-`screenshots:review` captures all 15 views in
+`screenshots:review` captures all 13 views in
 [`tests/screenshots/routes.ts`](../tests/screenshots/routes.ts) at 390×844,
-768×1024, and 1440×900 in light mode with reduced motion. It writes 45 full-page
+768×1024, and 1440×900 in light mode with reduced motion. It writes 39 full-page
 PNGs to `local-docs/tmp/ui-review/<slug>/populated/<width>-light.png`, with the
 declared matrix in `expected.json` and the recorded results, including an axe
 accessibility scan, in `observed.json`. The command fails when a view does not

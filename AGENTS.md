@@ -28,8 +28,6 @@ It is deployed for presentation; production cutover and formal scholarship certi
 | Generate migrations | `corepack pnpm db:generate` |
 | Apply migrations | `corepack pnpm db:migrate` |
 | Bootstrap Admin | `corepack pnpm auth:bootstrap-admin` |
-| Import initial data (dry-run by default) | `corepack pnpm data:import` |
-| Verify initial data | `corepack pnpm data:verify` |
 | Lint | `corepack pnpm lint` |
 | Type check | `corepack pnpm typecheck` |
 | Unit/component tests | `corepack pnpm test` |
@@ -66,10 +64,8 @@ Key boundaries:
 ```text
 src/app/                         App Router routes, layouts, metadata, and global styles
 src/features/admin-overview/     Admin overview
-src/features/consultations/      Read-only intake and Admin curation
 src/features/cycles/             AdministrativeCycle lifecycle
 src/features/hours/              Hour ledger and movement operations
-src/features/reports/            Canonical operational reports
 src/features/schedules/          Schedule plans and assignments
 src/features/settings/           Admin settings interface
 src/features/tutor-self-service/ Owner-scoped Tutor views

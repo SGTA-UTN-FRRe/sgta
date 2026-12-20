@@ -4,13 +4,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BarChart3,
   Calendar,
   ChevronDown,
   Clock3,
   LayoutDashboard,
   Menu,
-  MessageSquare,
   Settings,
   UserRound,
   Users,
@@ -55,8 +53,6 @@ const ADMIN_PRIMARY_NAV: NavItem[] = [
   { label: "Tutores", href: "/admin/tutors", icon: Users },
   { label: "Horarios", href: "/admin/schedules", icon: Calendar },
   { label: "Horas", href: "/admin/hours", icon: Clock3 },
-  { label: "Consultas", href: "/admin/consultations", icon: MessageSquare },
-  { label: "Reportes", href: "/admin/reports", icon: BarChart3 },
 ];
 
 const ADMIN_SECONDARY_NAV: NavItem[] = [
