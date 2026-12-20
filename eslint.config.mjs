@@ -92,6 +92,11 @@ const eslintConfig = defineConfig([
           message: rawInteractiveElementMessage,
         })),
         ...designValueSelectors,
+        {
+          selector:
+            "JSXAttribute[name.name='style'] Literal[value=/(?:#[0-9a-fA-F]{3,8}\\b|\\b(?:rgb|rgba|hsl|hsla|oklch)\\()/]",
+          message: "Use a CSS custom property token (var(--...)) instead of a raw color value.",
+        },
       ],
     },
   },
