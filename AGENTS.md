@@ -213,7 +213,7 @@ Use existing decision documents instead of creating competing specifications. Up
 - Add integration or authorization checks only when the corresponding runtime boundary exists.
 - Use deterministic synthetic data.
 - Run the smallest relevant checks and use the CI contract documented in `docs/TESTING.md`.
-- Timeouts are budgets set once in `playwright.config.ts`, `vitest.config.ts`, `vitest.integration.config.ts`, and `src/test/setup.ts`; never add per-test or per-wait overrides. A test that hits its budget has a cause to fix.
+- Timeouts are budgets set once in `playwright.config.ts`, `playwright.screenshots.config.ts`, `vitest.config.ts`, `vitest.integration.config.ts`, and `src/test/setup.ts`; never add per-test or per-wait overrides. A test that hits its budget has a cause to fix.
 - Browser tests import `test` from `tests/e2e/fixtures.ts`, which waits for `html[data-hydrated="true"]`; call `waitForHydration` after click-driven full navigations.
 - CI retries E2E tests once; a flaky warning is a defect to fix with `write-tests`, not a pass.
 - Keep generated directories and artifacts out of manual edits.

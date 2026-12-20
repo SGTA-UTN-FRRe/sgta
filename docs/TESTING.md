@@ -130,6 +130,7 @@ Timeouts are shared budgets rather than per-test or per-wait overrides:
 | Configuration | Budget |
 | --- | --- |
 | `playwright.config.ts` | Test: 60 s; assertion: 15 s; action: 10 s; navigation: 30 s; web-server startup: 120 s; global run: 10 min. |
+| `playwright.screenshots.config.ts` | Review capture test: 120 s; other budgets come from `playwright.config.ts`. |
 | `vitest.config.ts` | Unit/component test: 15 s. |
 | `vitest.integration.config.ts` | Integration test: 60 s; hook: 120 s. |
 | `src/test/setup.ts` | Testing Library async utilities: 5 s. |
@@ -189,9 +190,19 @@ corepack pnpm screenshots
 
 `screenshots:review` captures all 15 views in
 [`tests/screenshots/routes.ts`](../tests/screenshots/routes.ts) at 390×844,
-768×1024, and 1440×900 in light mode with reduced motion. Its 45 full-page PNGs
-are written to `test-results/review-screenshots/<slug>/<width>.png`. Select a view
-with `corepack pnpm screenshots:review --grep schedules`.
+768×1024, and 1440×900 in light mode with reduced motion. It writes 45 full-page
+PNGs to `local-docs/tmp/ui-review/<slug>/populated/<width>-light.png`, with the
+declared matrix in `expected.json` and the recorded results, including an axe
+accessibility scan, in `observed.json`. The command fails when a view does not
+become ready. Select a view with `corepack pnpm screenshots:review --grep schedules`.
+
+Page overflow, console errors, broken resources, and accessibility violations are
+recorded without failing the command. To reject them, run the checker from the
+optional `build-ui` skill, then open the captures for visual review:
+
+```bash
+python .agents/skills/build-ui/scripts/check_ui_review.py --expected local-docs/tmp/ui-review/expected.json --observed local-docs/tmp/ui-review/observed.json --root local-docs/tmp/ui-review
+```
 
 `screenshots` writes five 1440×900 viewport images to `docs/screenshots/`:
 `login.png`, `admin-overview.png`, `schedules.png`, `hours.png`, and
