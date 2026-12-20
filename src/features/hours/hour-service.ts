@@ -16,6 +16,12 @@ import { recordAuditEvent } from "@/db/audit-core";
 import type { Database } from "@/db/client-core";
 import { formatTutorName } from "@/shared/tutor-name";
 import {
+  calculateSignedHourMinutes,
+  deriveHourBalanceState,
+  deriveMovementReversalState,
+  signedHourMovementMinutesSql,
+} from "@/shared/hour-balance";
+import {
   activity,
   administrativeCycle,
   career,
@@ -325,16 +331,7 @@ function toSafeTutor(row: {
   };
 }
 
-export function calculateSignedHourMinutes(
-  direction: HourMovementDirection,
-  durationMinutes: number,
-) {
-  return direction === "CREDIT" ? durationMinutes : -durationMinutes;
-}
-
-export function deriveHourBalanceState(signedBalanceMinutes: number) {
-  return signedBalanceMinutes >= 0 ? ("current" as const) : ("owes" as const);
-}
+export { calculateSignedHourMinutes, deriveHourBalanceState };
 
 function parseServiceInput<T>(
   parser: (input: unknown) => T,
@@ -873,12 +870,10 @@ function toSafeMovement(
     endDate: row.cycleEndDate,
     status: row.cycleStatus,
   };
-  const reversalState =
-    row.reversalOfMovementId !== null
-      ? "REVERSAL"
-      : reversalMovementId === null
-        ? "CONFIRMED"
-        : "REVERSED";
+  const reversalState = deriveMovementReversalState(
+    row.reversalOfMovementId,
+    reversalMovementId,
+  );
 
   return {
     id: row.id,
@@ -980,15 +975,10 @@ async function listHourBalancesInternal(
     conditions.push(eq(tutor.status, "ACTIVE"));
   }
 
-  const signedBalance = sql<string>`coalesce(
-    sum(
-      case
-        when ${hourMovement.direction} = ${"CREDIT"} then ${hourMovement.durationMinutes}
-        else -${hourMovement.durationMinutes}
-      end
-    ),
-    0
-  )::text`;
+  const signedBalance = sql<string>`${signedHourMovementMinutesSql(
+    hourMovement.direction,
+    hourMovement.durationMinutes,
+  )}::text`;
 
   const rows = await db
     .select({

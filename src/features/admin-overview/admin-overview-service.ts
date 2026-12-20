@@ -31,6 +31,11 @@ import {
   addCalendarDays,
   getArgentinaBusinessDate,
 } from "@/shared/argentina-business-time";
+import {
+  selectAssignmentsForDate,
+  selectEffectiveSchedulePlan,
+} from "@/shared/effective-schedule";
+import { signedHourMovementMinutesSql } from "@/shared/hour-balance";
 
 import type { DutyView } from "./admin-overview-types";
 import { SCHEDULE_MODALITY_LABELS, type ScheduleModality } from "@/shared/schedule-modality";
@@ -57,14 +62,6 @@ export type AdminOverviewReadModel =
       upcomingDuties: ReadyResult<DutyView[]>;
     };
 
-type PlanRow = {
-  id: string;
-  kind: "REGULAR" | "SPECIAL";
-  validFrom: string;
-  validTo: string;
-  updatedAt: Date;
-};
-
 type AssignmentRow = {
   id: string;
   planId: string;
@@ -81,11 +78,6 @@ export function getAdminOverviewCurrentDate(now = getServerNow()) {
   return getArgentinaBusinessDate(now);
 }
 
-function getIsoWeekday(date: string) {
-  const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-  return weekday === 0 ? 7 : weekday;
-}
-
 function settle<T>(result: PromiseSettledResult<T>): ReadyResult<T> {
   return result.status === "fulfilled"
     ? { status: "ready", value: result.value }
@@ -96,15 +88,10 @@ async function getNegativeBalanceCount(
   db: Database,
   cycleId: string,
 ): Promise<number> {
-  const signedMinutes = sql`coalesce(
-    sum(
-      case
-        when ${hourMovement.direction} = ${"CREDIT"} then ${hourMovement.durationMinutes}
-        else -${hourMovement.durationMinutes}
-      end
-    ),
-    0
-  )`;
+  const signedMinutes = signedHourMovementMinutesSql(
+    hourMovement.direction,
+    hourMovement.durationMinutes,
+  );
 
   const negativeTutors = db
     .select({ tutorId: tutor.id })
@@ -160,42 +147,6 @@ async function getConsultationSourceHealth(
   };
 }
 
-function chooseEffectivePlan(plans: PlanRow[], date: string) {
-  const applicableSpecialPlans = plans
-    .filter(
-      (plan) =>
-        plan.kind === "SPECIAL" &&
-        plan.validFrom <= date &&
-        plan.validTo >= date,
-    )
-    .sort(
-      (left, right) =>
-        left.validFrom.localeCompare(right.validFrom) ||
-        left.id.localeCompare(right.id),
-    );
-
-  if (applicableSpecialPlans.length > 1) {
-    throw new Error("Multiple active special schedule plans apply on one date.");
-  }
-
-  if (applicableSpecialPlans[0] !== undefined) {
-    return applicableSpecialPlans[0];
-  }
-
-  return plans
-    .filter(
-      (plan) =>
-        plan.kind === "REGULAR" &&
-        plan.validFrom <= date &&
-        plan.validTo >= date,
-    )
-    .sort(
-      (left, right) =>
-        right.updatedAt.getTime() - left.updatedAt.getTime() ||
-        left.id.localeCompare(right.id),
-    )[0];
-}
-
 function formatMinutes(minutes: number) {
   const hours = Math.floor(minutes / 60).toString().padStart(2, "0");
   const remainder = (minutes % 60).toString().padStart(2, "0");
@@ -236,6 +187,7 @@ async function getUpcomingDuties(
     .select({
       id: schedulePlan.id,
       kind: schedulePlan.kind,
+      status: schedulePlan.status,
       validFrom: schedulePlan.validFrom,
       validTo: schedulePlan.validTo,
       updatedAt: schedulePlan.updatedAt,
@@ -284,25 +236,16 @@ async function getUpcomingDuties(
     date <= lastDate;
     date = addCalendarDays(date, 1)
   ) {
-    const effectivePlan = chooseEffectivePlan(planRows, date);
-    if (effectivePlan === undefined) {
+    const effectivePlan = selectEffectiveSchedulePlan(planRows, date);
+    if (effectivePlan === null) {
       continue;
     }
 
-    const matchingAssignments = assignmentRows
-      .filter(
-        (assignment) =>
-          assignment.planId === effectivePlan.id &&
-          ((assignment.pattern === "WEEKDAY" &&
-            assignment.weekday === getIsoWeekday(date)) ||
-            (assignment.pattern === "DATE" &&
-              assignment.assignmentDate === date)),
-      )
-      .sort(
-        (left, right) =>
-          left.startMinutes - right.startMinutes ||
-          left.id.localeCompare(right.id),
-      );
+    const matchingAssignments = selectAssignmentsForDate(
+      assignmentRows,
+      effectivePlan.id,
+      date,
+    );
 
     matchingAssignments.forEach((assignment, index) => {
       results.push({

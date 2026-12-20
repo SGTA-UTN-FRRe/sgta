@@ -30,6 +30,10 @@ import {
   type SchedulePlanKind,
 } from "@/db/schema";
 import type { CareerColor } from "@/shared/career-color";
+import {
+  MultipleActiveSpecialPlansError,
+  selectEffectiveSchedulePlan,
+} from "@/shared/effective-schedule";
 import type { ScheduleModality } from "@/shared/schedule-modality";
 import { formatTutorName } from "@/shared/tutor-name";
 
@@ -919,54 +923,37 @@ async function findEffectivePlan(
   cycleId: string,
   date: string,
 ) {
-  const specialPlans = await db
+  const candidatePlans = await db
     .select(planSelection)
     .from(schedulePlan)
     .where(
       and(
         eq(schedulePlan.cycleId, cycleId),
-        eq(schedulePlan.kind, "SPECIAL"),
         eq(schedulePlan.status, "ACTIVE"),
         lte(schedulePlan.validFrom, date),
         gte(schedulePlan.validTo, date),
       ),
-    )
-    .orderBy(asc(schedulePlan.validFrom), asc(schedulePlan.id));
-
-  if (specialPlans.length > 1) {
-    throw new ScheduleServiceError(
-      SCHEDULE_ERROR_CODES.specialPlanOverlap,
-      "More than one active special plan applies to the requested date.",
-      {
-        details: {
-          cycleId,
-          date,
-          conflictingPlanIds: specialPlans.map((plan) => plan.id),
-        },
-      },
     );
+
+  try {
+    return selectEffectiveSchedulePlan(candidatePlans, date) ?? undefined;
+  } catch (error) {
+    if (error instanceof MultipleActiveSpecialPlansError) {
+      throw new ScheduleServiceError(
+        SCHEDULE_ERROR_CODES.specialPlanOverlap,
+        "More than one active special plan applies to the requested date.",
+        {
+          details: {
+            cycleId,
+            date,
+            conflictingPlanIds: [...error.conflictingPlanIds],
+          },
+        },
+      );
+    }
+
+    throw error;
   }
-
-  if (specialPlans[0] !== undefined) {
-    return specialPlans[0];
-  }
-
-  const [regularPlan] = await db
-    .select(planSelection)
-    .from(schedulePlan)
-    .where(
-      and(
-        eq(schedulePlan.cycleId, cycleId),
-        eq(schedulePlan.kind, "REGULAR"),
-        eq(schedulePlan.status, "ACTIVE"),
-        lte(schedulePlan.validFrom, date),
-        gte(schedulePlan.validTo, date),
-      ),
-    )
-    .orderBy(desc(schedulePlan.updatedAt), asc(schedulePlan.id))
-    .limit(1);
-
-  return regularPlan;
 }
 
 async function getOpenCycle(

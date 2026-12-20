@@ -8,6 +8,7 @@ import type {
   HoursScreenState,
   HoursStateDetail,
 } from "@/features/hours/hours-screen-types";
+import { deriveHourBalanceState } from "@/shared/hour-balance";
 
 export type BalanceFilter = SafeHourBalance["state"] | "all";
 export type ActivityKind = NonNullable<SafeHourCategory["activityKind"]>;
@@ -216,7 +217,7 @@ export function applyMovementsToBalances(
     return {
       ...balance,
       signedBalanceMinutes,
-      state: signedBalanceMinutes >= 0 ? ("current" as const) : ("owes" as const),
+      state: deriveHourBalanceState(signedBalanceMinutes),
     };
   });
 }

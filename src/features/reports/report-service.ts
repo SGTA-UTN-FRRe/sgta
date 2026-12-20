@@ -18,6 +18,7 @@ import type { Database } from "@/db/client-core";
 import { getServerNow } from "@/config/clock";
 import { formatFormalTutorNameSql } from "@/db/tutor-name";
 import { SCHEDULE_MODALITIES, SCHEDULE_MODALITY_LABELS } from "@/shared/schedule-modality";
+import { signedHourMovementMinutesSql } from "@/shared/hour-balance";
 import {
   activity,
   administrativeCycle,
@@ -36,11 +37,14 @@ import {
   getCurrentAdministrativeCycle,
   type SafeAdministrativeCycle,
 } from "@/features/cycles/cycle-service";
-import { getIsoWeekday } from "@/features/schedules/schedule-validation";
 import {
   addCalendarDays,
   getArgentinaBusinessDate,
 } from "@/shared/argentina-business-time";
+import {
+  selectAssignmentsForDate,
+  selectEffectiveSchedulePlan,
+} from "@/shared/effective-schedule";
 
 import {
   parseReportFilterInput,
@@ -75,6 +79,7 @@ type SchedulePlanRow = {
   id: string;
   cycleId: string;
   kind: "REGULAR" | "SPECIAL";
+  status: "ACTIVE" | "INACTIVE";
   validFrom: string;
   validTo: string;
   updatedAt: Date;
@@ -401,15 +406,10 @@ async function getSubjectCoverage(
   };
 }
 
-const signedBalanceMinutes = sql<string>`coalesce(
-  sum(
-    case
-      when ${hourMovement.direction} = ${"CREDIT"} then ${hourMovement.durationMinutes}
-      else -${hourMovement.durationMinutes}
-    end
-  ),
-  0
-)::text`;
+const signedBalanceMinutes = sql<string>`${signedHourMovementMinutesSql(
+  hourMovement.direction,
+  hourMovement.durationMinutes,
+)}::text`;
 
 async function getCurrentBalanceReport(
   db: Database,
@@ -463,41 +463,6 @@ async function getCurrentBalanceReport(
   };
 }
 
-function chooseEffectivePlan(plans: SchedulePlanRow[], date: string) {
-  const specials = plans
-    .filter(
-      (plan) =>
-        plan.kind === "SPECIAL" &&
-        plan.validFrom <= date &&
-        plan.validTo >= date,
-    )
-    .sort(
-      (left, right) =>
-        left.validFrom.localeCompare(right.validFrom) ||
-        left.id.localeCompare(right.id),
-    );
-
-  if (specials.length > 1) {
-    throw new Error("Multiple active special schedule plans apply on one date.");
-  }
-  if (specials[0] !== undefined) {
-    return specials[0];
-  }
-
-  return plans
-    .filter(
-      (plan) =>
-        plan.kind === "REGULAR" &&
-        plan.validFrom <= date &&
-        plan.validTo >= date,
-    )
-    .sort(
-      (left, right) =>
-        right.updatedAt.getTime() - left.updatedAt.getTime() ||
-        left.id.localeCompare(right.id),
-    )[0];
-}
-
 // The modality filter is shared with consultations, so schedule assignments match by their Spanish label.
 function getScheduleModalityCondition(modality: string | undefined) {
   if (modality === undefined) {
@@ -532,6 +497,7 @@ async function getPlannedScheduleReport(
       id: schedulePlan.id,
       cycleId: schedulePlan.cycleId,
       kind: schedulePlan.kind,
+      status: schedulePlan.status,
       validFrom: schedulePlan.validFrom,
       validTo: schedulePlan.validTo,
       updatedAt: schedulePlan.updatedAt,
@@ -573,6 +539,7 @@ async function getPlannedScheduleReport(
   ];
   const assignments = await db
     .select({
+      id: scheduleAssignment.id,
       planId: scheduleAssignment.planId,
       tutorId: scheduleAssignment.tutorId,
       tutorName: formatFormalTutorNameSql(tutor.lastName, tutor.firstName),
@@ -601,6 +568,7 @@ async function getPlannedScheduleReport(
       id: row.id,
       cycleId: row.cycleId,
       kind: row.kind,
+      status: row.status,
       validFrom: row.validFrom,
       validTo: row.validTo,
       updatedAt: row.updatedAt,
@@ -641,16 +609,15 @@ async function getPlannedScheduleReport(
       date <= lastDate;
       date = addCalendarDays(date, 1)
     ) {
-      const plan = chooseEffectivePlan(cyclePlans, date);
-      if (plan === undefined) {
+      const plan = selectEffectiveSchedulePlan(cyclePlans, date);
+      if (plan === null) {
         continue;
       }
 
-      const effectiveAssignments = (assignmentsByPlan.get(plan.id) ?? []).filter(
-        (assignment) =>
-          (assignment.pattern === "WEEKDAY" &&
-            assignment.weekday === getIsoWeekday(date)) ||
-          (assignment.pattern === "DATE" && assignment.assignmentDate === date),
+      const effectiveAssignments = selectAssignmentsForDate(
+        assignmentsByPlan.get(plan.id) ?? [],
+        plan.id,
+        date,
       );
 
       for (const assignment of effectiveAssignments) {
