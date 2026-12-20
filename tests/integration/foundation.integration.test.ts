@@ -4335,10 +4335,37 @@ describe("PostgreSQL foundation integration", () => {
     const firstMovement = bulk.movements.find(
       (movement) => movement.tutor.id === domainTutors[0]!.id,
     )!;
-    const reversal = await reverseHourMovement(database, firstMovement.id, {
-      actorId: admin.id,
-      requestId: "reversal",
+    let competingReversals:
+      | Promise<PromiseSettledResult<Awaited<ReturnType<typeof reverseHourMovement>>>[]>
+      | undefined;
+    await database.transaction(async (transaction) => {
+      await transaction
+        .select({ id: hourMovement.id })
+        .from(hourMovement)
+        .where(eq(hourMovement.id, firstMovement.id))
+        .for("update");
+      competingReversals = Promise.allSettled([
+        reverseHourMovement(database, firstMovement.id, {
+          actorId: admin.id,
+          requestId: "reversal-race-1",
+        }),
+        reverseHourMovement(database, firstMovement.id, {
+          actorId: admin.id,
+          requestId: "reversal-race-2",
+        }),
+      ]);
+      await waitForBlockedConnections(2);
     });
+
+    const reversalResults = (await competingReversals) ?? [];
+    const fulfilledReversals = reversalResults.filter(
+      (result) => result.status === "fulfilled",
+    );
+    expect(fulfilledReversals).toHaveLength(1);
+    expect(reversalResults.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: HOUR_ERROR_CODES.movementAlreadyReversed },
+    });
+    const reversal = fulfilledReversals[0]!.value;
 
     expect(reversal.original).toMatchObject({
       id: firstMovement.id,
@@ -4353,6 +4380,37 @@ describe("PostgreSQL foundation integration", () => {
       reversalOfMovementId: firstMovement.id,
       reversalState: "REVERSAL",
     });
+    const compensationRows = await database
+      .select({
+        id: hourMovement.id,
+        direction: hourMovement.direction,
+        durationMinutes: hourMovement.durationMinutes,
+        reversalOfMovementId: hourMovement.reversalOfMovementId,
+      })
+      .from(hourMovement)
+      .where(eq(hourMovement.reversalOfMovementId, firstMovement.id));
+    expect(compensationRows).toEqual([
+      {
+        id: reversal.reversal.id,
+        direction: "DEBIT",
+        durationMinutes: 90,
+        reversalOfMovementId: firstMovement.id,
+      },
+    ]);
+    await expect(
+      database
+        .select({
+          id: auditEvent.id,
+          entityId: auditEvent.entityId,
+        })
+        .from(auditEvent)
+        .where(eq(auditEvent.action, "hour_movement.reversed")),
+    ).resolves.toEqual([
+      {
+        id: expect.any(String),
+        entityId: reversal.reversal.id,
+      },
+    ]);
     const [storedOriginal] = await database
       .select({
         direction: hourMovement.direction,

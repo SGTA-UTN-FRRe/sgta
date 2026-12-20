@@ -10,6 +10,9 @@ import { databaseSchema } from "./schema";
 
 export type Database = NodePgDatabase<typeof databaseSchema>;
 
+const DEFAULT_POOL_IDLE_TIMEOUT_MILLIS = 10_000;
+const DEFAULT_POOL_CONNECTION_TIMEOUT_MILLIS = 10_000;
+
 export type DatabaseHandleOptions = {
   connectionString?: string;
   target?: DatabaseTarget;
@@ -37,8 +40,10 @@ export function createDatabaseHandle(
   const pool = new Pool({
     connectionString,
     max: options.max ?? 10,
-    idleTimeoutMillis: options.idleTimeoutMillis,
-    connectionTimeoutMillis: options.connectionTimeoutMillis,
+    idleTimeoutMillis:
+      options.idleTimeoutMillis ?? DEFAULT_POOL_IDLE_TIMEOUT_MILLIS,
+    connectionTimeoutMillis:
+      options.connectionTimeoutMillis ?? DEFAULT_POOL_CONNECTION_TIMEOUT_MILLIS,
   });
   const db = drizzle(pool, { schema: databaseSchema });
   let closed = false;
