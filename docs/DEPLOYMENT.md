@@ -150,19 +150,12 @@ Enable the Google Sheets API and use a team-owned copy with a `Respuestas` tab.
 Share the copy with the import service account as Viewer. Do not sort, delete,
 or move source rows because consultation identity includes its source row.
 
-## Database migrations and initial data
+## Database migrations
 
 Migrations are separate operator commands, not a build step. The repository
 contains forward SQL migrations and no automated down-migration or database
 rollback command. Correct an applied schema change with a reviewed forward
 migration; restoring application code does not restore database state.
-
-Keep the initial registry package and a private expectations file outside the
-repository. The importer defaults to dry-run; run `corepack pnpm data:import`
-before `corepack pnpm data:import --apply --yes` against the intended database.
-Use `corepack pnpm data:verify --expected=<path>` to compare aggregate counts
-with the private expectations file. Verification uses a read-only transaction
-and does not print Tutor identities or individual balances.
 
 Creating a Google identity does not create or link a Tutor record. Provision an
 enabled Tutor identity, then link the same account email to the intended Tutor

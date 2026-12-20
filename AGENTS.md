@@ -28,8 +28,6 @@ It is deployed for presentation; production cutover and formal scholarship certi
 | Generate migrations | `corepack pnpm db:generate` |
 | Apply migrations | `corepack pnpm db:migrate` |
 | Bootstrap Admin | `corepack pnpm auth:bootstrap-admin` |
-| Import initial data (dry-run by default) | `corepack pnpm data:import` |
-| Verify initial data | `corepack pnpm data:verify` |
 | Lint | `corepack pnpm lint` |
 | Type check | `corepack pnpm typecheck` |
 | Unit/component tests | `corepack pnpm test` |

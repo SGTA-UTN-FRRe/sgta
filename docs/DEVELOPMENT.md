@@ -93,8 +93,6 @@ Test boundaries and CI behavior are documented in [Testing](TESTING.md).
 | Operator command | Notes |
 | --- | --- |
 | `corepack pnpm auth:bootstrap-admin` | Creates or updates one enabled Admin; supply `-- --email=admin@example.com --name="SGTA Admin"` and the intended database connection. |
-| `corepack pnpm data:import` | Dry-run by default; writes require `--apply --yes` and an enabled Admin in the target database. |
-| `corepack pnpm data:verify` | Read-only reconciliation; `--expected=<path>` supplies private aggregate expectations. |
 
 ## Agent tooling
 
@@ -112,13 +110,6 @@ schema change, generate a migration with `corepack pnpm db:generate`, review the
 generated SQL, and run `corepack pnpm db:check` before applying it with
 `corepack pnpm db:migrate`. `corepack pnpm db:drift` fails when `src/db/schema.ts` has changes without a committed migration. Migration commands that write require a valid
 `DATABASE_URL`; generated migrations are not edited by hand.
-
-The initial-data importer defaults to dry-run. Inspect its diagnostics with
-`corepack pnpm data:import` or `corepack pnpm data:import --dry-run` before writing
-with `corepack pnpm data:import --apply --yes`. Writes require an explicit database
-connection and an enabled Admin. Keep private registry input and aggregate
-expectations outside tracked files. `corepack pnpm data:verify --expected=<path>`
-compares a loaded package with the private expectations in a read-only transaction.
 
 ## Related documentation
 

@@ -17,8 +17,6 @@
     "check:templates": "node scripts/check-template-placeholders.mjs",
     "verify": "corepack pnpm check:templates && corepack pnpm lint && corepack pnpm typecheck && corepack pnpm db:check && corepack pnpm db:drift && corepack pnpm test && corepack pnpm test:integration && corepack pnpm build && corepack pnpm test:e2e",
     "auth:bootstrap-admin": "tsx --conditions=react-server scripts/bootstrap-admin.ts",
-    "data:import": "tsx scripts/import-initial-data.ts",
-    "data:verify": "tsx --conditions=react-server scripts/verify-initial-data.ts",
     "db:check": "drizzle-kit check",
     "db:drift": "node scripts/check-schema-drift.mjs",
     "db:generate": "drizzle-kit generate",

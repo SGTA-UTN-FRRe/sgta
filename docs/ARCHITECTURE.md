@@ -28,7 +28,7 @@ flowchart LR
 | `src/shared/` and `src/components/ui/` | Product-wide components, including the role application shell in `src/shared/components/app-shell.tsx`, and low-level UI primitives | Feature-specific rules stay out of shared UI. |
 | `src/db/` | PostgreSQL client, Drizzle schema, migrations, and audit handling | Database access is server-only. |
 | `src/config/` | Environment parsing and validation | Validates server settings at the configuration boundary. |
-| `scripts/` | Admin bootstrap, initial-data import and verification, template checks, and the schema drift check | Operator writes require an explicit target and command. |
+| `scripts/` | Admin bootstrap, template checks, and the schema drift check | Operator writes require an explicit target and command. |
 | `drizzle/` | Generated SQL migrations and journal | Committed artifacts consumed by migration tooling. |
 | Google Sheets source | Read-only consultation input | Source rows are imported into SGTA; application changes do not write to the Sheet. |
 
@@ -54,7 +54,7 @@ Careers carry an Admin-selected palette color configured in Settings, where care
 badges show the color and a derived abbreviation.
 The eight-value `career_color` enum is validated at the API and service boundaries.
 New careers without an explicit color receive the least-used color among active careers,
-with ties resolved in palette order; imports use the same assignment helper.
+with ties resolved in palette order.
 Existing careers are backfilled in normalized-name order, cycling through the palette.
 Career color changes follow the existing audit path. Schedule Tutor read models expose
 `careerColor` alongside `careerName`.

@@ -89,7 +89,7 @@ has been validated in daily use by the Tutorias area.
 | Admin overview | Current-cycle context and pending attention items, such as import incidents or a missing cycle. | Unit, E2E | — |
 | Tutor self-service | Owner-scoped summary, effective schedule, and hours, read-only. | Unit, E2E | Not tested with Tutors on their phones. |
 | Interface | Every view composes `src/components/ui/` primitives and shared patterns; lint rejects raw controls and arbitrary design values; screenshot review at 390, 768, and 1440px. | Unit, E2E accessibility checks, lint | Light scheme only. No public page besides login. |
-| Operations | Presentation deployment on Vercel with Neon; initial-data import and verification commands; CI Gate on pull requests. | CI | No production environment, backups, restore drill, or maintainer handover. |
+| Operations | Presentation deployment on Vercel with Neon; CI Gate on pull requests. | CI | No production environment, backups, restore drill, or maintainer handover. |
 
 ## Current limitations
 
