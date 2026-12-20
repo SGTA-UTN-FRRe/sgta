@@ -114,5 +114,5 @@ traceable, at the cost of deriving the value from persisted movements.
 - [Development setup](DEVELOPMENT.md)
 - [Deployment](DEPLOYMENT.md)
 - [Testing](TESTING.md)
-- [Design direction](../design/PROJECT-DESIGN.md)
+- [Design direction](../design/DESIGN.md)
 - [UI specification](../design/UI-SPEC.md)

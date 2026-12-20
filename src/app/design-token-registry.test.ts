@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const design = readFileSync("design/PROJECT-DESIGN.md", "utf8");
+const design = readFileSync("design/DESIGN.md", "utf8");
 const css = readFileSync("src/app/globals.css", "utf8");
 
 function declarations(source: string, selector: string) {

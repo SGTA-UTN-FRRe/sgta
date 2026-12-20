@@ -119,7 +119,7 @@ See [Testing](docs/TESTING.md) for commands and boundaries.
 - [Local setup and database workflow](docs/DEVELOPMENT.md)
 - [Presentation deployment](docs/DEPLOYMENT.md)
 - [Testing and CI](docs/TESTING.md)
-- [Approved design direction](design/PROJECT-DESIGN.md)
+- [Approved design direction](design/DESIGN.md)
 - [Approved UI specification](design/UI-SPEC.md)
 - [Development roadmap](docs/DEVELOPMENT-ROADMAP.md)
 - [Agent instructions](AGENTS.md)

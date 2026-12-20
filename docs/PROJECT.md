@@ -108,6 +108,6 @@ SGTA is the internal workspace for the Tutorias area at UTN FRRe.
 - [Development](DEVELOPMENT.md)
 - [Deployment](DEPLOYMENT.md)
 - [Testing](TESTING.md)
-- [Design direction](../design/PROJECT-DESIGN.md)
+- [Design direction](../design/DESIGN.md)
 - [UI specification](../design/UI-SPEC.md)
 - [Development roadmap](DEVELOPMENT-ROADMAP.md)

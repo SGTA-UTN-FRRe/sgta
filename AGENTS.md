@@ -96,7 +96,7 @@ Keep route composition thin and place feature-specific behavior under its owner 
 - Future domain work must preserve cycle-aware data, auditable changes, and movement-derived hour balances from the approved project decisions.
 - Prefer established idiomatic patterns unless an approved change replaces them. Do not edit generated artifacts manually.
 - Do not commit secrets, credentials, personal data, production logs, or data exports.
-- Compose visible UI from primitives in `src/components/ui/` and tokens registered in `design/PROJECT-DESIGN.md`; add a missing primitive or variant instead of restyling at the call site.
+- Compose visible UI from primitives in `src/components/ui/` and tokens registered in `design/DESIGN.md`; add a missing primitive or variant instead of restyling at the call site.
 
 ## Always
 
@@ -106,7 +106,7 @@ Keep route composition thin and place feature-specific behavior under its owner 
 - Choose each artifact's language from the Language policy.
 - Follow `git-delivery` for Git actions, honor the user's commit choice for each task, and stop at the last authorized action. An explicit decision to defer a commit holds until the user authorizes that commit. A push, pull request, or merge request alone grants no authority to commit.
 - Planning labels (phase, task, and milestone names or numbers) never appear in branches, commits, PRs, files, or identifiers.
-- Current code is evidence of what exists; `docs/DEVELOPMENT-ROADMAP.md`, `design/PROJECT-DESIGN.md`, and `design/UI-SPEC.md` are the approved target.
+- Current code is evidence of what exists; `docs/DEVELOPMENT-ROADMAP.md`, `design/DESIGN.md`, and `design/UI-SPEC.md` are the approved target.
 - For version-sensitive or fast-moving external libraries, check the installed version in the lockfile or manifest and local sources first; when external docs are needed, use Context7 if available in the session or official documentation for that version, and never send secrets, proprietary code, internal identifiers, or personal data in external queries.
 - `local-docs/` is git-ignored and never linked from tracked files: active plans in `execution/`, issue drafts in `issues/`, human-kept material in `keep/`, and every other agent-written file (scripts, PR text, screenshots, build output) in `tmp/`. Deleting `tmp/` contents, plans whose PRs merged, and posted issue drafts needs no confirmation; never delete `keep/`.
 
@@ -118,7 +118,7 @@ Ask the user before the following actions unless the current request or approved
 - Changing a database schema, migration, or persisted data.
 - Deleting files, data, or public API surface.
 - Changing CI workflows, repository settings, or branch protection.
-- Editing approved decision documents (`docs/DEVELOPMENT-ROADMAP.md`, `design/PROJECT-DESIGN.md`, `design/UI-SPEC.md`).
+- Editing approved decision documents (`docs/DEVELOPMENT-ROADMAP.md`, `design/DESIGN.md`, `design/UI-SPEC.md`).
 - Creating branches, commits, pushes, or pull requests that were not requested.
 
 ## Skills
@@ -166,7 +166,7 @@ Choose the language by artifact, never by the language of the conversation or th
 
 | Artifact | Language |
 | --- | --- |
-| Product UI and user-visible messages (labels, errors, metadata, emails) | Spanish, neutral institutional register per `design/PROJECT-DESIGN.md` › Voice |
+| Product UI and user-visible messages (labels, errors, metadata, emails) | Spanish, neutral institutional register per `design/DESIGN.md` › Voice |
 | GitHub issues (title, body, comments) and issue forms | Spanish |
 | Roadmap, implementation plans, execution packets | English |
 | Development documentation: `README.md`, `docs/`, `design/`, `SECURITY.md`, `AGENTS.md`, `CLAUDE.md`, skills | English |
@@ -197,7 +197,7 @@ Current source code, tests, manifests, runtime configuration, and CI are the str
 
 ### Approved target decisions
 
-- `design/PROJECT-DESIGN.md` owns visual direction and canonical design tokens.
+- `design/DESIGN.md` owns visual direction and canonical design tokens.
 - `design/UI-SPEC.md` owns routes, states, interactions, responsive behavior, accessibility contracts, and product microcopy.
 - `docs/DEVELOPMENT-ROADMAP.md` owns planning outcomes and sequencing.
 
