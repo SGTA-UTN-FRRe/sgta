@@ -1,5 +1,4 @@
 ---
-mode: decision
 status: active
 ---
 
