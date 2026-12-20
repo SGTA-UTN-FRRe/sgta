@@ -36,15 +36,15 @@ duty table (Wide, Medium) or priority list (Compact)
 
 ## States
 
-| State | Treatment |
-| --- | --- |
-| Default | Context, attention items, and today. |
-| Loading | Structural skeletons, not a spinner-only page. |
-| Empty attention | `No hay acciones pendientes.` with a short description that the cycle is up to date. |
-| Empty duties | `Sin guardias próximas` with a description that no duties are scheduled for the coming days of the cycle. |
-| Error | A section error depending on the failure scope: hour balances, consultation queue, consultation source status, and upcoming duties fail independently, each with its own title, description, and link to the module that can retry the read. A page-level failure shows the system error state with `Reintentar`. |
-| Degraded | A consultation source failure degrades only the external-dependent section; hour and schedule information stays usable. |
-| Required action | Without an open cycle, the header shows `Ciclo requerido`, the attention section explains the prerequisite and links to Configuración, and `Hoy` is hidden. |
+| State ID | Setup or fixture | Ready when | Differs from System states | Recovery |
+| --- | --- | --- | --- | --- |
+| populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at `/admin` with the Admin session. | The `Necesita atención` list and the `Guardias próximas` table (list in Compact) are visible. | Context, attention items, and today. | None |
+| loading | Navigate to `/admin` and hold the server response. `src/app/admin/loading.test.tsx` renders the route skeleton. | A `status` named `Cargando sección` has `aria-busy="true"`. | Structural skeletons, not a spinner-only page. | None |
+| empty-attention | An open cycle with no active Tutor below zero, no consultation pending review, and a healthy latest import. `attention.test.ts` builds it in "shows empty attention while preserving available duties". | `No hay acciones pendientes.` is visible. | `No hay acciones pendientes.` with a short description that the cycle is up to date. | None |
+| empty-duties | An open cycle with no active assignment on the upcoming dates. No existing fixture. | `Sin guardias próximas` is visible under `Hoy`. | `Sin guardias próximas` with a description that no duties are scheduled for the coming days of the cycle. | Add assignments in Horarios, linked by `Ver horarios`. |
+| error | One of the four overview reads fails, such as hour balances. `attention.test.ts` builds it in "isolates failed reads and preserves available consultation attention". | An alert names the failed section, such as `No se pudieron cargar los saldos de horas`. | A section error depending on the failure scope: hour balances, consultation queue, consultation source status, and upcoming duties fail independently, each with its own title, description, and link to the module that can retry the read. A page-level failure shows the system error state with `Reintentar`. | The section link opens the owning module; `Reintentar` reloads the page after a page-level failure. |
+| degraded | The latest consultation import run is `FAILED`, or `PARTIAL` with error rows. `tests/e2e/admin-consultations-journey.spec.ts` opens `/admin` after a failed import. | `Importación de consultas con incidencias` is visible and the screen has `data-state="degraded"`. | A consultation source failure degrades only the external-dependent section; hour and schedule information stays usable. | `Revisar consultas` opens Consultas, where the import can run again. |
+| required-action | No administrative cycle is open. `attention.test.ts` builds it in "requires a cycle without fabricating attention or duties". | `Abrir un ciclo para comenzar a operar.` is visible. | Without an open cycle, the header shows `Ciclo requerido`, the attention section explains the prerequisite and links to Configuración, and `Hoy` is hidden. | `Configurar ciclo` opens Configuración to open a cycle. |
 
 ## Copy
 

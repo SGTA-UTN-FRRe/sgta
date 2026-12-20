@@ -130,7 +130,12 @@ describe("AppShell", () => {
         <div style={{ display: state === "previous" ? undefined : "none" }}>
           <PageHeader title="Previous section" />
         </div>
-        {state === "loading" && <RouteLoadingState />}
+        {state === "loading" && (
+          <>
+            <RouteLoadingState />
+            <div aria-busy="true"><PageHeader title="Loading section" /></div>
+          </>
+        )}
         {state === "ready" && <PageHeader title={title} />}
       </>
     );
@@ -152,6 +157,7 @@ describe("AppShell", () => {
       expect(screen.getByRole("button", { name: "Abrir navegación" })).toHaveFocus();
     }
     expect(screen.getByRole("status", { name: "Cargando sección" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Loading section" })).not.toHaveFocus();
 
     rerender(view("ready"));
     await waitFor(() => expect(screen.getByRole("heading", { name: title })).toHaveFocus());

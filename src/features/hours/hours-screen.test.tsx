@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hoursScreenData, hoursStateFixtures } from "./hours-screen.fixtures";
 import { HoursScreen } from "./hours-screen";
+import { emptyHoursScreenData } from "./hours-screen-utils";
 
 const data = hoursScreenData;
 const hourStates = hoursStateFixtures;
@@ -244,6 +245,41 @@ describe("HoursScreen", () => {
       operation: "MOVEMENT",
       tutorIds: data.eligibleTutors.map((tutor) => tutor.id),
     });
+  });
+
+  it("keeps the header and filters visible but disabled while balances load", () => {
+    render(<HoursScreen data={emptyHoursScreenData} state="loading" />);
+
+    expect(screen.getByRole("status", { name: "Cargando saldos" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("heading", { level: 1, name: "Horas" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar movimiento" })).toBeDisabled();
+    expect(screen.getByRole("searchbox", { name: "Buscar tutor" })).toBeDisabled();
+    for (const filter of screen.getAllByRole("combobox")) expect(filter).toBeDisabled();
+    expect(screen.queryByText("0 resultados")).not.toBeInTheDocument();
+  });
+
+  it("starts empty without movements and moves focus to the heading after the first one", async () => {
+    const user = userEvent.setup();
+    const movement = data.history[0];
+    fetchMock
+      .mockResolvedValueOnce(
+        Response.json({ cycle: data.currentCycle, origin: movement.origin, movements: [movement] }, { status: 201 }),
+      )
+      .mockResolvedValueOnce(Response.json(workspaceResponse()))
+      .mockResolvedValueOnce(Response.json({ movements: [movement] }));
+    render(<HoursScreen data={{ ...data, history: [] }} />);
+
+    expect(screen.getByRole("heading", { name: "Todavía no hay saldos" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Saldos de horas" })).not.toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Buscar tutor" })).toBeDisabled();
+
+    const [, emptyAction] = screen.getAllByRole("button", { name: "Registrar movimiento" });
+    await user.click(emptyAction);
+    await user.click(screen.getByRole("button", { name: "Registrar movimientos" }));
+
+    expect(await screen.findByText("Movimiento registrado")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Saldos de horas" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Horas" })).toHaveFocus());
   });
 
   it("keeps mutation feedback and balances visible when refresh fails", async () => {

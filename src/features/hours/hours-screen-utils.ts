@@ -29,6 +29,18 @@ const activityKindLabels: Record<ActivityKind, string> = {
   RECOVERY: "Recuperación",
 };
 
+export const emptyHoursScreenData: HoursScreenData = {
+  description: "Consultar saldos y registrar movimientos de horas.",
+  searchPlaceholder: "Buscar tutor",
+  statusFilterLabel: "Estado",
+  categoryFilterLabel: "Categoría",
+  currentCycle: null,
+  balances: [],
+  eligibleTutors: [],
+  categories: [],
+  history: [],
+};
+
 export const defaultStateDetails: Partial<Record<HoursScreenState, HoursStateDetail>> = {
   empty: {
     actionLabel: "Registrar movimiento",

@@ -39,12 +39,12 @@ The page needs only session state, OAuth availability, and enabled SGTA user res
 
 ## States
 
-| State | Treatment |
-| --- | --- |
-| Default | Brand, the `Acceso restringido` notice, and the primary action. |
-| Loading | The action is disabled against repeated activation and shows compact progress without layout shift; the status message reads `Conectando…` with `Verificando el acceso. Espere un momento.` |
-| Error | A technical explanation with `Reintentar`, announced through a live region. |
-| Permission denied | An access explanation with administrative recovery, distinct from the technical error. |
+| State ID | Setup or fixture | Ready when | Differs from System states | Recovery |
+| --- | --- | --- | --- | --- |
+| populated | Open `/login` without a session or an `error` parameter, as the `login` route in `tests/screenshots/routes.ts` does; the view reads no demo records. | The `Acceso restringido` notice and an enabled `Continuar con Google` button are visible. | Brand, the `Acceso restringido` notice, and the primary action. | None |
+| loading | Activate `Continuar con Google` and hold the sign-in request. `login-screen.test.tsx` holds it in "announces permission denial returned by Google sign-in". | The status region reads `Conectando…` and the button has `aria-disabled="true"`. | The action is disabled against repeated activation and shows compact progress without layout shift; the status message reads `Conectando…` with `Verificando el acceso. Espere un momento.` | None |
+| error | Open `/login?error=internal_server_error`, as `tests/e2e/ui-smoke.spec.ts` does in "announces login errors and permission denial at supported widths". | An alert reads `No se pudo iniciar sesión`. | A technical explanation with `Reintentar`, announced through a live region. | `Reintentar` starts Google sign-in again. |
+| permission-denied | Open `/login?error=signup_disabled`, as `tests/e2e/ui-smoke.spec.ts` does in "announces login errors and permission denial at supported widths". | The status region reads `Esta cuenta no está habilitada en SGTA`. | An access explanation with administrative recovery, distinct from the technical error. | The administration enables the account; `Continuar con Google` then starts sign-in again. |
 
 ## Copy
 

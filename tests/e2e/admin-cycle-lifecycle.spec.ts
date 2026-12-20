@@ -178,5 +178,12 @@ test("closes a cycle and opens a successor without transferring balance", async 
     .locator("li")
     .filter({ hasText: "2028" });
   await expect(successorCycleRow).toContainText("Abierto");
+
+  await page.goto("/admin/hours");
+  await expect(page.getByRole("heading", { name: "Todavía no hay saldos" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Buscar tutor" })).toBeDisabled();
+  accessibilityViolations.push(
+    ...(await collectSeriousAccessibilityViolations(page, "Horas without movements at Wide")),
+  );
   expect(accessibilityViolations, accessibilityViolations.join("\n\n")).toEqual([]);
 });

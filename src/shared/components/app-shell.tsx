@@ -104,13 +104,20 @@ function usePageHeadingFocus(pathname: string) {
         main.querySelectorAll<HTMLElement>('[data-slot="page-header"] h1'),
       );
       const heading = headings.find((candidate) => {
-        // Next.js preserves previous pages in hidden React Activity boundaries.
+        // Next.js preserves previous pages in hidden React Activity boundaries,
+        // and a view-specific skeleton can show its heading before it is ready.
         for (
           let element: HTMLElement | null = candidate;
           element !== null;
           element = element.parentElement
         ) {
-          if (element.hidden || element.style.display === "none") return false;
+          if (
+            element.hidden ||
+            element.style.display === "none" ||
+            element.getAttribute("aria-busy") === "true"
+          ) {
+            return false;
+          }
         }
         return true;
       });
@@ -131,7 +138,7 @@ function usePageHeadingFocus(pathname: string) {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["hidden", "style"],
+      attributeFilter: ["hidden", "style", "aria-busy"],
     });
     return () => observer.disconnect();
   }, [pathname]);
