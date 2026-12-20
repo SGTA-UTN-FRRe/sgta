@@ -10,13 +10,12 @@ workflows. Feature services use Drizzle to read and write PostgreSQL. The
 consultation integration reads an external Google Sheet and imports rows into
 local staging; reports use the canonical local records.
 
-```text
-Browser
-  -> Next.js App Router
-       -> server session and authorization
-       -> feature routes, screens, and services
-            -> Drizzle / PostgreSQL
-            <- Google Sheets read-only import
+```mermaid
+flowchart LR
+  user([Admin or Tutor]) -->|uses via HTTPS| app[SGTA application<br/>Next.js]
+  app -->|reads and writes via SQL| db[(Application records<br/>PostgreSQL)]
+  app -->|signs users in via OAuth| oauth[Identity provider<br/>Google]
+  app -->|imports rows via HTTPS, read-only| sheet[Consultation source<br/>Google Sheets]
 ```
 
 ## Component boundaries
@@ -29,7 +28,7 @@ Browser
 | `src/shared/` and `src/components/ui/` | Product-wide components, including the role application shell in `src/shared/components/app-shell.tsx`, and low-level UI primitives | Feature-specific rules stay out of shared UI. |
 | `src/db/` | PostgreSQL client, Drizzle schema, migrations, and audit handling | Database access is server-only. |
 | `src/config/` | Environment parsing and validation | Validates server settings at the configuration boundary. |
-| `scripts/` | Admin bootstrap, initial-data import and verification, and template checks | Operator writes require an explicit target and command. |
+| `scripts/` | Admin bootstrap, initial-data import and verification, template checks, and the schema drift check | Operator writes require an explicit target and command. |
 | `drizzle/` | Generated SQL migrations and journal | Committed artifacts consumed by migration tooling. |
 | Google Sheets source | Read-only consultation input | Source rows are imported into SGTA; application changes do not write to the Sheet. |
 

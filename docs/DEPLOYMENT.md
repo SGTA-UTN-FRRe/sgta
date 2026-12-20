@@ -132,7 +132,7 @@ values in the team's secret manager and provider settings, never in Git or
 | `GOOGLE_SHEETS_PRIVATE_KEY` | Consultation import | Server-only service account key; encode line breaks as `\n` when required by the provider. |
 | `GOOGLE_SHEETS_HEADER_MAP` | Consultation import | JSON mapping for the exact headers in the selected copy. |
 
-Leave `SGTA_E2E_MODE`, `SGTA_E2E_CONSULTATION_SOURCE_URL`, and
+Leave `SGTA_E2E_MODE`, `SGTA_E2E_NOW`, `SGTA_E2E_CONSULTATION_SOURCE_URL`, and
 `TEST_DATABASE_URL` unset in deployed environments. The application rejects
 `SGTA_E2E_MODE=true` unless `BETTER_AUTH_URL` uses `localhost`, `127.0.0.1`, or
 `[::1]`. The local test harness sets its own isolated database and loopback source

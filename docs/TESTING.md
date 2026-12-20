@@ -70,7 +70,7 @@ tests in sequence. Run the individual package scripts when diagnosing a single g
 
 Run template validation independently with `corepack pnpm check:templates`.
 The dependency-free Node CLI scans Git-tracked working-tree files for unfilled
-FILL/OPTIONAL markers, template title lines, and template status. It excludes
+FILL/OPTIONAL markers, OPTIONAL drafting lines, template title lines (including HTML comments), and template status. It excludes
 `.agents/`, `.claude/`, and paths matching `*.template.*`. Ignored `local-docs/`
 and untracked files are outside the scan; binary matches retain Git's default
 handling. Git invocation errors fail the check. Local verify and CI Quality
@@ -131,13 +131,14 @@ Timeouts are shared budgets rather than per-test or per-wait overrides:
 | --- | --- |
 | `playwright.config.ts` | Test: 60 s; assertion: 15 s; action: 10 s; navigation: 30 s; web-server startup: 120 s; global run: 10 min. |
 | `vitest.config.ts` | Unit/component test: 15 s. |
+| `vitest.integration.config.ts` | Integration test: 60 s; hook: 120 s. |
 | `src/test/setup.ts` | Testing Library async utilities: 5 s. |
 
 Playwright retries a failed test once in CI and does not retry locally. Vitest
 does not retry tests. CI rejects focused browser tests and retains traces from
 failed attempts. A browser test that passes only on retry is reported as flaky:
 the workflow adds a warning annotation and a job-summary entry without failing
-the job. Treat that warning as a defect and fix its cause with `$write-tests`.
+the job. Treat that warning as a defect and fix its cause with `write-tests`.
 
 ESLint requires the hydration fixture's `test` import in browser tests and blocks
 fixed-duration waits, `test.setTimeout`, `timeout` options on `expect` assertions, and
