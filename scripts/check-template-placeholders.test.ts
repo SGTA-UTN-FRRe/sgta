@@ -57,6 +57,18 @@ it("accepts clean tracked Markdown", () => {
   expect(result.stdout).toContain("Template validation passed");
 });
 
+it("accepts normal prose containing optional mid-line", () => {
+  const cwd = repository();
+  file(
+    cwd,
+    "docs/guide.md",
+    "This value is optional during local development.\nA note about OPTIONAL flags mid-line.\n",
+  );
+  const result = check(cwd);
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("Template validation passed");
+});
+
 it.each([
   marker,
   "<" + "FILL>",
@@ -64,7 +76,12 @@ it.each([
   "<" + "OPTIONAL>",
   "TEMPLATE" + " project",
   "# TEMPLATE" + " project",
+  "<!-- TEMPLATE" + " project -->",
+  "  TEMPLATE" + " project",
+  "OPTIONAL" + ": note",
+  "OPTIONAL" + " note",
   "status:" + " template",
+  "status:" + " template   ",
 ])("rejects a tracked Markdown placeholder: %s", (content) => {
   const cwd = repository();
   file(cwd, "docs/guide.md", `Introduction\n${content}\n`);
