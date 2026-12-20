@@ -11,13 +11,13 @@ status: active
 
 Help Tutorías at UTN FRRe prepare and share a weekly schedule, record and correct hour adjustments, and find tutors by career and subject. Keep existing spreadsheets useful on their own.
 
-**Current phase:** Repository rehabilitation
+**Current phase:** Product simplification
 
 ## Current focus
 
-Finish the repository work already in progress. The playbook update, unused code cleanup and Admin page guards are in place. Patch the vulnerable runtime dependencies next. Continue with account access and session revocation, then finish the database, request security, test and CI work. Preserve existing behavior during this work.
+Simplify the product one workflow at a time. Start by mapping the dependencies of the retained workflows and the records that must survive. Remove nothing that depends on cycles, legacy reports or unused screens until that map shows its consumers and how to preserve its data. Preserve existing behavior while mapping.
 
-Next, simplify the product one workflow at a time. Identify what must survive before removing dependencies on cycles, legacy reports or unused screens. Then deliver the first calendar workflow on that smaller foundation, followed by the remaining retained workflows.
+Then deliver the first calendar workflow on that smaller foundation, followed by the remaining retained workflows.
 
 Two activities need no application code and can run alongside the current phase: the [schedule editor exercise](#early-usage-evidence) and the new forms for [2027 data capture](#2027-data-capture).
 
@@ -37,7 +37,7 @@ SGTA has a presentation deployment. [Functional status](PROJECT.md#functional-st
 
 Keep one Next.js application with React, TypeScript, Better Auth, Drizzle and PostgreSQL. Keep the existing server routes thin. Reuse feature services for authorized page reads and HTTP requests. Keep business rules, validation, transactions and audit behavior with their owning feature. Test the existing HTTP contracts directly and verify persisted results against PostgreSQL.
 
-Keep the presentation deployment on Vercel and Neon during rehabilitation and simplification. Review cost, account ownership, backups and recovery before operational use. A hosting change can be evaluated independently of the application structure.
+Keep the presentation deployment on Vercel and Neon during simplification. Review cost, account ownership, backups and recovery before operational use. A hosting change can be evaluated independently of the application structure.
 
 Revisit a separate process only for a demonstrated need, such as an import that must resume after interruption. Measure the affected workflow first. A second API, a client rewrite and a hosting migration are outside the planned core.
 
@@ -59,34 +59,11 @@ Integration with SGTA is later work under [Product expansion](#phase-product-exp
 
 | Phase | Outcome | Depends on |
 | --- | --- | --- |
-| Repository rehabilitation | Account access, database behavior and verification are predictable. | None |
-| Product simplification | Retained workflows have clear boundaries and historical records survive approved changes. | Repository rehabilitation |
+| Product simplification | Retained workflows have clear boundaries and historical records survive approved changes. | None |
 | First calendar workflow | Coordination can prepare, change and share one week without maintaining a second copy by hand. | Product simplification |
 | Core product completion | The team can manage calendars, hour balances, tutors and access in a recoverable internal environment. | First calendar workflow |
 | Product expansion | Each additional capability solves a confirmed recurring task. | Core product completion. Production readiness also applies to identified student data. |
 | Production readiness | An institutional owner can operate and recover the service. | Core product completion. Independent of optional expansion. |
-
-## Phase: Repository rehabilitation
-
-### Objective
-
-Finish the existing maintenance work while preserving the running presentation application and its coverage.
-
-### Scope
-
-- Retain the playbook alignment, removal of verified dead tooling and page-level Admin checks already on the working branch.
-- Patch runtime dependencies with known critical or high vulnerabilities. Keep development tooling upgrades separate.
-- Protect the last enabled Admin and prevent self-lockout under concurrent changes. Revoke sessions atomically on disable or role change. Preserve bootstrap and audit rollback.
-- Bound database connection waits and run queries sequentially on a shared transaction in hour writes. Exercise concurrent reversal against PostgreSQL.
-- Enforce a browser security policy compatible with the application, omit untrusted audit addresses and confine browser test mode to loopback.
-- Check migration history and detect schema changes missing a migration separately. Build once before browser tests, retain all required checks in CI Gate, remove assertion timeout overrides and group integration tests by domain.
-- Reconcile test instructions, screenshot inventory and status links. Leave product features, schema, hosting, auth provider and visual identity unchanged.
-
-### Exit criteria
-
-- Unauthenticated and Tutor requests cannot read Admin page data. Competing account changes preserve an enabled Admin. Revoked sessions stay invalid, including after re-enabling an account.
-- A focused hour mutation run shows one compensation under contention and no concurrent-query warning on that path. The local browser harness works and a non-local test origin is rejected.
-- A synthetic schema change without a migration fails verification. Existing integration scenarios survive reorganization. `corepack pnpm verify` and CI Gate pass without weakened checks or flaky browser results.
 
 ## Phase: Product simplification
 
@@ -96,7 +73,7 @@ Remove unnecessary work for operators while preserving every retained record and
 
 ### Early usage evidence
 
-Before deciding what to remove, reconstruct one fictitious week in the existing schedule editor. This needs no code and can run during Repository rehabilitation. Record where the week comes from, what must appear in the shared image, who edits it, what is copied into another tool and the specific gaps in the editor. Use the findings to decide what to keep, isolate or retire.
+Before deciding what to remove, reconstruct one fictitious week in the existing schedule editor. This needs no code and can run alongside the dependency map. Record where the week comes from, what must appear in the shared image, who edits it, what is copied into another tool and the specific gaps in the editor. Use the findings to decide what to keep, isolate or retire.
 
 ### Decisions before removal
 
