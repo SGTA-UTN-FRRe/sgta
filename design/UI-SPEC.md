@@ -82,3 +82,5 @@ View details live in `design/ui-spec/`:
 - [Mi resumen](ui-spec/tutor-summary.md)
 - [Mi horario](ui-spec/tutor-schedule.md)
 - [Mis horas](ui-spec/tutor-hours.md)
+
+Each view's States table gives every state a stable ID, the data or request condition that triggers it, and an observable signal that it is ready. `screenshots:review` captures only `populated`; the other rows tell a reviewer how to reproduce the state.

@@ -76,6 +76,20 @@ describe("DataTable", () => {
     expect(screen.getByRole("status", { name: "Cargando registros" })).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByText("Camila Pérez")).not.toBeInTheDocument();
   });
+  it("preserves columns and their responsive visibility while loading", () => {
+    render(<DataTable {...props} loading rowActions={() => <Button>Editar</Button>} columns={props.columns.map((column) => ({
+      ...column, className: "hidden lg:table-cell", compactClassName: "hidden",
+    }))} />);
+    const skeleton = screen.getByRole("status", { name: "Cargando registros" });
+    const headers = within(skeleton).getAllByRole("columnheader", { hidden: true });
+    expect(headers.map((header) => header.textContent)).toEqual(["Tutor", "Minutos", "Acciones"]);
+    expect(headers[1]).toHaveClass("hidden", "lg:table-cell", "text-right");
+    const firstRow = within(skeleton).getAllByRole("row", { hidden: true })[1];
+    expect(within(firstRow).getAllByRole("cell", { hidden: true })).toHaveLength(3);
+    expect(within(skeleton).getAllByText("Minutos", { selector: "dt" })[0].parentElement).toHaveClass("hidden");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
   it("keeps secondary column visibility consistent between headers, cells, and Compact details", () => {
     render(<DataTable {...props} columns={props.columns.map((column) => ({
       ...column, className: "hidden lg:table-cell", compactClassName: "hidden",

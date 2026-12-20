@@ -32,36 +32,74 @@ export interface DataTableProps<T> {
   error?: ReactNode;
 }
 
+const skeletonRows = [1, 2, 3, 4];
+
 /** One row model drives both the comparison table and the Compact priority list. */
 export function DataTable<T>({
   label, rows, identityColumn, columns, getRowKey, getRowProps, rowActions,
   stickyHeader = false, loading = false, loadingLabel = "Cargando registros", empty, error,
 }: DataTableProps<T>) {
+  const allColumns = [identityColumn, ...columns];
+  const headerRow = (
+    <TableRow className="hover:bg-transparent">
+      {allColumns.map((column) => (
+        <TableHead key={column.id} scope="col" className={cn("text-muted-foreground", column.numeric && "text-right tabular-nums", column.className)}>
+          {column.header}
+        </TableHead>
+      ))}
+      {rowActions && <TableHead scope="col" className="text-right text-muted-foreground">Acciones</TableHead>}
+    </TableRow>
+  );
   if (loading) {
     return (
-      <div role="status" aria-label={loadingLabel} aria-busy="true" className="space-y-2 py-2">
+      <div role="status" aria-label={loadingLabel} aria-busy="true">
         <span className="sr-only">{loadingLabel}</span>
-        {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-row w-full" />)}
+        <div aria-hidden="true">
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>{headerRow}</TableHeader>
+              <TableBody>
+                {skeletonRows.map((row) => (
+                  <TableRow key={row} className="h-row hover:bg-transparent">
+                    {allColumns.map((column) => (
+                      <TableCell key={column.id} className={column.className}>
+                        <Skeleton className={cn("h-4 w-3/4", column.numeric && "ml-auto")} />
+                      </TableCell>
+                    ))}
+                    {rowActions && <TableCell><Skeleton className="ml-auto h-4 w-3/4" /></TableCell>}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <ul className="divide-y divide-border md:hidden">
+            {skeletonRows.map((row) => (
+              <li key={row} className="space-y-3 py-3">
+                <Skeleton className="h-5 w-1/2" />
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+                  {columns.map((column) => (
+                    <div key={column.id} className={cn("min-w-0 space-y-1", column.compactClassName)}>
+                      <dt className="text-xs text-muted-foreground">{column.header}</dt>
+                      <dd><Skeleton className="h-4 w-3/4" /></dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     );
   }
   if (error) return <>{error}</>;
   if (!rows.length) return <>{empty ?? <SystemState variant="empty" title="Sin resultados" description="No hay registros para mostrar." />}</>;
-  const allColumns = [identityColumn, ...columns];
   return (
     <div data-slot="data-table">
       <div className={cn("hidden md:block", stickyHeader && "[&_[data-slot=table-container]]:max-h-96 [&_[data-slot=table-container]]:overflow-y-auto")}>
         <Table>
           <TableCaption className="sr-only">{label}</TableCaption>
           <TableHeader className={stickyHeader ? "sticky top-0 z-sticky bg-card" : undefined}>
-            <TableRow className="hover:bg-transparent">
-              {allColumns.map((column) => (
-                <TableHead key={column.id} scope="col" className={cn("text-muted-foreground", column.numeric && "text-right tabular-nums", column.className)}>
-                  {column.header}
-                </TableHead>
-              ))}
-              {rowActions && <TableHead scope="col" className="text-right text-muted-foreground">Acciones</TableHead>}
-            </TableRow>
+            {headerRow}
           </TableHeader>
           <TableBody>
             {rows.map((row) => (

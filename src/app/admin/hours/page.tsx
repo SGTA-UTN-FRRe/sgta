@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { requireRole } from "@/auth/authorization";
 import { getDatabase } from "@/db/client";
@@ -9,31 +10,15 @@ import {
   listHourMovements,
 } from "@/features/hours/hour-service";
 import { HoursScreen } from "@/features/hours/hours-screen";
-import type {
-  HoursScreenData,
-  HoursStateDetail,
-} from "@/features/hours/hours-screen-types";
+import { emptyHoursScreenData } from "@/features/hours/hours-screen-utils";
+import type { HoursStateDetail } from "@/features/hours/hours-screen-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const pageDescription = "Consultar saldos y registrar movimientos de horas.";
-
 export const metadata: Metadata = {
   title: "Horas | SGTA",
-  description: pageDescription,
-};
-
-const emptyData: HoursScreenData = {
-  description: pageDescription,
-  searchPlaceholder: "Buscar tutor",
-  statusFilterLabel: "Estado",
-  categoryFilterLabel: "Categoría",
-  currentCycle: null,
-  balances: [],
-  eligibleTutors: [],
-  categories: [],
-  history: [],
+  description: emptyHoursScreenData.description,
 };
 
 const cycleRequiredState: HoursStateDetail = {
@@ -71,10 +56,8 @@ function errorMessageFor(error: unknown) {
   return "Reintentar para volver a consultar los saldos.";
 }
 
-export default async function AdminHoursPage() {
-  await requireRole("ADMIN");
-
-  let data = emptyData;
+async function HoursWorkspace() {
+  let data = emptyHoursScreenData;
   let state: "default" | "error" | "required-action" = "default";
   let stateDetail: HoursStateDetail | undefined;
   let initialErrorMessage: string | undefined;
@@ -88,7 +71,7 @@ export default async function AdminHoursPage() {
     });
 
     data = {
-      ...emptyData,
+      ...emptyHoursScreenData,
       currentCycle: workspace.currentCycle,
       balances: workspace.balances,
       eligibleTutors: workspace.eligibleTutors,
@@ -123,5 +106,15 @@ export default async function AdminHoursPage() {
       state={state}
       stateDetail={stateDetail}
     />
+  );
+}
+
+export default async function AdminHoursPage() {
+  await requireRole("ADMIN");
+
+  return (
+    <Suspense fallback={<HoursScreen data={emptyHoursScreenData} state="loading" />}>
+      <HoursWorkspace />
+    </Suspense>
   );
 }

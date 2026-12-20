@@ -43,15 +43,15 @@ Gestionar perfiles, carrera, materias y estado.
 
 ## States
 
-| State | Treatment |
-| --- | --- |
-| Default | Search, filters, and the Tutor list. |
-| Loading | A list skeleton that preserves the columns; the header action is disabled. |
-| Empty | `Todavía no hay tutores` with `Agregar el primer tutor para comenzar a organizar la cobertura.` and `Agregar tutor`. |
-| Search empty | `No encontramos tutores` with `Probar con otro nombre o limpiar los filtros.` and `Limpiar filtros`. |
-| Error | A load failure shows the system error state `No se pudo cargar la lista` with `Reintentar`; a save or status failure shows a form banner or a message inside the confirmation dialog and preserves the input. |
-| Success | An inline `Cambios guardados` notice with the concise confirmation. |
-| Required action | Without an open cycle, `Abrir un ciclo para gestionar tutores` with `Configurar ciclo`; without an active career, `Completar el catálogo académico` with `Configurar catálogo`. Both link to Configuración. |
+| State ID | Setup or fixture | Ready when | Differs from System states | Recovery |
+| --- | --- | --- | --- | --- |
+| populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at `/admin/tutors` with the Admin session. | The `Lista de tutores` table is visible, or the list with that name in Compact. | Search, filters, and the Tutor list. | None |
+| loading | Change the search or a filter and hold the `/api/admin/tutors` request. No existing fixture. | A `status` named `Cargando registros` has `aria-busy="true"`. | A list skeleton that preserves the columns; the header action is disabled. | None |
+| empty | An open cycle and an active career, with no Tutors and no active filter. `tutors-screen.test.tsx` renders `state="empty"` in "exposes the empty, search-empty, error, success, and required states". | `Todavía no hay tutores` is visible. | `Todavía no hay tutores` with `Agregar el primer tutor para comenzar a organizar la cobertura.` and `Agregar tutor`. | `Agregar tutor` creates the first Tutor. |
+| search-empty | Enter a search or filter that matches no Tutor. `tutors-screen.test.tsx` renders `state="search-empty"` in "exposes the empty, search-empty, error, success, and required states". | `No encontramos tutores` is visible. | `No encontramos tutores` with `Probar con otro nombre o limpiar los filtros.` and `Limpiar filtros`. | `Limpiar filtros` restores the full list. |
+| error | The `/api/admin/tutors` request fails after a search or filter change. `tutors-screen.test.tsx` renders `state="error"` in "exposes the empty, search-empty, error, success, and required states". | An alert reads `No se pudo cargar la lista`. | A load failure shows the system error state `No se pudo cargar la lista` with `Reintentar`; a save or status failure shows a form banner or a message inside the confirmation dialog and preserves the input. | `Reintentar` reads the list again; after a failed save or status change, submit it again. |
+| success | Save a Tutor or change its status. `tests/e2e/admin-tutor-journey.spec.ts` does it in "creates a tutor and reads derived Materias coverage". | A `status` reads `Cambios guardados`. | An inline `Cambios guardados` notice with the concise confirmation. | None |
+| required-action | No administrative cycle is open. `tutors-screen.test.tsx` renders it in "exposes the empty, search-empty, error, success, and required states". | `Abrir un ciclo para gestionar tutores` is visible. | Without an open cycle, `Abrir un ciclo para gestionar tutores` with `Configurar ciclo`; without an active career, `Completar el catálogo académico` with `Configurar catálogo`. Both link to Configuración. | `Configurar ciclo` or `Configurar catálogo` opens Configuración. |
 
 ## Copy
 

@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TutorHoursScreen } from "./tutor-hours-screen";
 import {
@@ -9,6 +10,8 @@ import {
 } from "./tutor-self-service-screen.fixtures";
 
 describe("TutorHoursScreen", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("formats the balance and movement history while keeping it read-only", () => {
     render(<TutorHoursScreen data={tutorSelfServiceHoursReady} />);
 
@@ -138,5 +141,21 @@ describe("TutorHoursScreen", () => {
     expect(
       screen.getByText("La sesión expiró. Volver a iniciar sesión para continuar."),
     ).toBeInTheDocument();
+  });
+
+  it("shows only the title when a retry fails without a specific reason", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ error: "internal_server_error" }, { status: 500 }),
+    ));
+    render(<TutorHoursScreen data={tutorSelfServiceHoursEmpty} />);
+
+    await user.click(screen.getByRole("button", { name: "Actualizar" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { level: 2, name: "No se pudieron cargar las horas" }),
+    ).toBeInTheDocument();
+    expect(within(alert).queryByText(/Intentar nuevamente/)).not.toBeInTheDocument();
   });
 });

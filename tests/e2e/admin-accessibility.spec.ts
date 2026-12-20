@@ -63,6 +63,7 @@ test.describe("Admin accessibility and responsive layouts", () => {
         await page.goto(route.path);
         const pageTitle = page.getByRole("heading", { level: 1, name: route.title });
         await expect(pageTitle).toBeVisible();
+        await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
         if (route.action !== undefined) {
           const action = route.title === "Movimientos"

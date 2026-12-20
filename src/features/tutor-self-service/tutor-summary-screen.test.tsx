@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TutorSummaryScreen } from "./tutor-summary-screen";
 import {
@@ -9,6 +10,8 @@ import {
 } from "./tutor-self-service-screen.fixtures";
 
 describe("TutorSummaryScreen", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("renders the owner-scoped summary without administrative controls", () => {
     render(<TutorSummaryScreen data={tutorSelfServiceSummaryReady} />);
 
@@ -68,5 +71,42 @@ describe("TutorSummaryScreen", () => {
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+  });
+
+  it("keeps its own error message when a retry fails without a specific reason", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ error: "internal_server_error" }, { status: 500 }),
+    ));
+    render(<TutorSummaryScreen data={tutorSelfServiceSummaryEmpty} />);
+
+    await user.click(screen.getByRole("button", { name: "Actualizar" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", {
+        level: 2,
+        name: "No se pudo cargar el resumen. Intentar nuevamente.",
+      }),
+    ).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent("No se pudo cargar la información.");
+  });
+
+  it("explains the specific reason when a retry returns one", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ error: "unauthorized" }, { status: 401 }),
+    ));
+    render(<TutorSummaryScreen data={tutorSelfServiceSummaryEmpty} />);
+
+    await user.click(screen.getByRole("button", { name: "Actualizar" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { level: 2, name: "No se pudo cargar el resumen." }),
+    ).toBeInTheDocument();
+    expect(alert).toHaveTextContent(
+      "La sesión expiró. Volver a iniciar sesión para continuar.",
+    );
   });
 });

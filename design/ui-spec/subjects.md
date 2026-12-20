@@ -47,14 +47,14 @@ Algoritmos y Estructuras ...  (ISI)       2 tutores activos            ^
 
 ## States
 
-| State | Treatment |
-| --- | --- |
-| Default | Search, coverage context, result count, and the derived Subject list. |
-| Loading | While `Actualizar` or `Reintentar` reads again, the search and `Actualizar` are disabled and the context and list are replaced by a list skeleton announced as `Cargando cobertura de materias`. |
-| Empty | `Todavía no hay cobertura` with `Las materias con tutores activos aparecerán aquí cuando existan asignaciones vigentes.` and a `Gestionar tutores` link to `/admin/tutors`. |
-| Search empty | `No encontramos cobertura` with `Probar con otro término o limpiar la búsqueda para ver toda la cobertura.`; `Limpiar filtros` in the search bar restores the full list without reading again. |
-| Error | `No se pudo cargar la cobertura` with `Reintentar para volver a consultar las materias.` and `Reintentar`; the search and list are hidden and the header keeps `Ver tutores`. |
-| Required action | Without an open cycle: `Abrir un ciclo para consultar la cobertura` with `Es necesario contar con un ciclo abierto para consultar la cobertura vigente.` and a `Configurar ciclo` link to `/admin/settings`; the search and list are hidden and the header keeps `Ver tutores`. |
+| State ID | Setup or fixture | Ready when | Differs from System states | Recovery |
+| --- | --- | --- | --- | --- |
+| populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at `/admin/tutors/subjects` with the Admin session. | The `Cobertura de materias` table is visible, or the list with that name in Compact. | Search, coverage context, result count, and the derived Subject list. | None |
+| loading | Activate `Actualizar` and hold the `/api/admin/tutors/subjects` request. `subject-coverage-screen.test.tsx` renders `state="loading"` in "shows a loading skeleton and recovers from a server error". | A `status` named `Cargando cobertura de materias` has `aria-busy="true"`. | While `Actualizar` or `Reintentar` reads again, the search and `Actualizar` are disabled and the context and list are replaced by a list skeleton announced as `Cargando cobertura de materias`. | None |
+| empty | An open cycle without Subject coverage. `subject-coverage-screen.test.tsx` renders it in "renders the empty state with navigation to the canonical tutor workflow". | `Todavía no hay cobertura` is visible. | `Todavía no hay cobertura` with `Las materias con tutores activos aparecerán aquí cuando existan asignaciones vigentes.` and a `Gestionar tutores` link to `/admin/tutors`. | `Gestionar tutores` opens Tutores to assign Subjects. |
+| search-empty | Enter a search that matches no Subject, career, or Tutor. `subject-coverage-screen.test.tsx` does it in "supports search-empty recovery without changing the canonical data". | `No encontramos cobertura` is visible. | `No encontramos cobertura` with `Probar con otro término o limpiar la búsqueda para ver toda la cobertura.`; `Limpiar filtros` in the search bar restores the full list without reading again. | `Limpiar filtros` clears the search. |
+| error | The coverage read fails. `subject-coverage-screen.test.tsx` renders it in "shows a loading skeleton and recovers from a server error". | An alert reads `No se pudo cargar la cobertura`. | `No se pudo cargar la cobertura` with `Reintentar para volver a consultar las materias.` and `Reintentar`; the search and list are hidden and the header keeps `Ver tutores`. | `Reintentar` reads the coverage again. |
+| required-action | No administrative cycle is open. `subject-coverage-screen.test.tsx` renders it in "renders the required cycle action without inventing coverage or hours". | `Abrir un ciclo para consultar la cobertura` is visible. | Without an open cycle: `Abrir un ciclo para consultar la cobertura` with `Es necesario contar con un ciclo abierto para consultar la cobertura vigente.` and a `Configurar ciclo` link to `/admin/settings`; the search and list are hidden and the header keeps `Ver tutores`. | `Configurar ciclo` opens Configuración to open a cycle. |
 
 ## Copy
 

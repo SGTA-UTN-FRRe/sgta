@@ -17,7 +17,7 @@ export function HoursFilters({ categories, category, categoryLabel, disabled, on
   searchPlaceholder: string;
   status: BalanceFilter;
   statusLabel: string;
-  resultCount: number;
+  resultCount?: number;
 }) {
   return (
     <fieldset className="mt-6 min-w-0" disabled={disabled}>

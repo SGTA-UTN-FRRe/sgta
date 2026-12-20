@@ -23,10 +23,12 @@ type TutorSchedulePageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
+const genericErrorMessage = "No se pudo cargar el horario. Intentar nuevamente.";
+
 function getErrorMessage(error: unknown) {
   return error instanceof TutorSelfServiceError
-    ? getTutorSelfServiceErrorMessage(error.code)
-    : "No se pudo cargar el horario. Intentar nuevamente.";
+    ? getTutorSelfServiceErrorMessage(error.code, genericErrorMessage)
+    : genericErrorMessage;
 }
 
 export default async function TutorSchedulePage({

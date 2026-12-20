@@ -1,5 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TutorScheduleScreen } from "./tutor-schedule-screen";
 import {
@@ -9,6 +10,8 @@ import {
 } from "./tutor-self-service-screen.fixtures";
 
 describe("TutorScheduleScreen", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it("renders chronological and week layouts with read-only schedule data", () => {
     render(
       <TutorScheduleScreen
@@ -121,5 +124,21 @@ describe("TutorScheduleScreen", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar el horario.");
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+  });
+
+  it("keeps its own error message when a query fails without a specific reason", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ error: "internal_server_error" }, { status: 500 }),
+    ));
+    render(<TutorScheduleScreen data={tutorSelfServiceScheduleReady} />);
+
+    await user.click(screen.getByRole("button", { name: "Consultar" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText("No se pudo cargar el horario. Intentar nuevamente."),
+    ).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent("No se pudo cargar la información.");
   });
 });

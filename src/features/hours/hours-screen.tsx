@@ -69,12 +69,13 @@ export function HoursScreen({
   const movementTriggerRef = useRef<HTMLElement | null>(null);
   const historyTriggerRef = useRef<HTMLElement | null>(null);
 
-  const screenState = mutationSuccess && state === "default" ? "success" : state;
-  const stateData = stateDetail ?? defaultStateDetails[screenState];
   const history = useMemo(
     () => Object.values(historyCache).flatMap((entries) => entries),
     [historyCache],
   );
+  const screenState =
+    state !== "default" ? state : mutationSuccess ? "success" : history.length === 0 ? "empty" : "default";
+  const stateData = stateDetail ?? defaultStateDetails[screenState];
   const filteredBalances = useMemo(
     () => filterBalances(workspace.balances, history, { category, search, status }),
     [category, history, search, status, workspace.balances],
@@ -119,7 +120,9 @@ export function HoursScreen({
 
     if (trigger) {
       window.requestAnimationFrame(() => {
-        trigger.focus();
+        // Registering the first movement removes the empty state and its trigger.
+        if (trigger.isConnected) trigger.focus();
+        else document.querySelector<HTMLElement>("h1")?.focus();
         movementTriggerRef.current = null;
       });
     }
@@ -371,6 +374,7 @@ export function HoursScreen({
   return (
     <>
       <div
+        aria-busy={screenState === "loading" || undefined}
         data-slot="hours-screen"
         data-state={screenState}
       >
@@ -438,7 +442,7 @@ export function HoursScreen({
               category={category}
               categoryLabel={data.categoryFilterLabel}
               disabled={screenState === "loading" || screenState === "empty"}
-              resultCount={filteredBalances.length}
+              resultCount={screenState === "loading" || screenState === "empty" ? undefined : filteredBalances.length}
               onCategoryChange={setCategory}
               onClear={clearFilters}
               onSearchChange={setSearch}
