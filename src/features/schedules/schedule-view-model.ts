@@ -1,5 +1,6 @@
 import { getCareerAbbreviation } from "@/shared/career-abbreviation";
 import type { CareerColor } from "@/shared/career-color";
+import { getIsoWeekday } from "@/shared/effective-schedule";
 import { SCHEDULE_MODALITY_LABELS } from "@/shared/schedule-modality";
 
 import type {
@@ -206,12 +207,6 @@ export function toMinutes(value: string) {
   }
 
   return hours * 60 + minutes;
-}
-
-function getIsoWeekday(date: string) {
-  const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-
-  return weekday === 0 ? 7 : weekday;
 }
 
 function dateForWeekday(startDate: string, endDate: string, weekday: number) {

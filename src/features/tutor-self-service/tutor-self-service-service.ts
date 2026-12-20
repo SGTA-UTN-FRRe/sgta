@@ -31,14 +31,17 @@ import {
   calculateSignedHourMinutes,
   deriveHourBalanceState,
 } from "@/features/hours/hour-service";
-import {
-  dateOnlySchema,
-  getIsoWeekday,
-} from "@/features/schedules/schedule-validation";
+import { dateOnlySchema } from "@/features/schedules/schedule-validation";
 import {
   addCalendarDays,
   getArgentinaDateTime,
 } from "@/shared/argentina-business-time";
+import {
+  getIsoWeekday,
+  MultipleActiveSpecialPlansError,
+  selectAssignmentsForDate,
+  selectEffectiveSchedulePlan,
+} from "@/shared/effective-schedule";
 
 import {
   applicationUserIdSchema,
@@ -527,40 +530,18 @@ export function selectTutorSelfServiceEffectivePlan(
   plans: PlanRow[],
   date: string,
 ): PlanRow | null {
-  const applicablePlans = plans.filter(
-    (plan) =>
-      plan.status === "ACTIVE" &&
-      plan.validFrom <= date &&
-      plan.validTo >= date,
-  );
-  const specialPlans = applicablePlans
-    .filter((plan) => plan.kind === "SPECIAL")
-    .sort(
-      (left, right) =>
-        left.validFrom.localeCompare(right.validFrom) ||
-        left.id.localeCompare(right.id),
-    );
+  try {
+    return selectEffectiveSchedulePlan(plans, date);
+  } catch (error) {
+    if (error instanceof MultipleActiveSpecialPlansError) {
+      throw new TutorSelfServiceError(
+        TUTOR_SELF_SERVICE_ERROR_CODES.specialPlanOverlap,
+        "More than one active special plan applies to the requested date.",
+      );
+    }
 
-  if (specialPlans.length > 1) {
-    throw new TutorSelfServiceError(
-      TUTOR_SELF_SERVICE_ERROR_CODES.specialPlanOverlap,
-      "More than one active special plan applies to the requested date.",
-    );
+    throw error;
   }
-
-  if (specialPlans[0] !== undefined) {
-    return specialPlans[0];
-  }
-
-  const regularPlans = applicablePlans
-    .filter((plan) => plan.kind === "REGULAR")
-    .sort(
-      (left, right) =>
-        right.updatedAt.getTime() - left.updatedAt.getTime() ||
-        left.id.localeCompare(right.id),
-    );
-
-  return regularPlans[0] ?? null;
 }
 
 export function selectTutorSelfServiceAssignmentsForDate(
@@ -572,21 +553,7 @@ export function selectTutorSelfServiceAssignmentsForDate(
     return [];
   }
 
-  const weekday = getIsoWeekday(date);
-
-  return assignments
-    .filter(
-      (assignment) =>
-        assignment.planId === plan.id &&
-        ((assignment.pattern === "WEEKDAY" && assignment.weekday === weekday) ||
-          (assignment.pattern === "DATE" &&
-            assignment.assignmentDate === date)),
-    )
-    .sort(
-      (left, right) =>
-        left.startMinutes - right.startMinutes ||
-        left.id.localeCompare(right.id),
-    );
+  return selectAssignmentsForDate(assignments, plan.id, date);
 }
 
 export function calculateTutorSelfServiceBalance(

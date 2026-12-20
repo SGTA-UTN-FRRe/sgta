@@ -1,6 +1,9 @@
 import { z } from "zod";
 
+import { getIsoWeekday } from "@/shared/effective-schedule";
 import { SCHEDULE_MODALITIES } from "@/shared/schedule-modality";
+
+export { getIsoWeekday };
 
 const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -229,11 +232,6 @@ export type ScheduleWorkspaceInput = z.input<
 export type ParsedScheduleWorkspaceInput = z.output<
   typeof scheduleWorkspaceInputSchema
 >;
-
-export function getIsoWeekday(date: string) {
-  const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-  return weekday === 0 ? 7 : weekday;
-}
 
 export type ScheduleAssignmentWindow = {
   pattern: "WEEKDAY" | "DATE";
