@@ -15,65 +15,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 SGTA is a Next.js application for the Tutorias area at UTN FRRe, with server-authorized Admin operations and read-only Tutor self-service.
 It is deployed for presentation; production cutover and formal scholarship certification remain outside the current runtime.
 
-## Instruction hierarchy
-
-Use this order when instructions overlap:
-
-1. explicit user request;
-2. nearest applicable `AGENTS.md`;
-3. invoked skill;
-4. approved project decision documents;
-5. current source, tests, manifests, runtime configuration, and CI as evidence of what exists now.
-
-Do not infer repository workflow from task wording when an explicit rule or skill exists.
-
-## Language policy
-
-Choose the language by artifact, never by the language of the conversation or the task prompt.
-
-| Artifact | Language |
-| --- | --- |
-| Product UI and user-visible messages (labels, errors, metadata, emails) | Spanish, neutral institutional register per `design/PROJECT-DESIGN.md` › Voice |
-| GitHub issues (title, body, comments) and issue forms | Spanish |
-| Roadmap, implementation plans, execution packets | English |
-| Development documentation: `README.md`, `docs/`, `design/`, `SECURITY.md`, `AGENTS.md`, `CLAUDE.md`, skills | English |
-| Code, identifiers, comments, tests, fixtures, files, directories, route segments | English |
-| Branches, commits, PR titles and bodies, squash text | English, per `git-delivery` |
-
-`design/` is development documentation: its prose is English even though it defines Spanish product copy.
-
-Rules for mixed content:
-
-- Quoted product copy stays verbatim in Spanish inside English artifacts (design specs, test assertions).
-- Inside Spanish text, identifiers, paths, commands, and route segments stay in English inside backticks.
-- `es-AR` sets locale formats only (dates, numbers); it does not set the voice. No voseo, lunfardo, or colloquial regionalisms.
-- Reply to the user in the language they write in; that does not change any artifact's language.
-- For an unlisted artifact: English if developers or agents read it inside the repository; Spanish if end users or teammates read it outside the repository.
-
-## Planning and delivery boundary
-
-`docs/DEVELOPMENT-ROADMAP.md` is the planning authority for outcomes, sequencing, scope boundaries, and exit criteria. Roadmap labels, phase numbers, task numbers, and milestone labels are planning metadata. They may be used in the roadmap, local execution plans, and prompts to locate work.
-
-Planning metadata must not leak into branches, commit subjects, pull request titles or bodies, squash messages, tags, filenames, directories, identifiers, labels, or product-facing names. Derive the durable implementation outcome before creating delivery text.
-
-## Sources of truth
-
-### Current state and evidence
-
-Current source code, tests, manifests, runtime configuration, and CI are the strongest evidence for implemented behavior. `README.md` and the current-state documents under `docs/` are public evidence and must not claim target behavior as a completed runtime capability.
-
-### Approved target decisions
-
-- `design/PROJECT-DESIGN.md` owns visual direction and canonical design tokens.
-- `design/UI-SPEC.md` owns routes, states, interactions, responsive behavior, accessibility contracts, and product microcopy.
-- `docs/DEVELOPMENT-ROADMAP.md` owns planning outcomes and sequencing.
-
-Use existing decision documents instead of creating competing specifications. Update current-state documentation only when implementation makes a new fact true.
-
-### Local planning material
-
-`local-docs/` is a private boundary for planning, execution packets, screenshots, audits, and personal routing notes. It is not product authority and a fresh clone must remain understandable without it.
-
 ## Commands
 
 | Task | Command |
@@ -102,6 +43,9 @@ The E2E browser may require `corepack pnpm exec playwright install chromium` onc
 
 ## Key paths
 
+- `src/` - application source; `Technology` maps its directories.
+- `src/config/` - validated environment configuration.
+- `tests/` - integration, browser, and screenshot suites.
 - `design/` - approved visual direction and interface behavior specifications.
 - `docs/` - current-state documentation, testing contract, and development roadmap.
 - `.github/ISSUE_TEMPLATE/` - task intake and security reporting contact.
@@ -109,7 +53,7 @@ The E2E browser may require `corepack pnpm exec playwright install chromium` onc
 - `.github/PULL_REQUEST_TEMPLATE.md` - pull request structure.
 - `SECURITY.md` - vulnerability disclosure policy.
 
-## Technology and architecture
+## Technology
 
 - TypeScript 5 with strict mode;
 - Node.js 22 LTS (`>=22.0.0 <25`);
@@ -204,13 +148,72 @@ A skill owns its procedure and output format. Do not duplicate those procedures 
 
 Delegation is inactive until the user says teammates are back. When it resumes, mark a plan task `Delegable: yes` only when a teammate can complete it from the issue alone and no other task depends on it. Use `delegate-task` or the Task issue form; the skill owns issue drafting and creation. Create an issue only when explicitly requested. If an issue does not match the repository or its next step is unclear, comment on the issue and wait; sending the comment requires authorization from the user or the invoked delegation skill.
 
+## Instruction hierarchy
+
+Use this order when instructions overlap:
+
+1. explicit user request;
+2. nearest applicable `AGENTS.md`;
+3. invoked skill;
+4. approved project decision documents;
+5. current source, tests, manifests, runtime configuration, and CI as evidence of what exists now.
+
+Do not infer repository workflow from task wording when an explicit rule or skill exists.
+
+## Language policy
+
+Choose the language by artifact, never by the language of the conversation or the task prompt.
+
+| Artifact | Language |
+| --- | --- |
+| Product UI and user-visible messages (labels, errors, metadata, emails) | Spanish, neutral institutional register per `design/PROJECT-DESIGN.md` › Voice |
+| GitHub issues (title, body, comments) and issue forms | Spanish |
+| Roadmap, implementation plans, execution packets | English |
+| Development documentation: `README.md`, `docs/`, `design/`, `SECURITY.md`, `AGENTS.md`, `CLAUDE.md`, skills | English |
+| Code, identifiers, comments, tests, fixtures, files, directories, route segments | English |
+| Branches, commits, PR titles and bodies, squash text | English, per `git-delivery` |
+
+`design/` is development documentation: its prose is English even though it defines Spanish product copy.
+
+Rules for mixed content:
+
+- Quoted product copy stays verbatim in Spanish inside English artifacts (design specs, test assertions).
+- Inside Spanish text, identifiers, paths, commands, and route segments stay in English inside backticks.
+- `es-AR` sets locale formats only (dates, numbers); it does not set the voice. No voseo, lunfardo, or colloquial regionalisms.
+- Reply to the user in the language they write in; that does not change any artifact's language.
+- For an unlisted artifact: English if developers or agents read it inside the repository; Spanish if end users or teammates read it outside the repository.
+
+## Planning and delivery boundary
+
+`docs/DEVELOPMENT-ROADMAP.md` is the planning authority for outcomes, sequencing, scope boundaries, and exit criteria. Roadmap labels, phase numbers, task numbers, and milestone labels are planning metadata. They may be used in the roadmap, local execution plans, and prompts to locate work.
+
+Planning metadata must not leak into branches, commit subjects, pull request titles or bodies, squash messages, tags, filenames, directories, identifiers, labels, or product-facing names. Derive the durable implementation outcome before creating delivery text.
+
+## Sources of truth
+
+### Current state and evidence
+
+Current source code, tests, manifests, runtime configuration, and CI are the strongest evidence for implemented behavior. `README.md` and the current-state documents under `docs/` are public evidence and must not claim target behavior as a completed runtime capability.
+
+### Approved target decisions
+
+- `design/PROJECT-DESIGN.md` owns visual direction and canonical design tokens.
+- `design/UI-SPEC.md` owns routes, states, interactions, responsive behavior, accessibility contracts, and product microcopy.
+- `docs/DEVELOPMENT-ROADMAP.md` owns planning outcomes and sequencing.
+
+Use existing decision documents instead of creating competing specifications. Update current-state documentation only when implementation makes a new fact true.
+
+### Local planning material
+
+`local-docs/` is a private boundary for planning, execution packets, screenshots, audits, and personal routing notes. It is not product authority and a fresh clone must remain understandable without it.
+
 ## Testing rules
 
 - Keep unit/component tests co-located with their implementation and Playwright scenarios under `tests/e2e/`.
 - Add integration or authorization checks only when the corresponding runtime boundary exists.
 - Use deterministic synthetic data.
 - Run the smallest relevant checks and use the CI contract documented in `docs/TESTING.md`.
-- Timeouts are budgets set once in `playwright.config.ts`, `vitest.config.ts`, and `src/test/setup.ts`; never add per-test or per-wait overrides. A test that hits its budget has a cause to fix.
+- Timeouts are budgets set once in `playwright.config.ts`, `vitest.config.ts`, `vitest.integration.config.ts`, and `src/test/setup.ts`; never add per-test or per-wait overrides. A test that hits its budget has a cause to fix.
 - Browser tests import `test` from `tests/e2e/fixtures.ts`, which waits for `html[data-hydrated="true"]`; call `waitForHydration` after click-driven full navigations.
 - CI retries E2E tests once; a flaky warning is a defect to fix with `write-tests`, not a pass.
 - Keep generated directories and artifacts out of manual edits.
