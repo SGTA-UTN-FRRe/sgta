@@ -163,6 +163,7 @@ Keep route composition thin and place feature-specific behavior under its owner 
 - Follow `git-delivery` for Git actions and honor the user's commit choice for each task. An explicit decision to defer a commit holds until the user authorizes that commit. A push, pull request, or merge request alone grants no authority to commit.
 - Planning labels (phase, task, and milestone names or numbers) never appear in branches, commits, PRs, files, or identifiers.
 - Current code is evidence of what exists; `docs/DEVELOPMENT-ROADMAP.md`, `design/PROJECT-DESIGN.md`, and `design/UI-SPEC.md` are the approved target.
+- For version-sensitive or fast-moving external libraries, check the installed version in the lockfile or manifest and local sources first; when external docs are needed, use Context7 if available in the session or official documentation for that version, and never send secrets, proprietary code, internal identifiers, or personal data in external queries.
 - `local-docs/` is git-ignored and never linked from tracked files: active plans in `execution/`, issue drafts in `issues/`, human-kept material in `keep/`, and every other agent-written file (scripts, PR text, screenshots, build output) in `tmp/`. Deleting `tmp/` contents, plans whose PRs merged, and posted issue drafts needs no confirmation; never delete `keep/`.
 
 ## Ask before
@@ -185,10 +186,11 @@ Skills are optional local tooling installed from the [engineering playbook](http
 | Plan a feature, phase, or refactor | `plan-implementation` |
 | Implement a planned task, fix, or feature | `implement-task` |
 | Write or repair tests | `write-tests` |
+| Review changes or address review feedback | `code-review` |
 | Set up or change CI or protect main | `setup-ci` |
 | Branch, commit, push, PR, merge, or branch cleanup | `git-delivery` |
-| Visual direction and design tokens | `define-design` |
-| Any visible UI change or visual review | `build-ui` |
+| Visual direction, design tokens, UI-SPEC, redesign audit | `define-design` |
+| Any visible UI change, UI architecture, or visual review | `build-ui` |
 | Hand work to a teammate | `delegate-task` |
 | Bootstrap or audit this project against the playbook | `apply-playbook` |
 | Record a recurring agent mistake | `record-lesson` |
