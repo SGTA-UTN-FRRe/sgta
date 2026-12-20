@@ -27,15 +27,15 @@ core operational workspace before expanding into new modules. See
 
 ## Screenshots
 
-![Login view](docs/screenshots/login.png)
+![Login page limiting access to enabled users, with Google sign-in as the only action](docs/screenshots/login.png)
 
-![Admin overview](docs/screenshots/admin-overview.png)
+![Admin overview showing negative balances, consultations awaiting review, and upcoming duties](docs/screenshots/admin-overview.png)
 
-![Schedules view](docs/screenshots/schedules.png)
+![Weekly schedule matrix with tutors color-coded by career and slots covered by one tutor marked](docs/screenshots/schedules.png)
 
-![Hour balances view](docs/screenshots/hours.png)
+![Hour balances by tutor, with status labels for tutors who are up to date or owe hours](docs/screenshots/hours.png)
 
-![Tutor summary](docs/screenshots/tutor-summary.png)
+![Tutor summary with the signed-in tutor's balance, next duty, subjects, and current cycle](docs/screenshots/tutor-summary.png)
 
 Regenerate with `corepack pnpm screenshots` after a production build.
 

@@ -2,13 +2,12 @@
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a security vulnerability. When GitHub Private
-Vulnerability Reporting is available for this repository, use the [private
-reporting form](https://github.com/SGTA-UTN-FRRe/sgta/security/advisories/new).
+Do not open a public issue for a security vulnerability. Report it through
+GitHub Private Vulnerability Reporting with the [private reporting
+form](https://github.com/SGTA-UTN-FRRe/sgta/security/advisories/new).
 
-If the form is unavailable, contact an organization maintainer through an
-existing private channel. Do not share vulnerability details in public issues,
-discussions, or pull requests.
+Do not share vulnerability details in public issues, discussions, or pull
+requests.
 
 ### What to include
 
