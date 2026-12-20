@@ -160,7 +160,7 @@ Keep route composition thin and place feature-specific behavior under its owner 
 - If the same check still fails after two fix attempts, stop and report the command, failure output, and hypothesis.
 - Never weaken, skip, or retry a check merely to obtain a pass.
 - Choose each artifact's language from the Language policy.
-- Follow `git-delivery` for Git actions and honor the user's commit choice for each task. An explicit decision to defer a commit holds until the user authorizes that commit. A push, pull request, or merge request alone grants no authority to commit.
+- Follow `git-delivery` for Git actions, honor the user's commit choice for each task, and stop at the last authorized action. An explicit decision to defer a commit holds until the user authorizes that commit. A push, pull request, or merge request alone grants no authority to commit.
 - Planning labels (phase, task, and milestone names or numbers) never appear in branches, commits, PRs, files, or identifiers.
 - Current code is evidence of what exists; `docs/DEVELOPMENT-ROADMAP.md`, `design/PROJECT-DESIGN.md`, and `design/UI-SPEC.md` are the approved target.
 - For version-sensitive or fast-moving external libraries, check the installed version in the lockfile or manifest and local sources first; when external docs are needed, use Context7 if available in the session or official documentation for that version, and never send secrets, proprietary code, internal identifiers, or personal data in external queries.

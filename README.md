@@ -13,7 +13,7 @@ protected, read-only view of their own current-cycle summary, schedule, and
 hours. Formal scholarship certification and full production operations are not
 part of the current runtime.
 
-**Status:** development is focused on rehabilitating, simplifying, and completing the
+**Status:** development is focused on simplifying and completing the
 core operational workspace before expanding into new modules. See
 [Functional status](docs/PROJECT.md#functional-status) for what works today and the
 [Development roadmap](docs/DEVELOPMENT-ROADMAP.md#current-focus) for the current focus.
