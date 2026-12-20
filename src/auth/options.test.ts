@@ -126,7 +126,9 @@ describe("Better Auth options", () => {
   });
 
   it("records a session audit after Better Auth creates the session", async () => {
-    const { db } = createSelectMock([]);
+    const { db } = createSelectMock([
+      { id: "user-1", email: "admin@example.com", role: "ADMIN", enabled: true },
+    ]);
     const options = createAuthOptions(environment, db);
     const after = options.databaseHooks?.session?.create?.after;
 
@@ -140,6 +142,30 @@ describe("Better Auth options", () => {
       entityId: "session-1",
       metadata: {},
     });
+  });
+
+  it("removes and rejects a new session when its identity was disabled meanwhile", async () => {
+    const { db } = createSelectMock([
+      { id: "user-1", email: "admin@example.com", role: "ADMIN", enabled: false },
+    ]);
+    const where = vi.fn().mockResolvedValue(undefined);
+    const deleteFrom = vi.fn().mockReturnValue({ where });
+    const options = createAuthOptions(
+      environment,
+      Object.assign(db, { delete: deleteFrom }),
+    );
+    auditMocks.recordAuditEvent.mockClear();
+
+    await expect(
+      options.databaseHooks?.session?.create?.after?.(
+        { id: "session-1", userId: "user-1" } as never,
+      ),
+    ).rejects.toMatchObject({
+      body: { code: AUTH_ERROR_CODES.identityNotProvisioned },
+    });
+
+    expect(where).toHaveBeenCalledOnce();
+    expect(auditMocks.recordAuditEvent).not.toHaveBeenCalled();
   });
 
   it("blocks role and enabled changes in Better Auth user updates", async () => {

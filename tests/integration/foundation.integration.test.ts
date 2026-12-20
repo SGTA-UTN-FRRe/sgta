@@ -19,6 +19,8 @@ vi.mock("@/db/client", () => ({ getDatabase: authMocks.getDatabase }));
 // Node layout checks exercise server authorization; browser rendering has separate coverage.
 vi.mock("@/shared/components/app-shell", () => ({ AppShell: () => null }));
 
+import { betterAuth } from "better-auth";
+
 import { GET as getAdminCycles } from "@/app/api/admin/cycles/route";
 import { GET as getAdminHours } from "@/app/api/admin/hours/route";
 import {
@@ -38,6 +40,7 @@ import {
   POST as postAdminTutorCollection,
 } from "@/app/api/admin/tutors/route";
 import { GET as getAdminTutorSubjects } from "@/app/api/admin/tutors/subjects/route";
+import { POST as postAdminUser } from "@/app/api/admin/users/route";
 import { GET as getTutorHours } from "@/app/api/tutor/hours/route";
 import { GET as getTutorSchedule } from "@/app/api/tutor/schedule/route";
 import { GET as getTutorSummary } from "@/app/api/tutor/summary/route";
@@ -175,7 +178,7 @@ async function resetDatabase() {
 
 async function seedIdentities() {
   const database = getIntegrationDatabase();
-  const admin = await provisionUser(
+  const { user: admin } = await provisionUser(
     database,
     {
       email: "admin.integration@example.test",
@@ -185,7 +188,7 @@ async function seedIdentities() {
     },
     { source: "bootstrap" },
   );
-  const tutor = await provisionUser(
+  const { user: tutor } = await provisionUser(
     database,
     {
       email: "tutor.integration@example.test",
@@ -195,7 +198,7 @@ async function seedIdentities() {
     },
     { actorId: admin.id, source: "admin" },
   );
-  const disabled = await provisionUser(
+  const { user: disabled } = await provisionUser(
     database,
     {
       email: "disabled.integration@example.test",
@@ -246,6 +249,37 @@ function makeJsonRequest(
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         }),
+  });
+}
+
+async function seedSession(userId: string, id: string) {
+  await getIntegrationDatabase().insert(session).values({
+    id,
+    token: `${id}-token`,
+    userId,
+    expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+  });
+}
+
+async function readAccessState() {
+  const database = getIntegrationDatabase();
+
+  return {
+    users: await database.select().from(user).orderBy(user.id),
+    sessions: await database.select().from(session).orderBy(session.id),
+    audits: await database.select().from(auditEvent).orderBy(auditEvent.id),
+  };
+}
+
+async function waitForBlockedConnections(count: number) {
+  await vi.waitFor(async () => {
+    const [activity] = getRows<{ blocked: number }>(
+      await getIntegrationDatabase().execute(sql`
+        select count(*)::int as blocked from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+      `),
+    );
+    expect(activity?.blocked).toBe(count);
   });
 }
 
@@ -3091,7 +3125,7 @@ describe("PostgreSQL foundation integration", () => {
   it("enforces one-to-one Tutor account ownership without deleting Tutor history", async () => {
     const database = getIntegrationDatabase();
     const { admin, tutor: tutorIdentity, disabled } = await seedIdentities();
-    const replacementIdentity = await provisionUser(
+    const { user: replacementIdentity } = await provisionUser(
       database,
       {
         email: "replacement.integration@example.test",
@@ -3541,6 +3575,274 @@ describe("PostgreSQL foundation integration", () => {
     });
     expect(event?.createdAt).toBeInstanceOf(Date);
     expect(JSON.stringify(event?.metadata)).not.toContain("integration-session-token");
+  });
+
+  it("protects the last enabled Admin before self-lockout without side effects", async () => {
+    const database = getIntegrationDatabase();
+    const { admin, tutor } = await seedIdentities();
+    await seedSession(admin.id, "admin-session");
+    authMocks.getSession.mockResolvedValue({ user: { id: admin.id } });
+    const submit = (role: "ADMIN" | "TUTOR", enabled: boolean) =>
+      postAdminUser(
+        makeJsonRequest("http://localhost/api/admin/users", "POST", {
+          email: admin.email,
+          name: "Changed Name",
+          role,
+          enabled,
+        }),
+      );
+    const expectRejections = async (code: string) => {
+      const before = await readAccessState();
+      for (const response of [
+        await submit("ADMIN", false),
+        await submit("TUTOR", true),
+      ]) {
+        expect(response.status).toBe(409);
+        await expect(response.json()).resolves.toEqual({ error: code });
+      }
+      await expect(readAccessState()).resolves.toEqual(before);
+    };
+
+    await expectRejections("last_admin_protected");
+
+    // A disabled Admin does not count as remaining access.
+    await provisionUser(
+      database,
+      { email: "spare@example.test", name: "Spare", role: "ADMIN", enabled: false },
+      { actorId: admin.id },
+    );
+    await expectRejections("last_admin_protected");
+
+    await provisionUser(
+      database,
+      { email: "spare@example.test", name: "Spare", role: "ADMIN", enabled: true },
+      { actorId: admin.id },
+    );
+    await expectRejections("self_lockout_not_allowed");
+
+    const before = await readAccessState();
+    for (const actorId of [tutor.id, null]) {
+      await expect(
+        provisionUser(
+          database,
+          { email: admin.email, name: "Changed", role: "ADMIN", enabled: true },
+          { actorId },
+        ),
+      ).rejects.toMatchObject({ code: "forbidden" });
+    }
+    await expect(readAccessState()).resolves.toEqual(before);
+  });
+
+  it("revokes only the target's sessions when provisioning changes access", async () => {
+    const database = getIntegrationDatabase();
+    const { admin, tutor } = await seedIdentities();
+    await seedSession(admin.id, "admin-session");
+    const listSessionIds = async () =>
+      (await database.select({ id: session.id }).from(session).orderBy(session.id)).map(
+        ({ id }) => id,
+      );
+    const update = (changes: {
+      name?: string;
+      role?: "ADMIN" | "TUTOR";
+      enabled?: boolean;
+    }) =>
+      provisionUser(
+        database,
+        {
+          email: tutor.email,
+          name: tutor.name,
+          role: "TUTOR",
+          enabled: true,
+          ...changes,
+        },
+        { actorId: admin.id },
+      );
+
+    await seedSession(tutor.id, "tutor-session-1");
+    await seedSession(tutor.id, "tutor-session-2");
+    await expect(update({ name: "Renamed Tutor" })).resolves.toEqual({
+      user: { ...tutor, name: "Renamed Tutor" },
+      created: false,
+    });
+    await expect(listSessionIds()).resolves.toEqual([
+      "admin-session",
+      "tutor-session-1",
+      "tutor-session-2",
+    ]);
+
+    await update({ enabled: false });
+    await expect(listSessionIds()).resolves.toEqual(["admin-session"]);
+    await update({ enabled: true });
+    await expect(listSessionIds()).resolves.toEqual(["admin-session"]);
+
+    await seedSession(tutor.id, "tutor-session-3");
+    await update({ role: "ADMIN" });
+    await expect(listSessionIds()).resolves.toEqual(["admin-session"]);
+  });
+
+  it("restores identity and sessions when the provisioning audit fails", async () => {
+    const database = getIntegrationDatabase();
+    const { admin, tutor } = await seedIdentities();
+    await seedSession(tutor.id, "tutor-session");
+    const before = await readAccessState();
+
+    await expect(
+      provisionUser(
+        database,
+        { email: tutor.email, name: tutor.name, role: "TUTOR", enabled: false },
+        { actorId: admin.id, requestId: "x".repeat(10_000) },
+      ),
+    ).rejects.toThrow();
+    await expect(readAccessState()).resolves.toEqual(before);
+  });
+
+  it("keeps one enabled Admin when two Admins disable each other", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const { user: secondAdmin } = await provisionUser(
+      database,
+      { email: "second.admin@example.test", name: "Second", role: "ADMIN", enabled: true },
+      { actorId: admin.id },
+    );
+    await seedSession(admin.id, "first-admin-session");
+    await seedSession(secondAdmin.id, "second-admin-session");
+    const disable = (target: typeof admin, actorId: string) =>
+      provisionUser(
+        database,
+        { email: target.email, name: target.name, role: "ADMIN", enabled: false },
+        { actorId },
+      );
+
+    let competing: Promise<PromiseSettledResult<unknown>[]> | undefined;
+    await database.transaction(async (transaction) => {
+      await transaction
+        .select({ id: user.id })
+        .from(user)
+        .where(inArray(user.id, [admin.id, secondAdmin.id]))
+        .for("update");
+      competing = Promise.allSettled([
+        disable(secondAdmin, admin.id),
+        disable(admin, secondAdmin.id),
+      ]);
+      await waitForBlockedConnections(2);
+    });
+
+    const results = (await competing) ?? [];
+    expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    expect(results.find(({ status }) => status === "rejected")).toMatchObject({
+      reason: { code: "forbidden" },
+    });
+
+    const enabledAdmins = await database
+      .select({ id: user.id })
+      .from(user)
+      .where(and(eq(user.role, "ADMIN"), eq(user.enabled, true)));
+    expect(enabledAdmins).toHaveLength(1);
+    await expect(
+      database.select({ userId: session.userId }).from(session),
+    ).resolves.toEqual([{ userId: enabledAdmins[0]?.id }]);
+    await expect(
+      database
+        .select({ id: auditEvent.id })
+        .from(auditEvent)
+        .where(eq(auditEvent.action, "user.provisioned.updated")),
+    ).resolves.toHaveLength(1);
+  });
+
+  it("leaves no session when a sign-in overlaps a disable", async () => {
+    const database = getIntegrationDatabase();
+    const { admin, tutor } = await seedIdentities();
+    const options = createAuthOptions(authEnvironment, database);
+    const sessionHooks = options.databaseHooks.session.create;
+    let reportChecked = () => {};
+    const checked = new Promise<void>((resolve) => {
+      reportChecked = resolve;
+    });
+    let continueSignIn = () => {};
+    const disabled = new Promise<void>((resolve) => {
+      continueSignIn = resolve;
+    });
+    const auth = betterAuth({
+      ...options,
+      databaseHooks: {
+        ...options.databaseHooks,
+        session: {
+          create: {
+            ...sessionHooks,
+            before: async (data) => {
+              const allowed = await sessionHooks.before(data);
+              reportChecked();
+              await disabled;
+              return allowed;
+            },
+          },
+        },
+      },
+    });
+    const { internalAdapter } = await auth.$context;
+
+    const signIn = Promise.allSettled([internalAdapter.createSession(tutor.id)]);
+    await checked;
+    await provisionUser(
+      database,
+      { email: tutor.email, name: tutor.name, role: "TUTOR", enabled: false },
+      { actorId: admin.id },
+    );
+    continueSignIn();
+
+    await expect(signIn).resolves.toMatchObject([
+      { status: "rejected", reason: { body: { code: "identity_not_provisioned" } } },
+    ]);
+    await expect(database.select().from(session)).resolves.toEqual([]);
+    await expect(
+      database
+        .select()
+        .from(auditEvent)
+        .where(eq(auditEvent.action, "session.created")),
+    ).resolves.toEqual([]);
+
+    // The same path still stores and audits a session for an enabled identity.
+    await expect(internalAdapter.createSession(admin.id)).resolves.toMatchObject({
+      userId: admin.id,
+    });
+    await expect(
+      database.select({ userId: session.userId }).from(session),
+    ).resolves.toEqual([{ userId: admin.id }]);
+  });
+
+  it("makes a session insert wait for a disable that holds the identity", async () => {
+    const database = getIntegrationDatabase();
+    const { admin, tutor } = await seedIdentities();
+    await seedSession(tutor.id, "existing-session");
+    const after = createAuthOptions(authEnvironment, database).databaseHooks.session
+      .create.after;
+
+    let disable: Promise<unknown> | undefined;
+    let signIn: Promise<PromiseSettledResult<unknown>[]> | undefined;
+    await database.transaction(async (transaction) => {
+      // Holding a session row pauses the disable after it locks the identity.
+      await transaction
+        .select({ id: session.id })
+        .from(session)
+        .where(eq(session.id, "existing-session"))
+        .for("update");
+      disable = provisionUser(
+        database,
+        { email: tutor.email, name: tutor.name, role: "TUTOR", enabled: false },
+        { actorId: admin.id },
+      );
+      await waitForBlockedConnections(1);
+      signIn = Promise.allSettled([
+        seedSession(tutor.id, "overlapping-session").then(() =>
+          after({ id: "overlapping-session", userId: tutor.id } as never),
+        ),
+      ]);
+      await waitForBlockedConnections(2);
+    });
+
+    await disable;
+    await expect(signIn).resolves.toMatchObject([{ status: "rejected" }]);
+    await expect(database.select().from(session)).resolves.toEqual([]);
   });
 
   it("enforces DB-backed page and API role authorization", async () => {
@@ -4575,7 +4877,7 @@ describe("PostgreSQL foundation integration", () => {
   it("reads owner-scoped Tutor self-service models without mutation", async () => {
     const database = getIntegrationDatabase();
     const { admin, tutor: firstIdentity } = await seedIdentities();
-    const secondIdentity = await provisionUser(
+    const { user: secondIdentity } = await provisionUser(
       database,
       {
         email: "second.tutor.integration@example.test",
@@ -4585,7 +4887,7 @@ describe("PostgreSQL foundation integration", () => {
       },
       { actorId: admin.id, source: "admin" },
     );
-    const unlinkedIdentity = await provisionUser(
+    const { user: unlinkedIdentity } = await provisionUser(
       database,
       {
         email: "unlinked.tutor.integration@example.test",

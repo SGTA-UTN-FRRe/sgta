@@ -1,9 +1,10 @@
 import "server-only";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import type { BetterAuthOptions } from "better-auth";
+import { eq } from "drizzle-orm";
 
 import type { ServerEnv } from "@/config/env";
 import { recordAuditEvent } from "@/db/audit-core";
@@ -260,7 +261,22 @@ export function createAuthOptions(env: AuthEnvironment, db: Database) {
             const identity = await findProvisionedUserById(db, data.userId);
             return canCreateSessionForIdentity(identity);
           },
+          // Better Auth runs this hook after the insert commits, so throwing
+          // alone cannot roll back a session that overlapped a disable.
           after: async (createdSession) => {
+            const identity = await findProvisionedUserById(
+              db,
+              createdSession.userId,
+            );
+
+            if (!canCreateSessionForIdentity(identity)) {
+              await db.delete(session).where(eq(session.id, createdSession.id));
+              throw APIError.from("FORBIDDEN", {
+                code: AUTH_ERROR_CODES.identityNotProvisioned,
+                message: "The SGTA identity is not enabled.",
+              });
+            }
+
             await recordAuditEvent(db, {
               actorId: createdSession.userId,
               action: "session.created",
