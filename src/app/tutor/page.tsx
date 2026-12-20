@@ -18,10 +18,12 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const genericErrorMessage = "No se pudo cargar el resumen. Intentar nuevamente.";
+
 function getErrorMessage(error: unknown) {
   return error instanceof TutorSelfServiceError
-    ? getTutorSelfServiceErrorMessage(error.code)
-    : "No se pudo cargar el resumen. Intentar nuevamente.";
+    ? getTutorSelfServiceErrorMessage(error.code, genericErrorMessage)
+    : genericErrorMessage;
 }
 
 export default async function TutorOverviewPage() {

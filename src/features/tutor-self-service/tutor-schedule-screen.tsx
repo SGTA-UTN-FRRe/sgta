@@ -126,6 +126,8 @@ function ScheduleLoading() {
   );
 }
 
+const genericErrorMessage = "No se pudo cargar el horario. Intentar nuevamente.";
+
 function ScheduleError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <SystemState
@@ -424,7 +426,7 @@ export function TutorScheduleScreen({
     initialState ?? deriveState(initialData),
   );
   const [errorMessage, setErrorMessage] = useState(
-    initialErrorMessage ?? "No se pudo cargar el horario. Intentar nuevamente.",
+    initialErrorMessage ?? genericErrorMessage,
   );
 
   const query = async (date?: string) => {
@@ -442,8 +444,8 @@ export function TutorScheduleScreen({
       setState("error");
       setErrorMessage(
         error instanceof TutorSelfServiceRequestError
-          ? getTutorSelfServiceErrorMessage(error.code)
-          : "No se pudo cargar el horario. Intentar nuevamente.",
+          ? getTutorSelfServiceErrorMessage(error.code, genericErrorMessage)
+          : genericErrorMessage,
       );
     }
   };

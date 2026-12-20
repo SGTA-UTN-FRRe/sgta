@@ -342,7 +342,7 @@ export function TutorHoursScreen({
       setState("error");
       setErrorMessage(
         error instanceof TutorSelfServiceRequestError
-          ? getTutorSelfServiceErrorMessage(error.code)
+          ? getTutorSelfServiceErrorMessage(error.code, genericErrorMessage)
           : genericErrorMessage,
       );
     }

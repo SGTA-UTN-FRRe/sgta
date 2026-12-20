@@ -89,7 +89,8 @@ export function getRequiredActionCopy(reason: TutorSelfServiceRequiredActionReas
   }
 }
 
-export function getTutorSelfServiceErrorMessage(code: string) {
+/** Explains a specific reason; a code without one keeps the view's own message. */
+export function getTutorSelfServiceErrorMessage(code: string, genericMessage: string) {
   const messages: Record<string, string> = {
     account_not_linked:
       "La cuenta todavía no está vinculada a un perfil de Tutor.",
@@ -98,8 +99,6 @@ export function getTutorSelfServiceErrorMessage(code: string) {
     date_outside_cycle:
       "La fecha seleccionada no pertenece al ciclo administrativo vigente.",
     forbidden: "La cuenta no tiene permisos para consultar esta información.",
-    internal_server_error:
-      "No se pudo cargar la información. Intentar nuevamente.",
     invalid_request: "Revisar la fecha seleccionada antes de intentar nuevamente.",
     open_cycle_required:
       "No hay un ciclo administrativo abierto para consultar esta información.",
@@ -108,7 +107,7 @@ export function getTutorSelfServiceErrorMessage(code: string) {
     unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",
   };
 
-  return messages[code] ?? messages.internal_server_error;
+  return messages[code] ?? genericMessage;
 }
 
 export async function requestTutorSelfService<T>(input: RequestInfo | URL) {

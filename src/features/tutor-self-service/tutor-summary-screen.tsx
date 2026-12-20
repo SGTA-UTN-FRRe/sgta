@@ -58,9 +58,11 @@ function deriveState(data: TutorSelfServiceSummary | null): TutorSummaryScreenSt
     : "default";
 }
 
+const genericErrorMessage = "No se pudo cargar el resumen. Intentar nuevamente.";
+
 function SummaryError({ message, onRetry }: { message: string; onRetry: () => void }) {
   const isGenericMessage =
-    message === "No se pudo cargar el resumen. Intentar nuevamente." ||
+    message === genericErrorMessage ||
     message === "No se pudo cargar el resumen.";
 
   return (
@@ -287,7 +289,7 @@ export function TutorSummaryScreen({
     initialState ?? deriveState(initialData),
   );
   const [errorMessage, setErrorMessage] = useState(
-    initialErrorMessage ?? "No se pudo cargar el resumen. Intentar nuevamente.",
+    initialErrorMessage ?? genericErrorMessage,
   );
 
   const retry = async () => {
@@ -304,8 +306,8 @@ export function TutorSummaryScreen({
       setState("error");
       setErrorMessage(
         error instanceof TutorSelfServiceRequestError
-          ? getTutorSelfServiceErrorMessage(error.code)
-          : "No se pudo cargar el resumen. Intentar nuevamente.",
+          ? getTutorSelfServiceErrorMessage(error.code, genericErrorMessage)
+          : genericErrorMessage,
       );
     }
   };
