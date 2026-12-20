@@ -18,6 +18,7 @@ import type { Database } from "@/db/client-core";
 import { getServerNow } from "@/config/clock";
 import { formatFormalTutorNameSql } from "@/db/tutor-name";
 import { SCHEDULE_MODALITIES, SCHEDULE_MODALITY_LABELS } from "@/shared/schedule-modality";
+import { signedHourMovementMinutesSql } from "@/shared/hour-balance";
 import {
   activity,
   administrativeCycle,
@@ -405,15 +406,10 @@ async function getSubjectCoverage(
   };
 }
 
-const signedBalanceMinutes = sql<string>`coalesce(
-  sum(
-    case
-      when ${hourMovement.direction} = ${"CREDIT"} then ${hourMovement.durationMinutes}
-      else -${hourMovement.durationMinutes}
-    end
-  ),
-  0
-)::text`;
+const signedBalanceMinutes = sql<string>`${signedHourMovementMinutesSql(
+  hourMovement.direction,
+  hourMovement.durationMinutes,
+)}::text`;
 
 async function getCurrentBalanceReport(
   db: Database,

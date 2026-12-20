@@ -35,6 +35,7 @@ import {
   selectAssignmentsForDate,
   selectEffectiveSchedulePlan,
 } from "@/shared/effective-schedule";
+import { signedHourMovementMinutesSql } from "@/shared/hour-balance";
 
 import type { DutyView } from "./admin-overview-types";
 import { SCHEDULE_MODALITY_LABELS, type ScheduleModality } from "@/shared/schedule-modality";
@@ -87,15 +88,10 @@ async function getNegativeBalanceCount(
   db: Database,
   cycleId: string,
 ): Promise<number> {
-  const signedMinutes = sql`coalesce(
-    sum(
-      case
-        when ${hourMovement.direction} = ${"CREDIT"} then ${hourMovement.durationMinutes}
-        else -${hourMovement.durationMinutes}
-      end
-    ),
-    0
-  )`;
+  const signedMinutes = signedHourMovementMinutesSql(
+    hourMovement.direction,
+    hourMovement.durationMinutes,
+  );
 
   const negativeTutors = db
     .select({ tutorId: tutor.id })

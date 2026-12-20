@@ -27,10 +27,6 @@ import {
   type ScheduleAssignmentPattern,
   type SchedulePlanKind,
 } from "@/db/schema";
-import {
-  calculateSignedHourMinutes,
-  deriveHourBalanceState,
-} from "@/features/hours/hour-service";
 import { dateOnlySchema } from "@/features/schedules/schedule-validation";
 import {
   addCalendarDays,
@@ -42,6 +38,12 @@ import {
   selectAssignmentsForDate,
   selectEffectiveSchedulePlan,
 } from "@/shared/effective-schedule";
+import {
+  calculateSignedHourMinutes,
+  computeSignedBalanceMinutes,
+  deriveHourBalanceState,
+  deriveMovementReversalState,
+} from "@/shared/hour-balance";
 
 import {
   applicationUserIdSchema,
@@ -369,12 +371,10 @@ export function toSafeTutorMovement(
     note: row.note,
     reversalOfMovementId: row.reversalOfMovementId,
     reversalMovementId,
-    reversalState:
-      row.reversalOfMovementId !== null
-        ? "REVERSAL"
-        : reversalMovementId === null
-          ? "CONFIRMED"
-          : "REVERSED",
+    reversalState: deriveMovementReversalState(
+      row.reversalOfMovementId,
+      reversalMovementId,
+    ),
     createdAt: toIso(row.createdAt),
   };
 }
@@ -559,12 +559,7 @@ export function selectTutorSelfServiceAssignmentsForDate(
 export function calculateTutorSelfServiceBalance(
   movements: Array<Pick<MovementRow, "direction" | "durationMinutes">>,
 ) {
-  const signedBalanceMinutes = movements.reduce(
-    (total, movement) =>
-      total +
-      calculateSignedHourMinutes(movement.direction, movement.durationMinutes),
-    0,
-  );
+  const signedBalanceMinutes = computeSignedBalanceMinutes(movements);
 
   return {
     signedBalanceMinutes,
