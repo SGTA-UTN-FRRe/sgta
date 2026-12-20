@@ -1,7 +1,11 @@
 import { z } from "zod";
 
 import { requireApiRole } from "@/auth/authorization";
-import { provisionUser, provisionUserInputSchema } from "@/auth/provisioning";
+import {
+  ProvisioningError,
+  provisionUser,
+  provisionUserInputSchema,
+} from "@/auth/provisioning";
 import { getAuditRequestContext } from "@/db/audit-request-context";
 import { getDatabase } from "@/db/client";
 
@@ -38,7 +42,7 @@ export async function POST(request: Request) {
 
   try {
     const requestContext = getAuditRequestContext(request);
-    const user = await provisionUser(getDatabase(), parsed.data, {
+    const { user, created } = await provisionUser(getDatabase(), parsed.data, {
       actorId: authorization.id,
       requestId: requestContext.requestId,
       ipAddress: requestContext.ipAddress,
@@ -47,11 +51,21 @@ export async function POST(request: Request) {
 
     return Response.json(
       { user },
-      { status: 201, headers: { "Cache-Control": "no-store" } },
+      { status: created ? 201 : 200, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error: unknown) {
     if (error instanceof z.ZodError) {
       return invalidRequestResponse();
+    }
+
+    if (error instanceof ProvisioningError) {
+      return Response.json(
+        { error: error.code },
+        {
+          status: error.code === "forbidden" ? 403 : 409,
+          headers: { "Cache-Control": "no-store" },
+        },
+      );
     }
 
     return Response.json(

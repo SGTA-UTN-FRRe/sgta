@@ -18,6 +18,8 @@ vi.mock("@/auth/provisioning", async (importOriginal) => {
 });
 vi.mock("@/db/client", () => ({ getDatabase: mocks.getDatabase }));
 
+import { ProvisioningError } from "@/auth/provisioning";
+
 import { POST } from "./route";
 
 const admin = {
@@ -102,7 +104,7 @@ describe("Admin user provisioning route", () => {
     const database = {};
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
-    mocks.provisionUser.mockResolvedValue(provisionedUser);
+    mocks.provisionUser.mockResolvedValue({ user: provisionedUser, created: true });
 
     const response = await POST(
       requestWithBody(
@@ -120,6 +122,7 @@ describe("Admin user provisioning route", () => {
     );
 
     expect(response.status).toBe(201);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual({
       user: provisionedUser,
     });
@@ -138,6 +141,48 @@ describe("Admin user provisioning route", () => {
         source: "admin",
       },
     );
+  });
+
+  it("returns 200 with the same body when the identity already existed", async () => {
+    mocks.requireApiRole.mockResolvedValue(admin);
+    mocks.provisionUser.mockResolvedValue({ user: provisionedUser, created: false });
+
+    const response = await POST(
+      requestWithBody({
+        email: "tutor@example.com",
+        name: "Tutor Example",
+        role: "TUTOR",
+        enabled: true,
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({ user: provisionedUser });
+  });
+
+  it.each([
+    ["forbidden", 403],
+    ["last_admin_protected", 409],
+    ["self_lockout_not_allowed", 409],
+  ] as const)("maps the %s rejection to %i", async (code, status) => {
+    mocks.requireApiRole.mockResolvedValue(admin);
+    mocks.provisionUser.mockRejectedValue(
+      new ProvisioningError(code, "internal detail"),
+    );
+
+    const response = await POST(
+      requestWithBody({
+        email: admin.email,
+        name: admin.name,
+        role: "ADMIN",
+        enabled: false,
+      }),
+    );
+
+    expect(response.status).toBe(status);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    await expect(response.json()).resolves.toEqual({ error: code });
   });
 
   it("returns a safe 500 response when persistence fails", async () => {

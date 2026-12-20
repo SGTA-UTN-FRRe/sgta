@@ -29,7 +29,7 @@ async function main() {
   const database = createDatabaseHandle({ target: "application" });
 
   try {
-    const provisionedUser = await provisionUser(
+    const { user: provisionedUser } = await provisionUser(
       database.db,
       {
         ...input,

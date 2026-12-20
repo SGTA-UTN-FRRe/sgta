@@ -68,7 +68,7 @@ function requireCreated<T>(row: T | undefined, label: string): T {
 
 async function createReportFixtures() {
   const database = getIntegrationDatabase();
-  const admin = await provisionUser(
+  const { user: admin } = await provisionUser(
     database,
     {
       email: "reports.admin.integration@example.test",
