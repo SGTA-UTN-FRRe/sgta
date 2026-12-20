@@ -69,44 +69,6 @@ export function buildAdminOverviewViewModel(model: AdminOverviewReadModel): { da
       );
     }
 
-    if (model.consultationReviews.status === "ready") {
-      if (model.consultationReviews.value > 0) {
-        attention.push({
-          id: "consultations-to-review",
-          label: "Consultas por revisar",
-          count: model.consultationReviews.value,
-          description: "Registros locales que esperan revisión administrativa.",
-          href: "/admin/consultations?status=PENDING_REVIEW",
-          tone: "info",
-        });
-      }
-    } else {
-      attentionFailures.push(
-        overviewFailure(
-          "consultations-read-failed",
-          "No se pudo cargar la cola de consultas",
-          "Abrir Consultas para volver a consultar los registros locales.",
-          "/admin/consultations?status=PENDING_REVIEW",
-          "Abrir consultas",
-        ),
-      );
-    }
-
-    const sourceDegraded =
-      model.consultationSource.status === "ready" &&
-      model.consultationSource.value.degraded;
-    if (model.consultationSource.status === "error") {
-      attentionFailures.push(
-        overviewFailure(
-          "consultation-source-status-failed",
-          "No se pudo verificar la fuente de consultas",
-          "La cola local sigue disponible; el estado de la última importación no se pudo consultar.",
-          "/admin/consultations",
-          "Abrir consultas",
-        ),
-      );
-    }
-
     const upcomingFailure =
       model.upcomingDuties.status === "error"
         ? overviewFailure(
@@ -137,12 +99,7 @@ export function buildAdminOverviewViewModel(model: AdminOverviewReadModel): { da
       requiredCycleAction: "Abrir un ciclo para comenzar a operar.",
     };
 
-    if (sourceDegraded) {
-      state = "degraded";
-    } else if (
-      attention.length === 0 &&
-      attentionFailures.length === 0
-    ) {
+    if (attention.length === 0 && attentionFailures.length === 0) {
       state = "empty";
     }
   }

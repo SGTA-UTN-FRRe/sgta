@@ -17,8 +17,6 @@ export const screenshotRoutes: readonly ScreenshotRoute[] = [
   { slug: "schedules", path: `/admin/schedules?${cycleQuery}&date=2026-09-16`, session: "admin", readme: "schedules.png" },
   { slug: "hours", path: `/admin/hours?${cycleQuery}`, session: "admin", readme: "hours.png" },
   { slug: "movements", path: `/admin/hours/movements?${cycleQuery}`, session: "admin", readme: null },
-  { slug: "consultations", path: "/admin/consultations", session: "admin", readme: null },
-  { slug: "reports", path: "/admin/reports?fromDate=2026-01-01&toDate=2026-09-16", session: "admin", readme: null },
   { slug: "settings", path: "/admin/settings", session: "admin", readme: null },
   { slug: "tutor-summary", path: "/tutor", session: "tutor", readme: "tutor-summary.png" },
   { slug: "tutor-schedule", path: "/tutor/schedule?date=2026-09-16", session: "tutor", readme: null },

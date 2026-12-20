@@ -64,10 +64,8 @@ Key boundaries:
 ```text
 src/app/                         App Router routes, layouts, metadata, and global styles
 src/features/admin-overview/     Admin overview
-src/features/consultations/      Read-only intake and Admin curation
 src/features/cycles/             AdministrativeCycle lifecycle
 src/features/hours/              Hour ledger and movement operations
-src/features/reports/            Canonical operational reports
 src/features/schedules/          Schedule plans and assignments
 src/features/settings/           Admin settings interface
 src/features/tutor-self-service/ Owner-scoped Tutor views

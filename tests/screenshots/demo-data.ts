@@ -1,7 +1,6 @@
 import type { Database } from "../../src/db/client-core";
 import {
-  activity, administrativeCycle, career, consultation, consultationImportRun,
-  consultationStaging, hourCategory, hourMovement, scheduleAssignment, schedulePlan,
+  activity, administrativeCycle, career, hourCategory, hourMovement, scheduleAssignment, schedulePlan,
   session, subject, tutor, tutorCycleMembership, tutorSubject, user,
 } from "../../src/db/schema";
 import { CAREER_COLORS } from "../../src/shared/career-color";
@@ -132,46 +131,4 @@ export async function seedDemoDatabase(database: Database) {
     ...record, cycleId: DEMO_CYCLE_ID, movementDate: "2026-09-15", actorId: DEMO_ADMIN_USER_ID,
     createdAt: new Date(`2026-09-15T${10 + index}:00:00.000Z`),
   })));
-  const runId = demoId(500);
-  await database.insert(consultationImportRun).values({
-    id: runId, actorId: DEMO_ADMIN_USER_ID, status: "SUCCEEDED",
-    sourceSpreadsheetId: "demo_consultations", sourceRange: "Consultas!A:I",
-    newRows: 10, reviewRows: 2, startedAt: fixedDate, completedAt: fixedDate,
-  });
-  const students = ["Paula", "Nicolás", "Julieta", "Bruno", "Emilia", "Santiago", "Abril", "Mateo", "Delfina", "Lautaro"];
-  for (let index = 0; index < students.length; index++) {
-    const record = tutors[index % tutors.length];
-    const pending = index >= 8;
-    const subjectId = demoId(30 + record.careerIndex * 3);
-    const consultationDate = `2026-09-${String(7 + index).padStart(2, "0")}`;
-    const studentFirstName = students[index];
-    const studentLastName = "González";
-    const topic = careers[record.careerIndex].subjects[0];
-    await database.insert(consultationStaging).values({
-      id: demoId(600 + index), sourceSpreadsheetId: "demo_consultations", sourceTab: "Consultas",
-      sourceRowKey: String(index + 2), sourceFingerprint: (index + 1).toString(16).padStart(64, "0"),
-      firstSeenRunId: runId, lastSeenRunId: runId,
-      rawCareer: careers[record.careerIndex].name, careerId: demoId(10 + record.careerIndex),
-      rawTutor: record.firstName, tutorId: demoId(100 + index % tutors.length),
-      rawStudentFirstName: studentFirstName, rawStudentLastName: studentLastName,
-      normalizedStudentFirstName: studentFirstName, normalizedStudentLastName: studentLastName,
-      rawConsultationDate: consultationDate, normalizedConsultationDate: consultationDate,
-      rawTopic: topic, normalizedTopic: topic, rawModality: "Presencial", normalizedModality: "Presencial",
-      rawAcademicStage: "Primer año", normalizedAcademicStage: "Primer año",
-      status: pending ? "PENDING_REVIEW" : "CONSOLIDATED",
-      classification: pending ? "PENDING_CLASSIFICATION" : "SUBJECT", subjectId: pending ? null : subjectId,
-      suggestedSubjectId: pending ? subjectId : null,
-      reviewedBy: pending ? null : DEMO_ADMIN_USER_ID, reviewedAt: pending ? null : fixedDate,
-      firstSeenAt: fixedDate, lastSeenAt: fixedDate, ...timestamps,
-    });
-    if (!pending) {
-      await database.insert(consultation).values({
-        id: demoId(700 + index), stagingId: demoId(600 + index), cycleId: DEMO_CYCLE_ID,
-        consultationDate, studentFirstName, studentLastName, studentContact: `estudiante.${index + 1}@example.test`,
-        careerId: demoId(10 + record.careerIndex), tutorId: demoId(100 + index % tutors.length),
-        academicStage: "Primer año", modality: "Presencial", rawTopic: topic,
-        classification: "SUBJECT", subjectId, ...timestamps,
-      });
-    }
-  }
 }

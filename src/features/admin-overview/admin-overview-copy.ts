@@ -18,13 +18,6 @@ export const adminOverviewStateCopy = [
     actionLabel: "Reintentar",
   },
   {
-    state: "degraded",
-    title: "Importación de consultas con incidencias",
-    description:
-      "La última importación no se completó por completo. La cola local y el resto de la operación siguen disponibles.",
-    actionLabel: "Revisar consultas",
-  },
-  {
     state: "required-action",
     title: "Abrir un ciclo para comenzar a operar.",
     description: "Es necesario contar con un ciclo abierto para ver la atención y las guardias.",

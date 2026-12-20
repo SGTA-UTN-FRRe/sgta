@@ -5,7 +5,6 @@ export type AdminOverviewState =
   | "loading"
   | "empty"
   | "error"
-  | "degraded"
   | "required-action";
 
 export interface AdminOverviewStateCopy {

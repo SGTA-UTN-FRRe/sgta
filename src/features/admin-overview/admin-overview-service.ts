@@ -3,7 +3,6 @@ import "server-only";
 import {
   and,
   count,
-  desc,
   eq,
   gte,
   inArray,
@@ -15,8 +14,6 @@ import type { Database } from "@/db/client-core";
 import { getServerNow } from "@/config/clock";
 import { formatFormalTutorNameSql } from "@/db/tutor-name";
 import {
-  consultationImportRun,
-  consultationStaging,
   hourMovement,
   scheduleAssignment,
   schedulePlan,
@@ -44,10 +41,6 @@ const upcomingDays = 7;
 
 type ReadyResult<T> = { status: "ready"; value: T } | { status: "error" };
 
-type ConsultationSourceHealth = {
-  degraded: boolean;
-};
-
 export type AdminOverviewReadModel =
   | {
       currentDate: string;
@@ -57,8 +50,6 @@ export type AdminOverviewReadModel =
       currentDate: string;
       cycle: SafeAdministrativeCycle;
       negativeBalances: ReadyResult<number>;
-      consultationReviews: ReadyResult<number>;
-      consultationSource: ReadyResult<ConsultationSourceHealth>;
       upcomingDuties: ReadyResult<DutyView[]>;
     };
 
@@ -117,34 +108,6 @@ async function getNegativeBalanceCount(
 
   const [result] = await db.select({ count: count() }).from(negativeTutors);
   return result?.count ?? 0;
-}
-
-async function getConsultationReviewCount(db: Database) {
-  const [result] = await db
-    .select({ count: count() })
-    .from(consultationStaging)
-    .where(eq(consultationStaging.status, "PENDING_REVIEW"));
-
-  return result?.count ?? 0;
-}
-
-async function getConsultationSourceHealth(
-  db: Database,
-): Promise<ConsultationSourceHealth> {
-  const [latestRun] = await db
-    .select({
-      status: consultationImportRun.status,
-      errorRows: consultationImportRun.errorRows,
-    })
-    .from(consultationImportRun)
-    .orderBy(desc(consultationImportRun.startedAt))
-    .limit(1);
-
-  return {
-    degraded:
-      latestRun?.status === "FAILED" ||
-      (latestRun?.status === "PARTIAL" && latestRun.errorRows > 0),
-  };
 }
 
 function formatMinutes(minutes: number) {
@@ -275,8 +238,6 @@ export async function getAdminOverviewReadModel(
 
   const results = await Promise.allSettled([
     getNegativeBalanceCount(db, cycle.id),
-    getConsultationReviewCount(db),
-    getConsultationSourceHealth(db),
     getUpcomingDuties(db, cycle, currentDate),
   ]);
 
@@ -284,8 +245,6 @@ export async function getAdminOverviewReadModel(
     currentDate,
     cycle,
     negativeBalances: settle(results[0]),
-    consultationReviews: settle(results[1]),
-    consultationSource: settle(results[2]),
-    upcomingDuties: settle(results[3]),
+    upcomingDuties: settle(results[1]),
   };
 }

@@ -76,7 +76,7 @@ function AttentionSection({ data, state }: AdminOverviewScreenProps & { state: A
     {(state === "error" || state === "required-action") && stateData && <SystemState
       variant={state} title={stateData.title} description={stateData.description}
       action={stateData.actionLabel && <OverviewActionLink href={state === "error" ? "/admin" : "/admin/settings"} label={stateData.actionLabel} />} />}
-    {(state === "default" || state === "degraded") && <>
+    {state === "default" && <>
       {data.attention.length > 0 && <ul aria-label="Necesita atención" className="grid gap-3 md:grid-cols-2">
         {data.attention.map((item) => <li key={item.id}>
           <Link href={item.href} className="flex h-full items-center gap-4 rounded-xl border border-border bg-card p-3 text-sm transition-colors hover:bg-muted md:p-4">
@@ -91,8 +91,6 @@ function AttentionSection({ data, state }: AdminOverviewScreenProps & { state: A
         </li>)}
       </ul>}
       {(data.attentionFailures ?? []).map((failure) => <FailureState key={failure.id} failure={failure} />)}
-      {state === "degraded" && stateData && <SystemState variant="degraded" title={stateData.title}
-        description={stateData.description} action={stateData.actionLabel && <OverviewActionLink href="/admin/consultations" label={stateData.actionLabel} />} />}
       {data.attention.length === 0 && (data.attentionFailures ?? []).length === 0 && empty}
     </>}
   </section>;

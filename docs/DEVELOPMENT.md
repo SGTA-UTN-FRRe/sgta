@@ -31,14 +31,7 @@ protected flows. Keep secrets in that ignored file; never commit them.
 | `BETTER_AUTH_SECRET` | For sign-in | None | Server-only signing/encryption secret; use at least 32 characters. |
 | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | For real Google sign-in | None | Configure both values together. |
 | `GOOGLE_HOSTED_DOMAIN` | No | None | Optional Google Workspace domain restriction. |
-| `GOOGLE_SHEETS_SPREADSHEET_ID` | No | None | Source spreadsheet for read-only consultation imports. |
-| `GOOGLE_SHEETS_RANGE` | No | None | Source range, including the header row. |
-| `GOOGLE_SHEETS_SERVICE_ACCOUNT_EMAIL` | No | None | Service account with read access to the source. |
-| `GOOGLE_SHEETS_PRIVATE_KEY` | No | None | Server-only key for that service account. |
-| `GOOGLE_SHEETS_HEADER_MAP` | No | None | JSON mapping to the exact source column headers. |
 | `TEST_DATABASE_URL` | No | None | Optional manual test target; integration and E2E suites create isolated databases. |
-
-Set the five `GOOGLE_SHEETS_*` variables together; leave all of them empty to disable imports.
 
 Do not expose server settings through `NEXT_PUBLIC_*`. The public login shell
 can be inspected without production credentials; protected flows require a

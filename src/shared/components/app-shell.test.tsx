@@ -35,7 +35,7 @@ vi.mock("@/components/ui/dropdown-menu", async (importOriginal) => {
 });
 
 const ADMIN_LINKS = [
-  "Inicio", "Tutores", "Horarios", "Horas", "Consultas", "Reportes", "Configuración",
+  "Inicio", "Tutores", "Horarios", "Horas", "Configuración",
 ];
 
 function renderShell(props: Omit<AppShellProps, "children">, children = <PageHeader title="Contenido" />) {
@@ -254,7 +254,6 @@ describe("AppShell", () => {
     expect(within(navigation).getByRole("link", { name: "Mi resumen" })).toHaveAttribute("aria-current", "page");
 
     expect(screen.queryByText("Configuración")).not.toBeInTheDocument();
-    expect(screen.queryByText("Reportes")).not.toBeInTheDocument();
   });
 
   it("renders only safe authenticated display fields", async () => {

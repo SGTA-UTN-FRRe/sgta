@@ -6,16 +6,13 @@
 
 SGTA is a server-first Next.js application. App Router routes compose feature
 screens and APIs; server-side session and role checks protect persisted
-workflows. Feature services use Drizzle to read and write PostgreSQL. The
-consultation integration reads an external Google Sheet and imports rows into
-local staging; reports use the canonical local records.
+workflows. Feature services use Drizzle to read and write PostgreSQL.
 
 ```mermaid
 flowchart LR
   user([Admin or Tutor]) -->|uses via HTTPS| app[SGTA application<br/>Next.js]
   app -->|reads and writes via SQL| db[(Application records<br/>PostgreSQL)]
   app -->|signs users in via OAuth| oauth[Identity provider<br/>Google]
-  app -->|imports rows via HTTPS, read-only| sheet[Consultation source<br/>Google Sheets]
 ```
 
 ## Component boundaries
@@ -30,7 +27,6 @@ flowchart LR
 | `src/config/` | Environment parsing and validation | Validates server settings at the configuration boundary. |
 | `scripts/` | Admin bootstrap, template checks, and the schema drift check | Operator writes require an explicit target and command. |
 | `drizzle/` | Generated SQL migrations and journal | Committed artifacts consumed by migration tooling. |
-| Google Sheets source | Read-only consultation input | Source rows are imported into SGTA; application changes do not write to the Sheet. |
 
 ## Route surfaces
 
@@ -42,9 +38,9 @@ intended routes and interaction behavior.
 | --- | --- | --- |
 | `/` | Role-aware redirect to login or the appropriate role home. | Session-derived. |
 | `/login`, `/forbidden` | Google sign-in and access-denied state. | Public pages. |
-| `/admin`, `/admin/*` | Overview, Tutors and subject coverage, schedules, hours and movement history, consultations, reports, settings. | Enabled Admin. |
+| `/admin`, `/admin/*` | Overview, Tutors and subject coverage, schedules, hours and movement history, settings. | Enabled Admin. |
 | `/tutor`, `/tutor/*` | Current-cycle summary, schedule, hours. | Enabled Tutor; owner resolved from the signed-in identity. |
-| `/api/admin/*` | Users, Tutors and subject coverage, cycles, schedules/plans/assignments, hours/movements/reversals, consultation import/review/bulk actions, settings catalogs. | Server-authorized Admin. |
+| `/api/admin/*` | Users, Tutors and subject coverage, cycles, schedules/plans/assignments, hours/movements/reversals, settings catalogs. | Server-authorized Admin. |
 | `/api/tutor/*` | Summary, schedule, hours. | Server-authorized, owner-scoped Tutor. |
 | `/api/auth/*` | Better Auth catch-all handler for sign-in, sessions, and sign-out. | Better Auth and provisioned identity policy. |
 
@@ -69,9 +65,10 @@ rows remain in history; the system does not rewrite an original movement to
 apply a correction. Activity records and audit events retain the supported
 context for administrative changes.
 
-Consultation import separates staging from canonical consultations. Staging
-preserves the review lifecycle; operational reports query canonical records and
-do not depend on a live Sheets request.
+The `consultation_import_run`, `consultation_staging`, `consultation`, and
+`consultation_duplicate_candidate` tables hold archived records from a retired
+consultation import. They remain in the schema and in PostgreSQL to preserve that
+history; no application code reads or writes them.
 
 Schedule plans and assignments are stored as source data. Effective schedule
 entries are resolved from regular and special plans when requested; loading the
@@ -83,7 +80,6 @@ schedule workspace is read-only.
 - Tutor reads are resolved from the authenticated identity and cannot select another Tutor's data.
 - Cycle membership scopes hour and schedule operations; cycle closure preserves history and blocks writes.
 - Hour balances derive from signed ledger movements, including reversal rows.
-- Consultation source access is read-only; canonical reporting remains local to PostgreSQL.
 - Server business dates use `getServerNow()` from `src/config/clock.ts` and the
   shared Argentina date helpers in `src/shared/argentina-business-time.ts`.
 - Audit metadata is bounded and validated before persistence.
@@ -95,12 +91,6 @@ schedule workspace is read-only.
 Route handlers and pages keep authorization close to server data access. This
 reduces duplicated client-side domain logic; browser interaction still needs
 small client components for forms, navigation, and responsive controls.
-
-### Staged external imports
-
-The Sheet remains an operational source, not the reporting database. Staging
-adds an explicit review step, while canonical records remain usable when the
-external source is unavailable.
 
 ### Derived hour balances
 

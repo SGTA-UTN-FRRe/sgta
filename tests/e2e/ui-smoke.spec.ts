@@ -269,8 +269,6 @@ test.describe("UI smoke journeys", () => {
       "/admin/hours",
       "/admin/hours/movements",
       "/admin/schedules",
-      "/admin/consultations",
-      "/admin/reports",
     ]) {
       await page.goto(route);
 

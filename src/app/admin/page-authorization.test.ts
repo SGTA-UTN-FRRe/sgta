@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import AdminConsultationsPage from "./consultations/page";
 import AdminHourMovementsPage from "./hours/movements/page";
 import AdminHoursPage from "./hours/page";
 import AdminOverviewPage from "./page";
-import AdminReportsPage from "./reports/page";
 import AdminSchedulesPage from "./schedules/page";
 import AdminSettingsPage from "./settings/page";
 import AdminTutorsPage from "./tutors/page";
@@ -43,10 +41,8 @@ const tutor = {
 
 describe.each([
   ["/admin", AdminOverviewPage],
-  ["/admin/consultations", () => AdminConsultationsPage({})],
   ["/admin/hours", AdminHoursPage],
   ["/admin/hours/movements", () => AdminHourMovementsPage({ searchParams: Promise.resolve({}) })],
-  ["/admin/reports", () => AdminReportsPage({})],
   ["/admin/schedules", () => AdminSchedulesPage({})],
   ["/admin/settings", AdminSettingsPage],
   ["/admin/tutors", () => AdminTutorsPage({})],

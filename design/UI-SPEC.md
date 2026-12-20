@@ -13,7 +13,7 @@ Implement against real SGTA domain contracts and do not invent business capabili
 | Concern | Rule |
 | --- | --- |
 | Application shell | Admin: a light sidebar with the brand at the top linking to `/admin`, primary navigation, a spacer, secondary navigation, and account. Wide shows the expanded sidebar (`w-sidebar`); Medium shows the icon rail (`w-sidebar-rail`) with a tooltip and accessible name on every item; Compact shows a top bar with the brand and a menu trigger that opens the same navigation in a left `Sheet`. Admin has no second persistent top navigation bar. Tutor: a top bar with the brand left, the navigation pills `Mi resumen`, `Mi horario`, and `Mis horas` in the center, and an account `DropdownMenu` right; in Compact the pills move to a full-width second row of three equal segments. A skip link to the main content is the first focusable element in both shells. The page header belongs to the content region, not the shell. |
-| Navigation | Admin primary destinations, in order: `Inicio`, `Tutores`, `Horarios`, `Horas`, `Consultas`, `Reportes`; `Configuración` and account controls are secondary. `Inicio` targets `/admin` with exact path matching; child routes select their own destination. The active item is an ink pill with strong label and no layout shift; in the Admin sidebar it also carries the Faro Beam. The selected destination exposes `aria-current="page"`; the brand returns home without taking `aria-current`. `/` redirects to the signed-in role's home. The Compact navigation sheet returns focus to its trigger when closed, and after a route change focus moves to the new page heading once loading finishes. |
+| Navigation | Admin primary destinations, in order: `Inicio`, `Tutores`, `Horarios`, `Horas`; `Configuración` and account controls are secondary. `Inicio` targets `/admin` with exact path matching; child routes select their own destination. The active item is an ink pill with strong label and no layout shift; in the Admin sidebar it also carries the Faro Beam. The selected destination exposes `aria-current="page"`; the brand returns home without taking `aria-current`. `/` redirects to the signed-in role's home. The Compact navigation sheet returns focus to its trigger when closed, and after a route change focus moves to the new page heading once loading finishes. |
 | Account | The Admin sidebar shows the display name and role, followed by an always-visible `Cerrar sesión` button with a 44px minimum target: icon and label in Wide and in the Compact sheet (as its last focusable element), the `LogOut` icon with `aria-label="Cerrar sesión"` and a matching tooltip in the Medium rail. The Tutor account menu shows the display name and role and ends with `Cerrar sesión`. While the request is pending the action is disabled and reads `Cerrando sesión…`. Failure announces `No se pudo cerrar la sesión. Intentar nuevamente.` in an inline alert next to the action, keeps the user on the page, and allows retry; the Medium rail places the alert beside the action so the full message stays readable. Success ends the session and returns to `/login`. |
 | Page container | Content is left-aligned inside `max-w-page` with `px-4` in Compact, `px-6` in Medium, and `px-8` in Wide. Login and the system pages center a narrower column. |
 | Spacing | Page header, then sections in reading order separated by `gap-6` (`gap-4` in Compact). Data regions use `p-4` (`p-3` in Compact); related controls use `gap-2`. |
@@ -40,7 +40,7 @@ Implement against real SGTA domain contracts and do not invent business capabili
 | Permission denied | `/forbidden` shows `Acceso restringido`, the title `Esta cuenta no tiene permisos para esta sección`, the text `La cuenta está habilitada en SGTA, pero necesita otro nivel de acceso para continuar.`, a `Volver al inicio` action, and an outline `Cerrar sesión` beside it. |
 | Required action / blocked | When a prerequisite is missing (for example no open cycle), the view explains the prerequisite in an inline notice and links to where it is resolved, usually Configuración. |
 | Success / confirmation | Follows Feedback; consequential operations confirm first in the shared confirmation dialog. |
-| Unavailable / degraded | When an external source fails, already consolidated data stays usable and only the dependent section shows the failure with a retry. |
+| Unavailable / degraded | When an external source fails, already consolidated data stays usable and only the dependent section shows the failure with a retry. No current view depends on an external source. |
 
 ## Route inventory
 
@@ -53,8 +53,6 @@ Implement against real SGTA domain contracts and do not invent business capabili
 | `/admin/schedules` | [Horarios](ui-spec/schedules.md) | Admin | Manage regular and special schedule plans | `docs/screenshots/schedules.png` |
 | `/admin/hours` | [Horas](ui-spec/hours.md) | Admin | Understand balances and register movements | `docs/screenshots/hours.png` |
 | `/admin/hours/movements` | [Movimientos](ui-spec/movements.md) | Admin | Inspect and reverse hour history | None |
-| `/admin/consultations` | [Consultas](ui-spec/consultations.md) | Admin | Import, review, classify, and inspect consultations | None |
-| `/admin/reports` | [Reportes](ui-spec/reports.md) | Admin | Explore demand and operational indicators | None |
 | `/admin/settings` | [Configuración](ui-spec/settings.md) | Admin | Low-frequency cycle and reference settings | None |
 | `/tutor` | [Mi resumen](ui-spec/tutor-summary.md) | Tutor | Understand own current status | `docs/screenshots/tutor-summary.png` |
 | `/tutor/schedule` | [Mi horario](ui-spec/tutor-schedule.md) | Tutor | Read own current schedule | None |
@@ -76,8 +74,6 @@ View details live in `design/ui-spec/`:
 - [Horarios](ui-spec/schedules.md) — the reference screen for the design system
 - [Horas](ui-spec/hours.md)
 - [Movimientos](ui-spec/movements.md)
-- [Consultas](ui-spec/consultations.md)
-- [Reportes](ui-spec/reports.md)
 - [Configuración](ui-spec/settings.md)
 - [Mi resumen](ui-spec/tutor-summary.md)
 - [Mi horario](ui-spec/tutor-schedule.md)

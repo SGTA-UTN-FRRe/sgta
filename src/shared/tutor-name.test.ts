@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatTutorName, getTutorNameAliases } from "./tutor-name";
+import { formatTutorName } from "./tutor-name";
 
 describe("tutor name formatting", () => {
   it("formats formal names from the parts that are available", () => {
@@ -24,15 +24,5 @@ describe("tutor name formatting", () => {
     expect(
       formatTutorName({ firstName: "Ada", lastName: "Lovelace" }, "informal"),
     ).toBe("Ada");
-  });
-
-  it("builds resolver aliases without empty surnames or dangling separators", () => {
-    expect(
-      getTutorNameAliases({
-        firstName: "Ada",
-        lastName: null,
-        preferredDisplayName: null,
-      }),
-    ).toEqual(["Ada"]);
   });
 });

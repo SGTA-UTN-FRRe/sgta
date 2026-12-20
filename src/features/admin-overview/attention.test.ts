@@ -6,8 +6,6 @@ const model = {
   currentDate: "2026-09-16",
   cycle: { id: "cycle", name: "2026", startDate: "2026-01-01", endDate: "2026-12-31", status: "OPEN", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
   negativeBalances: { status: "ready", value: 2 },
-  consultationReviews: { status: "ready", value: 3 },
-  consultationSource: { status: "ready", value: { degraded: false } },
   upcomingDuties: { status: "ready", value: [{ id: "duty", date: "2026-09-16", dayLabel: "Hoy", time: "08:00 — 10:00", tutor: "Example Tutor", modality: "Presencial" }] },
 } satisfies AdminOverviewReadModel;
 
@@ -17,7 +15,6 @@ describe("Admin overview view model", () => {
     expect(state).toBe("default");
     expect(data.attention.map(({ count, href }) => ({ count, href }))).toEqual([
       { count: 2, href: "/admin/hours" },
-      { count: 3, href: "/admin/consultations?status=PENDING_REVIEW" },
     ]);
     expect(data.cycle).toMatchObject({ name: "2026", statusLabel: "Ciclo abierto" });
     expect(data.upcomingDuties).toEqual(model.upcomingDuties.value);
@@ -30,25 +27,27 @@ describe("Admin overview view model", () => {
   });
 
   it("shows empty attention while preserving available duties", () => {
-    const { data, state } = buildAdminOverviewViewModel({ ...model, negativeBalances: { status: "ready", value: 0 }, consultationReviews: { status: "ready", value: 0 } });
+    const { data, state } = buildAdminOverviewViewModel({ ...model, negativeBalances: { status: "ready", value: 0 } });
     expect(state).toBe("empty");
     expect(data.attention).toEqual([]);
     expect(data.upcomingDuties).toEqual(model.upcomingDuties.value);
   });
 
-  it("isolates failed reads and preserves available consultation attention", () => {
-    const { data, state } = buildAdminOverviewViewModel({ ...model, negativeBalances: { status: "error" }, consultationSource: { status: "error" }, upcomingDuties: { status: "error" } });
+  it("keeps upcoming duties available when the balance read fails", () => {
+    const { data, state } = buildAdminOverviewViewModel({ ...model, negativeBalances: { status: "error" } });
     expect(state).toBe("default");
-    expect(data.attention).toHaveLength(1);
-    expect(data.attentionFailures?.map(({ actionHref }) => actionHref)).toEqual(["/admin/hours", "/admin/consultations"]);
-    expect(data.upcomingFailure?.actionHref).toBe("/admin/schedules?cycleId=cycle&date=2026-09-16");
-    expect(data.upcomingDuties).toEqual([]);
+    expect(data.attention).toEqual([]);
+    expect(data.attentionFailures?.map(({ actionHref }) => actionHref)).toEqual(["/admin/hours"]);
+    expect(data.upcomingFailure).toBeNull();
+    expect(data.upcomingDuties).toEqual(model.upcomingDuties.value);
   });
 
-  it("degrades only source health while retaining internal operations", () => {
-    const { data, state } = buildAdminOverviewViewModel({ ...model, consultationSource: { status: "ready", value: { degraded: true } } });
-    expect(state).toBe("degraded");
-    expect(data.attention).toHaveLength(2);
-    expect(data.upcomingDuties).toEqual(model.upcomingDuties.value);
+  it("keeps balance attention available when the duty read fails", () => {
+    const { data, state } = buildAdminOverviewViewModel({ ...model, upcomingDuties: { status: "error" } });
+    expect(state).toBe("default");
+    expect(data.attention).toHaveLength(1);
+    expect(data.attentionFailures).toEqual([]);
+    expect(data.upcomingFailure?.actionHref).toBe("/admin/schedules?cycleId=cycle&date=2026-09-16");
+    expect(data.upcomingDuties).toEqual([]);
   });
 });

@@ -2,16 +2,15 @@
 
 [![CI](https://github.com/SGTA-UTN-FRRe/sgta/actions/workflows/ci.yml/badge.svg)](https://github.com/SGTA-UTN-FRRe/sgta/actions/workflows/ci.yml)
 
-> A workspace for the Tutorías team at UTN FRRe to manage schedules, tutor hours, and consultations.
+> A workspace for the Tutorías team at UTN FRRe to manage schedules and tutor hours.
 
 The presentation deployment requires a Google account enabled by an administrator.
 See [Screenshots](#screenshots) for a preview.
 
 SGTA supports Admin workflows for tutors, academic relationships, cycles,
-schedules, hour movements, consultation curation, and reporting. Tutors get a
-protected, read-only view of their own current-cycle summary, schedule, and
-hours. Formal scholarship certification and full production operations are not
-part of the current runtime.
+schedules, and hour movements. Tutors get a protected, read-only view of
+their own current-cycle summary, schedule, and hours. Formal scholarship
+certification and full production operations are not part of the current runtime.
 
 **Status:** development is focused on simplifying and completing the
 core operational workspace before expanding into new modules. See
@@ -22,14 +21,13 @@ core operational workspace before expanding into new modules. See
 
 - **Admin operations:** manage Tutors and academic relationships, schedule plans, cycle settings, and hour movements.
 - **Tutor self-service:** view owner-scoped schedule, balance, and movement history.
-- **Consultation curation:** import from a read-only Google Sheets source, review staging rows, and report from canonical records.
-- **Operational visibility:** review current-cycle context, schedule coverage, hour balances, movements, activities, and consultation demand.
+- **Operational visibility:** review current-cycle context, schedule coverage, hour balances, movements, and activities.
 
 ## Screenshots
 
 ![Login page limiting access to enabled users, with Google sign-in as the only action](docs/screenshots/login.png)
 
-![Admin overview showing negative balances, consultations awaiting review, and upcoming duties](docs/screenshots/admin-overview.png)
+![Admin overview showing negative balances and upcoming duties](docs/screenshots/admin-overview.png)
 
 ![Weekly schedule matrix with tutors color-coded by career and slots covered by one tutor marked](docs/screenshots/schedules.png)
 
@@ -43,7 +41,6 @@ Regenerate with `corepack pnpm screenshots` after a production build.
 
 - **Server-side access control:** Better Auth identities are explicitly provisioned; protected routes and APIs enforce roles on the server.
 - **Movement-derived balances:** hour totals derive from the signed movement ledger, and corrections remain traceable as reversal rows.
-- **Reviewable imports:** Sheets is an input boundary, while staging and canonical records remain in PostgreSQL and reporting does not require a live source request.
 - **Bounded audit events:** administrative changes record validated metadata and actor context through the append-only audit boundary.
 - **Isolated data checks:** PostgreSQL integration and authenticated browser suites use disposable Testcontainers databases and deterministic fixtures.
 
@@ -54,7 +51,6 @@ Browser
   -> Next.js App Router and server authorization
        -> feature screens and services
             -> Drizzle / PostgreSQL
-       <- read-only Google Sheets consultation import
 ```
 
 Routes compose feature-owned behavior. Authentication and persistence stay on
@@ -74,7 +70,7 @@ boundaries.
 | Path | Responsibility |
 | --- | --- |
 | `src/app/` | App Router routes, layouts, loading, and error boundaries. |
-| `src/features/` | Admin, Tutor, scheduling, hours, consultations, and reporting workflows. |
+| `src/features/` | Admin, Tutor, scheduling, and hours workflows. |
 | `src/auth/` and `src/db/` | Server-side identity, authorization, persistence, schema, and audit boundaries. |
 | `tests/` | Unit/component, PostgreSQL integration, and Playwright browser scenarios. |
 | `docs/` | Current product, architecture, development, deployment, and testing evidence. |

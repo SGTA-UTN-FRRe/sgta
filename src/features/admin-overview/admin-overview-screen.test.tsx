@@ -24,8 +24,8 @@ describe("AdminOverviewScreen", () => {
       screen.getByRole("heading", { level: 2, name: "Necesita atención" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /Consultas por revisar/i }),
-    ).toHaveAttribute("href", data.attention[1].href);
+      screen.getByRole("link", { name: /Saldo negativo/i }),
+    ).toHaveAttribute("href", data.attention[0].href);
     expect(
       screen.getByRole("heading", { level: 2, name: "Hoy" }),
     ).toBeInTheDocument();
@@ -39,22 +39,6 @@ describe("AdminOverviewScreen", () => {
       data.emptyAttentionLabel,
     );
     expect(screen.getByText(/la operación del ciclo está al día/i)).toBeInTheDocument();
-    expectUpcomingTutor();
-  });
-
-  it("preserves local consultation attention and internal operations when degraded", () => {
-    const degraded = adminStates.find((item) => item.state === "degraded");
-
-    render(<AdminOverviewScreen data={data} state="degraded" />);
-
-    expect(degraded).toBeDefined();
-    expect(screen.getByRole("status")).toHaveTextContent(degraded!.title);
-    expect(screen.getByRole("link", { name: /Revisar consultas/i })).toHaveAttribute(
-      "href",
-      "/admin/consultations",
-    );
-    expect(screen.getByText(data.attention[0].label)).toBeInTheDocument();
-    expect(screen.getByText(data.attention[1].label)).toBeInTheDocument();
     expectUpcomingTutor();
   });
 
@@ -111,7 +95,7 @@ describe("AdminOverviewScreen", () => {
     const upcomingFailure = { id: "schedules", title: "No se pudieron cargar las guardias próximas", description: "Abrir Horarios.", actionHref: "/admin/schedules", actionLabel: "Abrir horarios" };
     render(<AdminOverviewScreen data={{ ...data, attentionFailures: [attentionFailure], upcomingFailure }} />);
     expect(screen.getAllByRole("alert")).toHaveLength(2);
-    expect(screen.getByRole("link", { name: /Consultas por revisar/ })).toHaveAttribute("href", data.attention[1].href);
+    expect(screen.getByRole("link", { name: /Saldo negativo/ })).toHaveAttribute("href", data.attention[0].href);
     expect(screen.getByRole("link", { name: "Abrir horas" })).toHaveAttribute("href", "/admin/hours");
     expect(screen.getByRole("link", { name: "Abrir horarios" })).toHaveAttribute("href", "/admin/schedules");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
