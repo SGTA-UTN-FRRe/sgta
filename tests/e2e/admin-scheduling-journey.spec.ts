@@ -62,12 +62,10 @@ test.describe("authenticated Admin schedule planning", () => {
     );
     await expect(
       planSelector.getByRole("button", { name: /Regular 2027/ }),
-    ).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+    ).toHaveAttribute("aria-pressed", "true");
 
     await activateWithKeyboard(page, specialPlan);
-    await expect(specialPlan).toHaveAttribute("aria-pressed", "true", {
-      timeout: 15_000,
-    });
+    await expect(specialPlan).toHaveAttribute("aria-pressed", "true");
 
     await expectAccessibleOverlay(page, {
       trigger: page.getByRole("table", { name: "Matriz semanal" }).getByRole("button", {

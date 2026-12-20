@@ -82,7 +82,8 @@ Use existing decision documents instead of creating competing specifications. Up
 | Template placeholder check | `corepack pnpm check:templates` |
 | Install | `corepack pnpm install --frozen-lockfile` |
 | Dev | `corepack pnpm dev` |
-| Migration check | `corepack pnpm db:check` |
+| Migration history check | `corepack pnpm db:check` |
+| Schema changes without a migration | `corepack pnpm db:drift` |
 | Generate migrations | `corepack pnpm db:generate` |
 | Apply migrations | `corepack pnpm db:migrate` |
 | Bootstrap Admin | `corepack pnpm auth:bootstrap-admin` |

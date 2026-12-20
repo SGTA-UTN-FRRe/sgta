@@ -57,9 +57,9 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm verify
 ```
 
-The command runs template validation, lint, type checking, unit/component tests, PostgreSQL
-integration tests, the production build, and browser tests in sequence. Run the
-individual package scripts when diagnosing a single gate.
+The command runs template validation, lint, type checking, the migration checks,
+unit/component tests, PostgreSQL integration tests, the production build, and browser
+tests in sequence. Run the individual package scripts when diagnosing a single gate.
 
 Run template validation independently with `corepack pnpm check:templates`.
 The dependency-free Node CLI scans Git-tracked working-tree files for unfilled
@@ -75,6 +75,23 @@ Install Playwright Chromium once when it is not available locally:
 ```bash
 corepack pnpm exec playwright install chromium
 ```
+
+### Migration checks
+
+Three checks cover different migration failures. The first two need neither a
+database nor credentials:
+
+| Check | What it detects |
+| --- | --- |
+| `corepack pnpm db:check` | Inconsistent migration history: conflicting or malformed committed snapshots. |
+| `corepack pnpm db:drift` | Pending schema generation: a change in `src/db/schema.ts` without a committed migration. |
+| [Populated-upgrade scenario](../tests/integration/migration-upgrade.integration.test.ts) | Migrations that fail or lose data when applied to a populated PostgreSQL database. |
+
+`db:drift` runs the locked generator against a temporary copy of `drizzle/` in
+`node_modules/.cache/` and never writes to the committed migrations. It passes only
+when the generator exits successfully, reports no schema changes, and leaves the copy
+unchanged; any other result fails and prints the generator output. For an
+intended change, run `corepack pnpm db:generate` and review the migration.
 
 ## End-to-end verification
 
@@ -116,9 +133,9 @@ the workflow adds a warning annotation and a job-summary entry without failing
 the job. Treat that warning as a defect and fix its cause with `$write-tests`.
 
 ESLint requires the hydration fixture's `test` import in browser tests and blocks
-fixed-duration waits, browser timeout overrides, and focused `test.only` or
-`describe.only` calls. Component and script tests cannot set a third timeout
-argument on `it` or `test`, or override `waitFor` and
+fixed-duration waits, `test.setTimeout`, `timeout` options on `expect` assertions, and
+focused `test.only` or `describe.only` calls. Component and script tests cannot set a
+third timeout argument on `it` or `test`, or override `waitFor` and
 `waitForElementToBeRemoved` timeouts. Fix the cause when a test reaches its
 budget; do not raise a local timeout to hide the failure.
 
@@ -132,11 +149,10 @@ same concurrency group.
 
 | Gate | Checks |
 | --- | --- |
-| `Quality` | Template validation, ESLint, and strict TypeScript validation. |
+| `Quality` | Template validation, ESLint, strict TypeScript validation, migration history, and pending schema generation. |
 | `Tests` | Unit and component suite. |
 | `Integration` | Isolated PostgreSQL/Testcontainers suite. |
-| `E2E` | Production build followed by Playwright. |
-| `Production` | Production build. |
+| `E2E` | The only production build, followed by Playwright against it. A failed build fails this gate. |
 | `CI Gate` | Aggregate result that fails if any required upstream job fails, is cancelled, or is skipped. |
 
 The workflow has no separate `Contract` or `Docker` gate. Docker is an execution

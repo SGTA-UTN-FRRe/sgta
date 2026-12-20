@@ -123,3 +123,42 @@ describe("arbitrary design value restriction", () => {
     expect(testResult.messages).toEqual([]);
   });
 });
+
+describe("browser assertion timeout restriction", () => {
+  const assertionTimeoutMessage = "Assertion budgets live in playwright.config.ts.";
+  const lintSpec = async (source: string) => {
+    const [result] = await eslint.lintText(
+      `import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+
+test("example", async ({ page }) => {
+  const plan = page.getByRole("button");
+  ${source}
+});
+`,
+      { filePath: "tests/e2e/example.spec.ts" },
+    );
+    return result.messages.map((message) => message.message);
+  };
+
+  it.each([
+    'await expect(plan).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });',
+    'await expect(plan).toBeVisible({ "timeout": 15_000 });',
+    "await expect(plan).not.toBeVisible({ timeout: 15_000 });",
+    "await expect.soft(plan).toBeVisible({ timeout: 15_000 });",
+    "await expect.soft(plan).not.toBeVisible({ timeout: 15_000 });",
+    "await expect.poll(() => plan.count(), { timeout: 15_000 }).toBe(1);",
+    "await expect(async () => plan.click()).toPass({ timeout: 15_000 });",
+    "await expect.configure({ timeout: 15_000 })(plan).toBeVisible();",
+  ])("reports %s", async (source) => {
+    expect(await lintSpec(source)).toEqual([assertionTimeoutMessage]);
+  });
+
+  it.each([
+    'await expect(plan).toHaveAttribute("aria-pressed", "true");',
+    "await expect(plan).toBeVisible({ visible: false });",
+    "await expect(plan).not.toBeVisible();",
+  ])("allows %s", async (source) => {
+    expect(await lintSpec(source)).toEqual([]);
+  });
+});
