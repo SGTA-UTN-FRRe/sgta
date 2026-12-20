@@ -16,6 +16,15 @@ const designValueSelectors = [
   `TemplateElement[value.raw=/${numericLayerPattern}/]`,
 ].map((selector) => ({ selector, message: designValueMessage }));
 
+// expect.poll(), expect(x).matcher(), expect.soft(x).matcher(), and both matcher forms behind .not.
+const expectCallees = [
+  "[callee.object.name='expect']",
+  "[callee.object.callee.name='expect']",
+  "[callee.object.callee.object.name='expect']",
+  "[callee.object.object.callee.name='expect']",
+  "[callee.object.object.callee.object.name='expect']",
+].join(", ");
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -44,6 +53,10 @@ const eslintConfig = defineConfig([
         {
           selector: "CallExpression[callee.object.name='test'][callee.property.name='setTimeout']",
           message: "Test budgets live in playwright.config.ts.",
+        },
+        {
+          selector: `CallExpression:matches(${expectCallees}) > ObjectExpression > Property:matches([key.name='timeout'], [key.value='timeout'])`,
+          message: "Assertion budgets live in playwright.config.ts.",
         },
         {
           selector: "MemberExpression[object.name=/^(test|describe)$/][property.name='only']",

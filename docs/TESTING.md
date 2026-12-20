@@ -17,7 +17,7 @@ unexamined behavior rather than as a release target.
 | Layer | Purpose | Tool and location |
 | --- | --- | --- |
 | Unit and component | Validate feature logic, UI states, input rules, and authorization helpers without PostgreSQL. | Vitest and Testing Library; co-located under `src/` and selected CLI smoke coverage under `scripts/`. |
-| Integration | Verify PostgreSQL schema, migrations, transactions, feature services, API authorization, reporting, and import behavior. | Vitest with `tests/integration/` and `vitest.integration.config.ts`. |
+| Integration | Verify PostgreSQL schema, migrations, transactions, feature services, API authorization, reporting, and import behavior. | Vitest with `tests/integration/`, one file per domain, and `vitest.integration.config.ts`. |
 | E2E | Exercise protected routes and Admin/Tutor workflows through the running Next.js application. | Playwright with `tests/e2e/`. |
 | Production build | Check that the deployable Next.js application compiles. | `corepack pnpm build`. |
 
@@ -27,6 +27,13 @@ Integration and authenticated E2E suites use Testcontainers to start isolated
 PostgreSQL databases. Integration tests apply the committed migrations twice to
 check rerunnability. Containers use available host ports and are removed after
 the suite. Docker is required locally for both boundaries.
+
+Each integration file starts its own container, and files run one at a time.
+Add a scenario to the file that owns its domain; `foundation.integration.test.ts`
+holds only migration and relational constraint cases. Domain files reset the
+database before each test and share seeds through `tests/integration/fixtures.ts`.
+Files that call routes or authorization helpers also use
+`tests/integration/auth-mocks.ts`.
 
 The [populated-upgrade scenario](../tests/integration/migration-upgrade.integration.test.ts) applies migrations through 0010, seeds synthetic legacy history, then applies the full set twice in a separate disposable database.
 It verifies preserved balances, movements, activities, categories, audits, planning records, and reversal through the current hour service.
@@ -57,9 +64,9 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm verify
 ```
 
-The command runs template validation, lint, type checking, unit/component tests, PostgreSQL
-integration tests, the production build, and browser tests in sequence. Run the
-individual package scripts when diagnosing a single gate.
+The command runs template validation, lint, type checking, the migration checks,
+unit/component tests, PostgreSQL integration tests, the production build, and browser
+tests in sequence. Run the individual package scripts when diagnosing a single gate.
 
 Run template validation independently with `corepack pnpm check:templates`.
 The dependency-free Node CLI scans Git-tracked working-tree files for unfilled
@@ -75,6 +82,23 @@ Install Playwright Chromium once when it is not available locally:
 ```bash
 corepack pnpm exec playwright install chromium
 ```
+
+### Migration checks
+
+Three checks cover different migration failures. The first two need neither a
+database nor credentials:
+
+| Check | What it detects |
+| --- | --- |
+| `corepack pnpm db:check` | Inconsistent migration history: conflicting or malformed committed snapshots. |
+| `corepack pnpm db:drift` | Pending schema generation: a change in `src/db/schema.ts` without a committed migration. |
+| [Populated-upgrade scenario](../tests/integration/migration-upgrade.integration.test.ts) | Migrations that fail or lose data when applied to a populated PostgreSQL database. |
+
+`db:drift` runs the locked generator against a temporary copy of `drizzle/` in
+`node_modules/.cache/` and never writes to the committed migrations. It passes only
+when the generator exits successfully, reports no schema changes, and leaves the copy
+unchanged; any other result fails and prints the generator output. For an
+intended change, run `corepack pnpm db:generate` and review the migration.
 
 ## End-to-end verification
 
@@ -116,9 +140,9 @@ the workflow adds a warning annotation and a job-summary entry without failing
 the job. Treat that warning as a defect and fix its cause with `$write-tests`.
 
 ESLint requires the hydration fixture's `test` import in browser tests and blocks
-fixed-duration waits, browser timeout overrides, and focused `test.only` or
-`describe.only` calls. Component and script tests cannot set a third timeout
-argument on `it` or `test`, or override `waitFor` and
+fixed-duration waits, `test.setTimeout`, `timeout` options on `expect` assertions, and
+focused `test.only` or `describe.only` calls. Component and script tests cannot set a
+third timeout argument on `it` or `test`, or override `waitFor` and
 `waitForElementToBeRemoved` timeouts. Fix the cause when a test reaches its
 budget; do not raise a local timeout to hide the failure.
 
@@ -132,11 +156,10 @@ same concurrency group.
 
 | Gate | Checks |
 | --- | --- |
-| `Quality` | Template validation, ESLint, and strict TypeScript validation. |
+| `Quality` | Template validation, ESLint, strict TypeScript validation, migration history, and pending schema generation. |
 | `Tests` | Unit and component suite. |
 | `Integration` | Isolated PostgreSQL/Testcontainers suite. |
-| `E2E` | Production build followed by Playwright. |
-| `Production` | Production build. |
+| `E2E` | The only production build, followed by Playwright against it. A failed build fails this gate. |
 | `CI Gate` | Aggregate result that fails if any required upstream job fails, is cancelled, or is skipped. |
 
 The workflow has no separate `Contract` or `Docker` gate. Docker is an execution
@@ -163,8 +186,9 @@ corepack pnpm screenshots:review
 corepack pnpm screenshots
 ```
 
-`screenshots:review` captures all 14 routes from the UI specification at 390×844,
-768×1024, and 1440×900 in light mode with reduced motion. Its 42 full-page PNGs
+`screenshots:review` captures all 15 views in
+[`tests/screenshots/routes.ts`](../tests/screenshots/routes.ts) at 390×844,
+768×1024, and 1440×900 in light mode with reduced motion. Its 45 full-page PNGs
 are written to `test-results/review-screenshots/<slug>/<width>.png`. Select a view
 with `corepack pnpm screenshots:review --grep schedules`.
 
