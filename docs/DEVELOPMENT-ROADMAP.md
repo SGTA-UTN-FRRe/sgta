@@ -30,7 +30,7 @@ SGTA has a presentation deployment. [Functional status](PROJECT.md#functional-st
 - **Preserve access and history.** Enforce access on the server, keep the last Admin available and protect private notes and balances. Current cycle boundaries and closed-period protections remain in force until a reviewed transition preserves their meaning.
 - **Minimize exposure.** Use invented people and records in trials, screenshots and public demonstrations. Keep operational accounts, data and backups separate. Identified student records require institutional approval and the production controls below.
 - **Keep SGTA as the working name.** A friendlier name can be tested with the area once the workflow is clear. No rename or site-wide visual change is necessary for the trial.
-- **Respect approved design.** [Project Design](../design/PROJECT-DESIGN.md) and [UI Specification](../design/UI-SPEC.md) govern visible behavior. Agree on changes there before replacing existing screens. Preserve keyboard operation, focus, contrast, non-color cues and phone usability.
+- **Respect approved design.** [Project Design](../design/DESIGN.md) and [UI Specification](../design/UI-SPEC.md) govern visible behavior. Agree on changes there before replacing existing screens. Preserve keyboard operation, focus, contrast, non-color cues and phone usability.
 
 ## Architecture decision
 

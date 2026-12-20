@@ -73,7 +73,7 @@ Explains a current hour state with the duration and the state label together, so
 Debe horas
 ```
 
-`Debe horas` applies to a balance below zero; `Al día` applies to zero or a positive balance. Zero reads `0 min` and never uses a status color. Signs are reserved for movements, per PROJECT-DESIGN › Visual rules.
+`Debe horas` applies to a balance below zero; `Al día` applies to zero or a positive balance. Zero reads `0 min` and never uses a status color. Signs are reserved for movements, per DESIGN › Visual rules.
 
 ## Pattern: BulkTutorSelector
 

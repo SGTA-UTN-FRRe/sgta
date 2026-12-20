@@ -4,7 +4,7 @@ status: approved
 
 # UI Specification
 
-This document owns view structure and behavior. Inherit visual decisions, tokens, and Voice from [PROJECT-DESIGN.md](PROJECT-DESIGN.md); specify only states the product can actually reach. Compact, Medium, and Wide are the layout modes defined in PROJECT-DESIGN › Breakpoints and layout modes.
+This document owns view structure and behavior. Inherit visual decisions, tokens, and Voice from [DESIGN.md](DESIGN.md); specify only states the product can actually reach. Compact, Medium, and Wide are the layout modes defined in DESIGN › Breakpoints and layout modes.
 
 Implement against real SGTA domain contracts and do not invent business capabilities. When a real domain constraint forces a UI change, update this document in the same delivery so code and specification do not diverge.
 
@@ -24,7 +24,7 @@ Implement against real SGTA domain contracts and do not invent business capabili
 | Forms | Every field has a visible, programmatically associated label; placeholders never replace labels; helper text appears only when it resolves ambiguity. Validate on submit and on blur where it helps recovery. Server errors appear at form level and, when attributable, on the field. Valid input is preserved after a safe retry. Meaningful unsaved edits require confirmation before dismissal or navigation. The submit action stays explicit. Forms are one column in Compact. |
 | Overlays | `Sheet` (right side) to edit or inspect an item while the list context matters; `Dialog` for compact transactions; `AlertDialog` (the shared confirmation dialog) for consequential confirmations; a page when the workflow has several major sections; `Popover` only for short contextual choices. In Compact, sheets and dialogs become full height. Every overlay has a name, focus entry and containment, Escape and visible dismissal, and returns focus to its trigger. |
 | Career color | A career-colored element uses the career's palette fill and shows the career abbreviation; the full career name appears in its accessible name, the legend, and tooltips. Career colors identify careers only and never express status. Two careers may share a color; the abbreviation distinguishes them. |
-| Feedback | Success: a concise toast or inline confirmation, and the resulting state updates immediately. Errors explain what failed, identify the affected operation, and provide a recovery action; field errors stay on the form. Persistent conditions use an inline notice at the top of the affected region. An external integration failure never erases consolidated data and degrades only the part that depends on the external source. Status uses the shared status badge: visible text, a dot and icon, never color alone. Durations use the shared duration format from PROJECT-DESIGN › Visual rules. |
+| Feedback | Success: a concise toast or inline confirmation, and the resulting state updates immediately. Errors explain what failed, identify the affected operation, and provide a recovery action; field errors stay on the form. Persistent conditions use an inline notice at the top of the affected region. An external integration failure never erases consolidated data and degrades only the part that depends on the external source. Status uses the shared status badge: visible text, a dot and icon, never color alone. Durations use the shared duration format from DESIGN › Visual rules. |
 | Accessibility | WCAG 2.2 AA. Semantic headings and landmarks; full keyboard operation; visible, unobscured focus; 44px touch targets in Compact; status and selection never depend on color alone; form errors associated with their fields; reduced-motion paths for non-essential motion; charts expose an accessible value or table equivalent; any drag interaction has a non-drag alternative. Student identity and contact never appear in Tutor routes. |
 | Data and state | Server Components by default; Client Components only for real browser interaction. Server Actions and Route Handlers are thin authorized adapters that validate input. No global client state for server-owned data without demonstrated need. Do not adopt a heavy table, grid, or chart library before a view proves the requirement. Offline-first behavior is not part of the first release. |
 
@@ -63,7 +63,7 @@ Implement against real SGTA domain contracts and do not invent business capabili
 
 The README screenshot column lists only views shown in README. When a listed view changes, regenerate its screenshot with the project's Screenshots command in the same change.
 
-`/design-preview` is a development-only page that renders the PROJECT-DESIGN registry; it is not a product view and is unavailable in production.
+`/design-preview` is a development-only page that renders the DESIGN registry; it is not a product view and is unavailable in production.
 
 ## Views
 
