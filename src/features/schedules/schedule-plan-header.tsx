@@ -69,10 +69,6 @@ export function SchedulePlanBar({
           <dd className="font-semibold tabular-nums">{formatValidity(plan)}</dd>
         </div>
         <div className="flex gap-1.5">
-          <dt className="text-muted-foreground">Ciclo vigente</dt>
-          <dd className="font-semibold">{workspace.currentCycle.name}</dd>
-        </div>
-        <div className="flex gap-1.5">
           <dt className="text-muted-foreground">Fecha de referencia</dt>
           <dd className="font-semibold tabular-nums">{formatDate(workspace.effective.date)}</dd>
         </div>

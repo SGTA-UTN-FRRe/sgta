@@ -4,7 +4,6 @@ import { makeSignature } from "better-auth/crypto";
 import {
   E2E_ADMIN_SESSION_TOKEN,
   E2E_AUTH_SECRET,
-  E2E_CYCLE_ID,
   E2E_MEETING_CATEGORY_ID,
   E2E_PRIMARY_TUTOR_ID,
 } from "./e2e-test-data";
@@ -135,7 +134,7 @@ test.describe("authenticated Admin hour operations", () => {
 
     await expect(page).toHaveURL(
       new RegExp(
-        `/admin/hours/movements\\?cycleId=${E2E_CYCLE_ID}&tutorId=${E2E_PRIMARY_TUTOR_ID}`,
+        `/admin/hours/movements\\?tutorId=${E2E_PRIMARY_TUTOR_ID}`,
       ),
     );
     await expect(
@@ -147,7 +146,7 @@ test.describe("authenticated Admin hour operations", () => {
     );
 
     const reversalButton = page.getByRole("button", {
-      name: "Revertir movimiento de Lovelace, Ada del 01/01/2027",
+      name: "Revertir movimiento de Lovelace, Ada del 04/01/2027",
     });
     const originalRow = reversalButton.locator("xpath=ancestor::tr");
     const originalMovementId = await originalRow.getAttribute("data-movement-id");

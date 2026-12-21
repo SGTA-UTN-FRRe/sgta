@@ -35,7 +35,6 @@ export function HoursScreen({
   stateDetail,
 }: HoursScreenProps) {
   const [workspace, setWorkspace] = useState<HourWorkspaceResponse>({
-    currentCycle: data.currentCycle,
     balances: data.balances,
     eligibleTutors: data.eligibleTutors,
     categories: data.categories,
@@ -64,7 +63,7 @@ export function HoursScreen({
   );
   const [durationHours, setDurationHours] = useState("01");
   const [durationMinutes, setDurationMinutes] = useState("30");
-  const [movementDate, setMovementDate] = useState(data.currentCycle?.startDate ?? "");
+  const [movementDate, setMovementDate] = useState(data.defaultMovementDate);
   const [movementNote, setMovementNote] = useState("");
   const movementTriggerRef = useRef<HTMLElement | null>(null);
   const historyTriggerRef = useRef<HTMLElement | null>(null);
@@ -87,7 +86,7 @@ export function HoursScreen({
     movementCategory !== firstMovementCategoryId(workspace.categories) ||
     durationHours !== "01" ||
     durationMinutes !== "30" ||
-    movementDate !== (workspace.currentCycle?.startDate ?? "") ||
+    movementDate !== data.defaultMovementDate ||
     movementNote !== "" ||
     selectedTutorIds.length !== workspace.eligibleTutors.length;
 
@@ -129,16 +128,12 @@ export function HoursScreen({
   }, []);
 
   const loadHistory = useCallback(async (balance: SafeHourBalance) => {
-    if (balance.cycle.id.length === 0) {
-      return;
-    }
-
     setHistoryLoading(true);
     setHistoryError(null);
 
     try {
       const response = await requestJson<{ movements: SafeHourMovement[] }>(
-        `/api/admin/hours/movements?cycleId=${encodeURIComponent(balance.cycle.id)}&tutorId=${encodeURIComponent(balance.tutor.id)}&limit=200`,
+        `/api/admin/hours/movements?tutorId=${encodeURIComponent(balance.tutor.id)}&limit=200`,
       );
       setHistoryCache((current) => ({
         ...current,
@@ -234,10 +229,10 @@ export function HoursScreen({
     [workspace.categories],
   );
 
-  const refreshWorkspaceAndHistory = useCallback(async (cycleId: string) => {
+  const refreshWorkspaceAndHistory = useCallback(async () => {
     const nextWorkspace = await requestJson<HourWorkspaceResponse>("/api/admin/hours");
     const nextHistory = await requestJson<{ movements: SafeHourMovement[] }>(
-      `/api/admin/hours/movements?cycleId=${encodeURIComponent(cycleId)}&limit=200`,
+      "/api/admin/hours/movements?limit=200",
     );
     setWorkspace(nextWorkspace);
     setHistoryCache(historyByTutor(nextHistory.movements));
@@ -247,9 +242,8 @@ export function HoursScreen({
   const handleMovementSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      const cycleId = workspace.currentCycle?.id;
 
-      if (!cycleId || submitting) {
+      if (submitting) {
         return;
       }
 
@@ -258,7 +252,6 @@ export function HoursScreen({
 
       const payload = {
         categoryId: movementCategory,
-        cycleId,
         direction: operation === "RECOVERY" ? "CREDIT" : direction,
         duration: {
           hours: Number(durationHours),
@@ -295,7 +288,7 @@ export function HoursScreen({
       let refreshWarning: string | null = null;
 
       try {
-        await refreshWorkspaceAndHistory(cycleId);
+        await refreshWorkspaceAndHistory();
       } catch {
         refreshWarning =
           "No se pudo actualizar la vista completa; volver a cargar Horas para consultar el saldo actualizado.";
@@ -323,13 +316,14 @@ export function HoursScreen({
       setMovementCategory(firstMovementCategoryId(workspace.categories));
       setDurationHours("01");
       setDurationMinutes("30");
-      setMovementDate(workspace.currentCycle?.startDate ?? "");
+      setMovementDate(data.defaultMovementDate);
       setMovementNote("");
       setSubmitting(false);
       closeMovementDialog();
     },
     [
       closeMovementDialog,
+      data.defaultMovementDate,
       direction,
       durationHours,
       durationMinutes,
@@ -341,8 +335,6 @@ export function HoursScreen({
       selectedTutorIds,
       submitting,
       workspace.categories,
-      workspace.currentCycle?.id,
-      workspace.currentCycle?.startDate,
     ],
   );
 
@@ -354,7 +346,7 @@ export function HoursScreen({
     screenState === "required-action" ? (
       <ActionLink
         href={headerStateDetail.actionHref ?? "/admin/settings"}
-        label={headerStateDetail.actionLabel ?? "Configurar ciclo"}
+        label={headerStateDetail.actionLabel ?? "Configurar categorías"}
       />
     ) : (
       <Button
@@ -426,7 +418,7 @@ export function HoursScreen({
             action={
               <ActionLink
                 href={headerStateDetail.actionHref ?? "/admin/settings"}
-                label={headerStateDetail.actionLabel ?? "Configurar ciclo"}
+                label={headerStateDetail.actionLabel ?? "Configurar categorías"}
               />
             }
             description={headerStateDetail.description}
@@ -455,7 +447,7 @@ export function HoursScreen({
 
             <p aria-live="polite" className="sr-only">
               {screenState === "loading"
-                ? "Preparando los saldos del ciclo…"
+                ? "Preparando los saldos…"
                 : screenState === "empty"
                   ? "Todavía no hay saldos cargados."
                   : shouldShowSearchEmpty

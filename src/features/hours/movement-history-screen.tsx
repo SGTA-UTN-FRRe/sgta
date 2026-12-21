@@ -3,8 +3,7 @@
 import { CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { SafeAdministrativeCycle } from "@/features/cycles/cycle-service";
-import type { SafeHourMovement, SafeHourReversalResult } from "./hour-service";
+import type { SafeHourCycle, SafeHourMovement, SafeHourReversalResult } from "./hour-service";
 import type { HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 import { EmptyState } from "@/shared/components/empty-state";
 import { PageHeader } from "@/shared/components/page-header";
@@ -16,16 +15,18 @@ import { ReversalDialog } from "./movement-reversal-dialog";
 import { movementHistoryHref } from "./hour-navigation";
 import {
   defaultStateDetails, formatMovementCount, formatOrigin, getErrorMessage,
-  normalizeSearch, requestJson, sortMovements,
+  formatMovementPeriod, normalizeSearch, requestJson, sortMovements,
   type DirectionFilter, type ReversalFilter, type SourceFilter,
 } from "./movement-history-utils";
 
 export type MovementHistoryScreenState = HoursScreenState;
 
 export interface MovementHistoryScreenProps {
-  cycles: SafeAdministrativeCycle[];
+  /** Closed cycles whose history stays consultable; the active period is always offered. */
+  closedCycles: Pick<SafeHourCycle, "id" | "name">[];
   dataDescription: string;
   initialCategoryId?: string;
+  /** A closed cycle to open, or `null` for the active period. */
   initialCycleId: string | null;
   initialErrorMessage?: string;
   initialMovements: SafeHourMovement[];
@@ -35,7 +36,7 @@ export interface MovementHistoryScreenProps {
 }
 
 export function MovementHistoryScreen({
-  cycles,
+  closedCycles,
   dataDescription,
   initialCategoryId,
   initialCycleId,
@@ -99,7 +100,7 @@ export function MovementHistoryScreen({
           movement.tutor.formalName,
           movement.tutor.careerName,
           movement.category.name,
-          movement.cycle.name,
+          formatMovementPeriod(movement.cycle),
           movement.note ?? "",
           movement.actor.displayName,
           formatOrigin(movement),
@@ -181,11 +182,6 @@ export function MovementHistoryScreen({
   }, [selectedCategoryId, selectedCycleId, selectedTutorId, syncHistoryUrl]);
 
   const loadCycle = useCallback(async (cycleId: string, preserveFilters: boolean) => {
-    if (!cycleId) {
-      setMovements([]);
-      return;
-    }
-
     setLoading(true);
     setRequestError(null);
     setMutationSuccess(false);
@@ -197,8 +193,10 @@ export function MovementHistoryScreen({
     }
 
     try {
+      const query = new URLSearchParams({ limit: "200" });
+      if (cycleId) query.set("cycleId", cycleId);
       const response = await requestJson<{ movements: SafeHourMovement[] }>(
-        `/api/admin/hours/movements?cycleId=${encodeURIComponent(cycleId)}&limit=200`,
+        `/api/admin/hours/movements?${query.toString()}`,
       );
       setMovements(sortMovements(response.movements));
     } catch (error) {
@@ -302,7 +300,7 @@ export function MovementHistoryScreen({
               <legend className="sr-only">Filtros de movimientos</legend>
               <HistoryFilters
                 categories={filterCategories} categoryId={selectedCategoryId}
-                cycles={cycles} cycleId={selectedCycleId} defaultCycleId={initialCycleId ?? ""}
+                closedCycles={closedCycles} cycleId={selectedCycleId}
                 direction={direction} onCategoryChange={setSelectedCategoryId}
                 onClear={clearFilters} hasActiveFilters={hasActiveFilters} resultCount={filteredMovements.length} disabled={isLoading}
                 onCycleChange={(nextCycleId) => {
@@ -323,7 +321,7 @@ export function MovementHistoryScreen({
               movements={filteredMovements} loading={isLoading}
               onReverse={openReversal} reverseDisabled={reversingMovementId !== null}
               empty={<EmptyState title={hasActiveFilters ? "No encontramos movimientos" : "Todavía no hay movimientos"}
-                description={hasActiveFilters ? "Probar con otro filtro o limpiar la búsqueda actual." : "Los movimientos registrados en el ciclo seleccionado aparecerán aquí."}
+                description={hasActiveFilters ? "Probar con otro filtro o limpiar la búsqueda actual." : "Los movimientos registrados en el período seleccionado aparecerán aquí."}
                 action={hasActiveFilters ? <Button onClick={clearFilters} variant="outline">Limpiar filtros</Button> : undefined}
               />}
             />

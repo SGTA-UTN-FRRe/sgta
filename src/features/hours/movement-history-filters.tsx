@@ -1,14 +1,13 @@
-import type { SafeAdministrativeCycle } from "@/features/cycles/cycle-service";
-import type { SafeHourMovement } from "./hour-service";
+import type { SafeHourCycle, SafeHourMovement } from "./hour-service";
 import { FilterBar, type SelectFilter } from "@/shared/components/filter-bar";
-import { activityKindLabels, directionLabels, formatCycleStatus, reversalLabels, type DirectionFilter, type ReversalFilter, type SourceFilter } from "./movement-history-utils";
+import { activePeriodLabel, activityKindLabels, directionLabels, formatClosedPeriodLabel, reversalLabels, type DirectionFilter, type ReversalFilter, type SourceFilter } from "./movement-history-utils";
 
 interface HistoryFiltersProps {
-  cycles: SafeAdministrativeCycle[];
+  closedCycles: Pick<SafeHourCycle, "id" | "name">[];
   categories: SafeHourMovement["category"][];
   tutors: SafeHourMovement["tutor"][];
+  /** Selected closed cycle, or `""` for the active period. */
   cycleId: string;
-  defaultCycleId: string;
   categoryId: string;
   tutorId: string;
   search: string;
@@ -29,15 +28,15 @@ interface HistoryFiltersProps {
 }
 
 export function HistoryFilters(props: HistoryFiltersProps) {
-  const { cycles, categories, tutors, cycleId, defaultCycleId, categoryId, tutorId, direction, source, reversal } = props;
+  const { closedCycles, categories, tutors, cycleId, categoryId, tutorId, direction, source, reversal } = props;
   const filters: SelectFilter[] = [
     {
-      id: "movement-history-cycle", label: "Ciclo", value: cycleId === defaultCycleId ? "" : cycleId,
-      options: cycles.length ? cycles.map((cycle) => ({
-        value: cycle.id === defaultCycleId ? "" : cycle.id,
-        label: `${cycle.name} · ${formatCycleStatus(cycle.status)}`,
-      })) : [{ value: "", label: "Sin ciclos disponibles" }],
-      onChange: (value) => props.onCycleChange(value || defaultCycleId),
+      id: "movement-history-cycle", label: "Período", value: cycleId,
+      options: [
+        { value: "", label: activePeriodLabel },
+        ...closedCycles.map((cycle) => ({ value: cycle.id, label: formatClosedPeriodLabel(cycle.name) })),
+      ],
+      onChange: props.onCycleChange,
     },
     {
       id: "movement-history-tutor", label: "Tutor", value: tutorId,

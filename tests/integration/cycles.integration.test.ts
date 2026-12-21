@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listAuditEvents } from "@/db/audit-core";
+import { hourMovement } from "@/db/schema";
 import {
   closeAdministrativeCycle,
   createAdministrativeCycle,
@@ -11,7 +12,6 @@ import {
   createHourCategory,
   listHourBalances,
   listHourMovements,
-  recordBulkHourMovement,
 } from "@/features/hours/hour-service";
 import {
   createCareer,
@@ -67,21 +67,23 @@ describe("administrative cycles integration", () => {
       { name: "Lifecycle credit" },
       auditContext,
     );
-    const historicalMovement = await recordBulkHourMovement(
-      database,
-      {
+    // New movements carry no cycle; a cycle-linked movement is earlier history.
+    const [historicalMovement] = await database
+      .insert(hourMovement)
+      .values({
         cycleId: created.id,
-        tutorIds: [historicalTutor.id],
+        tutorId: historicalTutor.id,
         categoryId: category.id,
         direction: "CREDIT",
-        duration: { durationMinutes: 90 },
+        durationMinutes: 90,
         movementDate: "2027-06-15",
         note: "Historical cycle balance",
-      },
-      auditContext,
-    );
+        actorId: admin.id,
+      })
+      .returning({ id: hourMovement.id });
+    const createdScope = { kind: "cycle", cycleId: created.id } as const;
 
-    await expect(listHourBalances(database, created.id)).resolves.toEqual([
+    await expect(listHourBalances(database, createdScope)).resolves.toEqual([
       expect.objectContaining({
         tutor: expect.objectContaining({ id: historicalTutor.id }),
         signedBalanceMinutes: 90,
@@ -104,10 +106,9 @@ describe("administrative cycles integration", () => {
     await expect(listAdministrativeCycles(database)).resolves.toEqual([
       expect.objectContaining({ id: created.id, status: "CLOSED" }),
     ]);
-    await expect(listHourBalances(database, created.id)).resolves.toEqual([
+    await expect(listHourBalances(database, createdScope)).resolves.toEqual([
       expect.objectContaining({
         tutor: expect.objectContaining({ id: historicalTutor.id }),
-        cycle: expect.objectContaining({ id: created.id, status: "CLOSED" }),
         signedBalanceMinutes: 90,
       }),
     ]);
@@ -115,7 +116,7 @@ describe("administrative cycles integration", () => {
       listHourMovements(database, { cycleId: created.id }),
     ).resolves.toEqual([
       expect.objectContaining({
-        id: historicalMovement.movements[0]!.id,
+        id: historicalMovement!.id,
         cycle: expect.objectContaining({ id: created.id, status: "CLOSED" }),
         signedDurationMinutes: 90,
       }),
@@ -144,10 +145,11 @@ describe("administrative cycles integration", () => {
       id: successor.id,
       status: "OPEN",
     });
-    await expect(listHourBalances(database, successor.id)).resolves.toEqual([
+    await expect(
+      listHourBalances(database, { kind: "cycle", cycleId: successor.id }),
+    ).resolves.toEqual([
       expect.objectContaining({
         tutor: expect.objectContaining({ id: historicalTutor.id }),
-        cycle: expect.objectContaining({ id: successor.id, status: "OPEN" }),
         signedBalanceMinutes: 0,
         state: "current",
       }),

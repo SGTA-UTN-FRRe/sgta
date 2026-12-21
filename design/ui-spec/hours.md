@@ -14,7 +14,7 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 4. Selected Tutor history, in a sheet.
 5. Movement dialog.
 
-Balance rows carry the Tutor's formal name as a link to the Tutor registry, the career name and current cycle as secondary text, the derived balance, and the derived state. The career appears as text, not as a career badge, because the hour read model carries no career color. Search matches the Tutor name, career, and cycle. `Categoría` keeps Tutors with at least one movement of that category in the current cycle. Movement history carries date, category, direction, duration, note, origin reference when meaningful, Admin actor, and reversal state, newest first by default. Durations use the shared duration format; source minutes stay intact internally.
+Balance rows carry the Tutor's formal name as a link to the Tutor registry, the career name as secondary text, the derived balance, and the derived state. The career appears as text, not as a career badge, because the hour read model carries no career color. Search matches the Tutor name and career. Balances and `Categoría` cover the active period: movements without a cycle and movements of a cycle that is still open. `Categoría` keeps Tutors with at least one movement of that category in the active period. Movement history carries date, category, direction, duration, note, origin reference when meaningful, Admin actor, and reversal state, newest first by default. Durations use the shared duration format; source minutes stay intact internally.
 
 ## Wireframe
 
@@ -39,11 +39,11 @@ Consultar saldos y registrar movimientos de horas.
 | --- | --- | --- | --- | --- |
 | populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at the `hours` path in `tests/screenshots/routes.ts`. | The `Saldos de horas` table is visible, or the list with that name in Compact. | The balance list. | None |
 | loading | Open `/admin/hours` and hold the server read of balances. `hours-screen.test.tsx` renders it in "keeps the header and filters visible but disabled while balances load". | A `status` named `Cargando saldos` has `aria-busy="true"`. | Stable skeleton rows labeled `Cargando saldos`; `Registrar movimiento` and the filters are disabled. | None |
-| empty | An open cycle with an active category and eligible Tutors but no movements. `tests/e2e/admin-cycle-lifecycle.spec.ts` opens it in "closes a cycle and opens a successor without transferring balance". | `Todavía no hay saldos` is visible. | `Todavía no hay saldos` with `Todavía no hay saldos cargados.` and `Registrar movimiento`. | `Registrar movimiento` opens the movement dialog. |
-| search-empty | Enter a search that matches no Tutor, career, or cycle. `hours-screen.test.tsx` renders the state in "exposes loading, empty, search-empty, error, success, and required states". | `No encontramos saldos` is visible. | `No encontramos saldos` with `No hay resultados para la búsqueda actual.` and `Limpiar filtros`. Clearing announces `Se limpiaron la búsqueda y los filtros.` | `Limpiar filtros` restores the full list. |
+| empty | An active category and eligible Tutors but no movements in the active period. `hours-screen.test.tsx` renders it in "starts empty without movements and moves focus to the heading after the first one". | `Todavía no hay saldos` is visible. | `Todavía no hay saldos` with `Todavía no hay saldos cargados.` and `Registrar movimiento`. | `Registrar movimiento` opens the movement dialog. |
+| search-empty | Enter a search that matches no Tutor or career. `hours-screen.test.tsx` renders the state in "exposes loading, empty, search-empty, error, success, and required states". | `No encontramos saldos` is visible. | `No encontramos saldos` with `No hay resultados para la búsqueda actual.` and `Limpiar filtros`. Clearing announces `Se limpiaron la búsqueda y los filtros.` | `Limpiar filtros` restores the full list. |
 | error | The server read of balances or history fails. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | An alert reads `No se pudieron cargar las horas`. | A load failure shows `No se pudieron cargar las horas` with `Reintentar para volver a consultar los saldos.` and `Reintentar`. History loads show `No se pudo cargar el historial` with `Reintentar` inside the sheet. Transactions show `No se pudo completar la operación. Intentar nuevamente.` at the top of the dialog form, with `No se registró ningún movimiento.` before the reason, and preserve the input. | `Reintentar` reads again; after a failed transaction, submit the preserved form again. |
 | success | Submit `Registrar movimientos`. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers selected meeting credit and reverses it from movement history". | A `status` reads `Movimiento registrado`. | `Movimiento registrado` with `Se registraron movimientos para <n> tutores. Origen: <origen>.`; if the refreshed view cannot load, the notice adds that Horas must be reloaded to show the updated balance. | None |
-| required-action | No administrative cycle is open. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | `Abrir un ciclo para consultar horas` is visible. | An inline notice with its resolution link replaces the list: no open cycle (`Abrir un ciclo para consultar horas`, `Configurar ciclo`), no active category (`Configurar categorías de horas`, `Configurar categorías`), or no eligible Tutor (`No hay tutores elegibles`, `Revisar tutores`). Inside the dialog, `No hay categoría de recuperación activa` blocks `Reconocer recuperación`, `No hay categorías activas disponibles para registrar movimientos.` blocks `Movimiento` when only recovery categories are active, and `No hay tutores elegibles disponibles para registrar movimientos.` replaces an empty Tutor list. | The notice's link opens Configuración or Tutores to resolve the prerequisite. |
+| required-action | No hour category is active. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | `Configurar categorías de horas` is visible. | An inline notice with its resolution link replaces the list: no active category (`Configurar categorías de horas`, `Configurar categorías`), or no eligible Tutor (`No hay tutores elegibles`, `Revisar tutores`). Inside the dialog, `No hay categoría de recuperación activa` blocks `Reconocer recuperación`, `No hay categorías activas disponibles para registrar movimientos.` blocks `Movimiento` when only recovery categories are active, and `No hay tutores elegibles disponibles para registrar movimientos.` replaces an empty Tutor list. | The notice's link opens Configuración or Tutores to resolve the prerequisite. |
 
 ## Copy
 
@@ -92,7 +92,7 @@ Selects several Tutors for one shared administrative movement: search, select al
 | Dirección | Segmented choice | Yes | `Crédito` or `Débito` |
 | Categoría | Select | Yes | Active category only |
 | Duración | Hours and minutes | Yes | Total positive minutes; defaults to 1 h 30 min |
-| Fecha | Date | Yes | Valid administrative date in the open cycle; defaults to the cycle start |
+| Fecha | Date | Yes | Any valid date; defaults to today in Argentina |
 | Nota | Text | No | Short explanatory note |
 | Tutores | BulkTutorSelector | Yes | At least one eligible Tutor |
 
@@ -118,13 +118,13 @@ Dismissal: `Cancelar`, the close control, and Escape close the dialog and keep t
 
 ## Sheet: contextual history
 
-`Ver movimientos` on a row opens a right sheet titled with the Tutor's formal name and described as `Movimientos del <ciclo>. El saldo se calcula a partir de los movimientos confirmados.` It shows:
+`Ver movimientos` on a row opens a right sheet titled with the Tutor's formal name and described as `Movimientos del período actual. El saldo se calcula a partir de los movimientos confirmados.` It shows:
 
 1. `Saldo` with the BalanceStatus pattern.
 2. `Movimientos` with the record count and the Tutor's movements, newest first: date and category; direction, signed duration, and origin (`Carga manual` or the activity kind); a status badge (`Confirmado`, `Revertido`, or `Reversión`); note (`Sin nota` when absent) and actor; the registered activity origin and date when present; and, for reversed movements, `El movimiento original se conserva sin editar y se muestra como revertido.`
-3. A footer with the history footer copy and a `Ver movimientos` link to Movimientos filtered by cycle and Tutor.
+3. A footer with the history footer copy and a `Ver movimientos` link to Movimientos filtered by Tutor in the active period.
 
-Loading shows `Cargando movimientos…`; empty shows `Todavía no hay movimientos` with `Todavía no hay movimientos para este tutor en el ciclo actual.`
+Loading shows `Cargando movimientos…`; empty shows `Todavía no hay movimientos` with `Todavía no hay movimientos para este tutor en el período actual.`
 
 ## Movement reversal
 

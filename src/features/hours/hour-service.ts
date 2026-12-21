@@ -12,6 +12,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
+import { isInActivePeriodSql } from "@/db/active-period";
 import { recordAuditEvent } from "@/db/audit-core";
 import type { Database } from "@/db/client-core";
 import { formatTutorName } from "@/shared/tutor-name";
@@ -61,12 +62,9 @@ export const HOUR_ERROR_CODES = {
   actorRequired: "actor_required",
   actorNotFound: "actor_not_found",
   cycleNotFound: "cycle_not_found",
-  openCycleRequired: "open_cycle_required",
   cycleNotOpen: "cycle_not_open",
-  movementDateOutsideCycle: "movement_date_outside_cycle",
   tutorNotFound: "tutor_not_found",
   inactiveTutor: "inactive_tutor",
-  tutorNotInCycle: "tutor_not_in_cycle",
   categoryNotFound: "category_not_found",
   inactiveCategory: "inactive_category",
   duplicateCategoryName: "duplicate_category_name",
@@ -119,6 +117,15 @@ export type HourMutationContext = {
   ipAddress?: string | null;
 };
 
+/**
+ * The period an hour read covers. `active` is the operational period: movements
+ * without a cycle plus those of a still-open cycle. `cycle` reads one cycle's
+ * own history, which is how a closed cycle stays consultable.
+ */
+export type HourPeriodScope =
+  | { kind: "active" }
+  | { kind: "cycle"; cycleId: string };
+
 export type SafeHourCycle = {
   id: string;
   name: string;
@@ -150,7 +157,6 @@ export type SafeHourTutor = {
 
 export type SafeHourBalance = {
   tutor: SafeHourTutor;
-  cycle: SafeHourCycle;
   signedBalanceMinutes: number;
   state: "current" | "owes";
 };
@@ -172,7 +178,8 @@ export type SafeHourMovement = {
   id: string;
   tutor: SafeHourTutor;
   category: SafeHourCategoryReference;
-  cycle: SafeHourCycle;
+  /** `null` for movements of the active period that carry no cycle. */
+  cycle: SafeHourCycle | null;
   direction: HourMovementDirection;
   durationMinutes: number;
   signedDurationMinutes: number;
@@ -190,7 +197,6 @@ export type SafeHourMovement = {
 };
 
 export type SafeHourBulkMovementResult = {
-  cycle: SafeHourCycle;
   origin: SafeHourActivityOrigin | null;
   movements: SafeHourMovement[];
 };
@@ -201,7 +207,6 @@ export type SafeHourReversalResult = {
 };
 
 export type SafeHourWorkspace = {
-  currentCycle: SafeHourCycle;
   balances: SafeHourBalance[];
   eligibleTutors: SafeHourTutor[];
   categories: SafeHourCategory[];
@@ -232,7 +237,7 @@ type HourCategoryRow = {
 };
 
 type MovementQueryOptions = {
-  cycleId: string;
+  scope?: HourPeriodScope;
   tutorId?: string;
   categoryId?: string;
   movementIds?: string[];
@@ -251,11 +256,11 @@ type HourMovementRow = {
   categoryName: string;
   categoryActivityKind: ActivityKind | null;
   categoryStatus: RecordStatus;
-  cycleId: string;
-  cycleName: string;
-  cycleStartDate: string;
-  cycleEndDate: string;
-  cycleStatus: AdministrativeCycleStatus;
+  cycleId: string | null;
+  cycleName: string | null;
+  cycleStartDate: string | null;
+  cycleEndDate: string | null;
+  cycleStatus: AdministrativeCycleStatus | null;
   direction: HourMovementDirection;
   durationMinutes: number;
   movementDate: string;
@@ -502,17 +507,7 @@ async function getCycleRecord(
   return row;
 }
 
-async function getOpenCycleRecord(db: SelectDatabase) {
-  const [row] = await db
-    .select(hourCycleSelection)
-    .from(administrativeCycle)
-    .where(eq(administrativeCycle.status, "OPEN"))
-    .limit(1);
-
-  return row;
-}
-
-async function requireCycleForWrite(
+async function requireCycle(
   db: SelectDatabase,
   cycleId: string,
   options: { lock?: boolean } = {},
@@ -527,64 +522,13 @@ async function requireCycleForWrite(
     );
   }
 
-  if (row.status !== "OPEN") {
-    throw new HourServiceError(
-      HOUR_ERROR_CODES.cycleNotOpen,
-      "Hour movements can only be recorded in an open administrative cycle.",
-      { details: { cycleId, status: row.status } },
-    );
-  }
-
   return row;
 }
 
-async function requireCycleForRead(
-  db: SelectDatabase,
-  cycleId: string | undefined,
-): Promise<HourCycleRow> {
-  if (cycleId === undefined) {
-    const row = await getOpenCycleRecord(db);
-
-    if (row === undefined) {
-      throw new HourServiceError(
-        HOUR_ERROR_CODES.openCycleRequired,
-        "An open administrative cycle is required for this hour view.",
-      );
-    }
-
-    return row;
-  }
-
-  const row = await getCycleRecord(db, cycleId);
-
-  if (row === undefined) {
-    throw new HourServiceError(
-      HOUR_ERROR_CODES.cycleNotFound,
-      "The administrative cycle was not found.",
-      { details: { cycleId } },
-    );
-  }
-
-  return row;
-}
-
-function assertMovementDateWithinCycle(
-  movementDate: string,
-  cycle: HourCycleRow,
-) {
-  if (movementDate < cycle.startDate || movementDate > cycle.endDate) {
-    throw new HourServiceError(
-      HOUR_ERROR_CODES.movementDateOutsideCycle,
-      "The movement date must fall within the administrative cycle.",
-      {
-        details: {
-          movementDate,
-          cycleStartDate: cycle.startDate,
-          cycleEndDate: cycle.endDate,
-        },
-      },
-    );
-  }
+function movementScopeCondition(scope: HourPeriodScope): SQL {
+  return scope.kind === "active"
+    ? isInActivePeriodSql(hourMovement.cycleId)
+    : eq(hourMovement.cycleId, scope.cycleId);
 }
 
 async function requireActor(db: SelectDatabase, actorId: string | null | undefined) {
@@ -649,19 +593,7 @@ async function requireActiveCategory(
   return row;
 }
 
-async function getEligibleTutorRows(
-  db: SelectDatabase,
-  cycleId: string,
-  tutorIds?: string[],
-) {
-  const conditions: SQL[] = [
-    eq(tutorCycleMembership.cycleId, cycleId),
-  ];
-
-  if (tutorIds !== undefined) {
-    conditions.push(inArray(tutor.id, tutorIds));
-  }
-
+async function getTutorRows(db: SelectDatabase, tutorIds?: string[]) {
   return db
     .select({
       id: tutor.id,
@@ -669,62 +601,32 @@ async function getEligibleTutorRows(
       lastName: tutor.lastName,
       careerName: career.name,
       status: tutor.status,
-      membershipCycleId: tutorCycleMembership.cycleId,
     })
     .from(tutor)
     .innerJoin(career, eq(tutor.primaryCareerId, career.id))
-    .leftJoin(
-      tutorCycleMembership,
-      and(
-        eq(tutorCycleMembership.tutorId, tutor.id),
-        eq(tutorCycleMembership.cycleId, cycleId),
-      ),
-    )
-    .where(
-      tutorIds === undefined
-        ? eq(tutorCycleMembership.cycleId, cycleId)
-        : and(...conditions),
+    .where(tutorIds === undefined ? undefined : inArray(tutor.id, tutorIds))
+    .orderBy(
+      asc(sql`lower(${tutor.lastName})`),
+      asc(sql`lower(${tutor.firstName})`),
+      asc(tutor.id),
     );
 }
 
 async function requireEligibleTutors(
   db: SelectDatabase,
-  cycleId: string,
   tutorIds: string[],
 ): Promise<SafeHourTutor[]> {
-  const rows = await getEligibleTutorRows(db, cycleId, tutorIds);
+  const rows = await getTutorRows(db, tutorIds);
   const rowsById = new Map(rows.map((row) => [row.id, row]));
 
-  for (const tutorId of tutorIds) {
+  return tutorIds.map((tutorId) => {
     const row = rowsById.get(tutorId);
 
     if (row === undefined) {
-      const [existingTutor] = await db
-        .select({ id: tutor.id, status: tutor.status })
-        .from(tutor)
-        .where(eq(tutor.id, tutorId))
-        .limit(1);
-
-      if (existingTutor === undefined) {
-        throw new HourServiceError(
-          HOUR_ERROR_CODES.tutorNotFound,
-          "One of the selected Tutors was not found.",
-          { details: { tutorId } },
-        );
-      }
-
-      if (existingTutor.status !== "ACTIVE") {
-        throw new HourServiceError(
-          HOUR_ERROR_CODES.inactiveTutor,
-          "One of the selected Tutors is inactive.",
-          { details: { tutorId } },
-        );
-      }
-
       throw new HourServiceError(
-        HOUR_ERROR_CODES.tutorNotInCycle,
-        "One of the selected Tutors is not a member of the administrative cycle.",
-        { details: { tutorId, cycleId } },
+        HOUR_ERROR_CODES.tutorNotFound,
+        "One of the selected Tutors was not found.",
+        { details: { tutorId } },
       );
     }
 
@@ -736,25 +638,6 @@ async function requireEligibleTutors(
       );
     }
 
-    if (row.membershipCycleId === null) {
-      throw new HourServiceError(
-        HOUR_ERROR_CODES.tutorNotInCycle,
-        "One of the selected Tutors is not a member of the administrative cycle.",
-        { details: { tutorId, cycleId } },
-      );
-    }
-  }
-
-  return tutorIds.map((tutorId) => {
-    const row = rowsById.get(tutorId);
-
-    if (row === undefined) {
-      throw new HourServiceError(
-        HOUR_ERROR_CODES.transactionFailed,
-        "The selected Tutors could not be loaded.",
-      );
-    }
-
     return toSafeTutor(row);
   });
 }
@@ -763,7 +646,11 @@ async function getMovementRows(
   db: SelectDatabase,
   options: MovementQueryOptions,
 ): Promise<HourMovementRow[]> {
-  const conditions: SQL[] = [eq(hourMovement.cycleId, options.cycleId)];
+  const conditions: SQL[] = [];
+
+  if (options.scope !== undefined) {
+    conditions.push(movementScopeCondition(options.scope));
+  }
 
   if (options.tutorId !== undefined) {
     conditions.push(eq(hourMovement.tutorId, options.tutorId));
@@ -812,7 +699,7 @@ async function getMovementRows(
       createdAt: hourMovement.createdAt,
     })
     .from(hourMovement)
-    .innerJoin(administrativeCycle, eq(hourMovement.cycleId, administrativeCycle.id))
+    .leftJoin(administrativeCycle, eq(hourMovement.cycleId, administrativeCycle.id))
     .innerJoin(tutor, eq(hourMovement.tutorId, tutor.id))
     .innerJoin(career, eq(tutor.primaryCareerId, career.id))
     .innerJoin(hourCategory, eq(hourMovement.categoryId, hourCategory.id))
@@ -863,13 +750,20 @@ function toSafeMovement(
     careerName: row.careerName,
     status: row.tutorStatus,
   };
-  const cycleRecord: HourCycleRow = {
-    id: row.cycleId,
-    name: row.cycleName,
-    startDate: row.cycleStartDate,
-    endDate: row.cycleEndDate,
-    status: row.cycleStatus,
-  };
+  const cycle =
+    row.cycleId === null ||
+    row.cycleName === null ||
+    row.cycleStartDate === null ||
+    row.cycleEndDate === null ||
+    row.cycleStatus === null
+      ? null
+      : toSafeCycle({
+          id: row.cycleId,
+          name: row.cycleName,
+          startDate: row.cycleStartDate,
+          endDate: row.cycleEndDate,
+          status: row.cycleStatus,
+        });
   const reversalState = deriveMovementReversalState(
     row.reversalOfMovementId,
     reversalMovementId,
@@ -884,7 +778,7 @@ function toSafeMovement(
       activityKind: row.categoryActivityKind,
       status: row.categoryStatus,
     },
-    cycle: toSafeCycle(cycleRecord),
+    cycle,
     direction: row.direction,
     durationMinutes: row.durationMinutes,
     signedDurationMinutes: calculateSignedHourMinutes(
@@ -953,23 +847,31 @@ async function listHourCategoriesInternal(
 
 async function listEligibleHourTutorsInternal(
   db: SelectDatabase,
-  cycleId: string,
-  activeOnly: boolean,
 ): Promise<SafeHourTutor[]> {
-  const rows = await getEligibleTutorRows(db, cycleId);
-  return rows
-    .filter((row) => !activeOnly || row.status === "ACTIVE")
-    .map(toSafeTutor);
+  const rows = await getTutorRows(db);
+  return rows.filter((row) => row.status === "ACTIVE").map(toSafeTutor);
 }
 
+// The active period lists every Tutor; a cycle lists the Tutors of its own
+// historical membership, so a closed period keeps the roster it had.
 async function listHourBalancesInternal(
   db: SelectDatabase,
-  cycle: HourCycleRow,
+  scope: HourPeriodScope,
   options: { activeOnly?: boolean } = {},
 ): Promise<SafeHourBalance[]> {
-  const conditions: SQL[] = [
-    eq(tutorCycleMembership.cycleId, cycle.id),
-  ];
+  const conditions: SQL[] = [];
+
+  if (scope.kind === "cycle") {
+    conditions.push(
+      inArray(
+        tutor.id,
+        db
+          .select({ tutorId: tutorCycleMembership.tutorId })
+          .from(tutorCycleMembership)
+          .where(eq(tutorCycleMembership.cycleId, scope.cycleId)),
+      ),
+    );
+  }
 
   if (options.activeOnly === true) {
     conditions.push(eq(tutor.status, "ACTIVE"));
@@ -991,21 +893,11 @@ async function listHourBalancesInternal(
     })
     .from(tutor)
     .innerJoin(career, eq(tutor.primaryCareerId, career.id))
-    .innerJoin(
-      tutorCycleMembership,
-      and(
-        eq(tutorCycleMembership.tutorId, tutor.id),
-        eq(tutorCycleMembership.cycleId, cycle.id),
-      ),
-    )
     .leftJoin(
       hourMovement,
-      and(
-        eq(hourMovement.tutorId, tutor.id),
-        eq(hourMovement.cycleId, cycle.id),
-      ),
+      and(eq(hourMovement.tutorId, tutor.id), movementScopeCondition(scope)),
     )
-    .where(and(...conditions))
+    .where(conditions.length === 0 ? undefined : and(...conditions))
     .groupBy(
       tutor.id,
       tutor.firstName,
@@ -1030,20 +922,31 @@ async function listHourBalancesInternal(
         careerName: row.careerName,
         status: row.tutorStatus,
       }),
-      cycle: toSafeCycle(cycle),
       signedBalanceMinutes,
       state: deriveHourBalanceState(signedBalanceMinutes),
     };
   });
 }
 
+async function resolvePeriodScope(
+  db: SelectDatabase,
+  cycleId: string | undefined,
+): Promise<HourPeriodScope> {
+  if (cycleId === undefined) {
+    return { kind: "active" };
+  }
+
+  await requireCycle(db, cycleId);
+  return { kind: "cycle", cycleId };
+}
+
 async function listHourMovementsInternal(
   db: SelectDatabase,
   filters: ParsedHourMovementHistoryInput,
 ): Promise<SafeHourMovement[]> {
-  const cycle = await requireCycleForRead(db, filters.cycleId);
+  const scope = await resolvePeriodScope(db, filters.cycleId);
   const rows = await getMovementRows(db, {
-    cycleId: cycle.id,
+    scope,
     tutorId: filters.tutorId,
     categoryId: filters.categoryId,
     offset: filters.offset,
@@ -1055,11 +958,9 @@ async function listHourMovementsInternal(
 
 async function getMovementById(
   db: SelectDatabase,
-  cycleId: string,
   movementId: string,
 ): Promise<SafeHourMovement> {
   const rows = await getMovementRows(db, {
-    cycleId,
     movementIds: [movementId],
     limit: 1,
   });
@@ -1105,7 +1006,7 @@ async function recordMovementAudit(
     actorId: string;
     requestId?: string | null;
     ipAddress?: string | null;
-    cycleId: string;
+    cycleId: string | null;
     tutorId: string;
     categoryId: string;
     direction: HourMovementDirection;
@@ -1132,15 +1033,6 @@ async function recordMovementAudit(
     },
     requestId: input.requestId ?? null,
     ipAddress: input.ipAddress ?? null,
-  });
-}
-
-export async function getCurrentHourCycle(
-  db: SelectDatabase,
-): Promise<SafeHourCycle | null> {
-  return runQuery(async () => {
-    const row = await getOpenCycleRecord(db);
-    return row === undefined ? null : toSafeCycle(row);
   });
 }
 
@@ -1340,32 +1232,27 @@ export const setHourCategoryStatus = transitionHourCategoryStatus;
 
 export async function listHourBalances(
   db: SelectDatabase,
-  cycleId: string,
+  scope: HourPeriodScope,
   options: { activeOnly?: boolean } = {},
 ): Promise<SafeHourBalance[]> {
-  const parsedCycleId = parseIdentifier(cycleId, "cycleId");
+  const parsedScope: HourPeriodScope =
+    scope.kind === "active"
+      ? scope
+      : { kind: "cycle", cycleId: parseIdentifier(scope.cycleId, "cycleId") };
 
   return runQuery(async () => {
-    const cycle = await requireCycleForRead(db, parsedCycleId);
-    return listHourBalancesInternal(db, cycle, options);
+    if (parsedScope.kind === "cycle") {
+      await requireCycle(db, parsedScope.cycleId);
+    }
+
+    return listHourBalancesInternal(db, parsedScope, options);
   });
 }
 
 export async function listEligibleHourTutors(
   db: SelectDatabase,
-  cycleId: string,
-  options: { activeOnly?: boolean } = {},
 ): Promise<SafeHourTutor[]> {
-  const parsedCycleId = parseIdentifier(cycleId, "cycleId");
-
-  return runQuery(async () => {
-    const cycle = await requireCycleForRead(db, parsedCycleId);
-    return listEligibleHourTutorsInternal(
-      db,
-      cycle.id,
-      options.activeOnly ?? false,
-    );
-  });
+  return runQuery(() => listEligibleHourTutorsInternal(db));
 }
 
 export async function listHourMovements(
@@ -1380,15 +1267,13 @@ export async function getHourWorkspace(
   db: SelectDatabase,
 ): Promise<SafeHourWorkspace> {
   return runQuery(async () => {
-    const cycle = await requireCycleForRead(db, undefined);
     const [categories, eligibleTutors, balances] = await Promise.all([
       listHourCategoriesInternal(db, "ACTIVE"),
-      listEligibleHourTutorsInternal(db, cycle.id, true),
-      listHourBalancesInternal(db, cycle, { activeOnly: true }),
+      listEligibleHourTutorsInternal(db),
+      listHourBalancesInternal(db, { kind: "active" }, { activeOnly: true }),
     ]);
 
     return {
-      currentCycle: toSafeCycle(cycle),
       categories,
       eligibleTutors,
       balances,
@@ -1412,9 +1297,6 @@ export async function recordHourMovementInTransaction(
   }
 
   const actor = await requireActor(db, actorId);
-  const cycle = await requireCycleForWrite(db, parsed.cycleId, { lock: true });
-  assertMovementDateWithinCycle(parsed.movementDate, cycle);
-
   const category = await requireActiveCategory(db, parsed.categoryId);
 
   if (
@@ -1441,14 +1323,14 @@ export async function recordHourMovementInTransaction(
     );
   }
 
-  await requireEligibleTutors(db, cycle.id, parsed.tutorIds);
+  await requireEligibleTutors(db, parsed.tutorIds);
 
   let activityId: string | null = null;
   if (category.activityKind !== null) {
     const [createdActivity] = await db
       .insert(activity)
       .values({
-        cycleId: cycle.id,
+        cycleId: null,
         kind: category.activityKind,
         activityDate: parsed.movementDate,
         durationMinutes: parsed.duration,
@@ -1472,7 +1354,7 @@ export async function recordHourMovementInTransaction(
       entityType: "activity",
       entityId: activityId,
       metadata: {
-        cycleId: cycle.id,
+        cycleId: null,
         kind: category.activityKind,
         activityDate: parsed.movementDate,
         durationMinutes: parsed.duration,
@@ -1487,7 +1369,7 @@ export async function recordHourMovementInTransaction(
     .insert(hourMovement)
     .values(
       parsed.tutorIds.map((tutorId) => ({
-        cycleId: cycle.id,
+        cycleId: null,
         tutorId,
         categoryId: category.id,
         direction: parsed.direction,
@@ -1513,7 +1395,7 @@ export async function recordHourMovementInTransaction(
       actorId: actor.id,
       requestId: context.requestId,
       ipAddress: context.ipAddress,
-      cycleId: cycle.id,
+      cycleId: null,
       tutorId: movement.tutorId,
       categoryId: category.id,
       direction: parsed.direction,
@@ -1525,7 +1407,6 @@ export async function recordHourMovementInTransaction(
   }
 
   const movementRows = await getMovementRows(db, {
-    cycleId: cycle.id,
     movementIds: createdMovements.map((movement) => movement.id),
     limit: createdMovements.length,
   });
@@ -1539,7 +1420,6 @@ export async function recordHourMovementInTransaction(
   }
 
   return {
-    cycle: toSafeCycle(cycle),
     origin: movements[0]?.origin ?? null,
     movements,
   };
@@ -1637,15 +1517,19 @@ export async function reverseHourMovementInTransaction(
     );
   }
 
-  if (original.cycleId === null) {
-    throw new HourServiceError(
-      HOUR_ERROR_CODES.cycleNotOpen,
-      "Hour movements can only be reversed in an open administrative cycle.",
-      { details: { movementId: original.id } },
-    );
-  }
+  // A movement of a closed cycle stays history: its balance belongs to that
+  // period, so it is never compensated from the active period.
+  if (original.cycleId !== null) {
+    const cycle = await requireCycle(db, original.cycleId, { lock: true });
 
-  await requireCycleForWrite(db, original.cycleId, { lock: true });
+    if (cycle.status !== "OPEN") {
+      throw new HourServiceError(
+        HOUR_ERROR_CODES.cycleNotOpen,
+        "Movements of a closed administrative cycle cannot be reversed.",
+        { details: { movementId: original.id, cycleId: cycle.id } },
+      );
+    }
+  }
 
   const [existingReversal] = await db
     .select({ id: hourMovement.id })
@@ -1708,12 +1592,8 @@ export async function reverseHourMovementInTransaction(
     ipAddress: context.ipAddress ?? null,
   });
 
-  const safeOriginal = await getMovementById(db, original.cycleId, original.id);
-  const safeReversal = await getMovementById(
-    db,
-    original.cycleId,
-    createdReversal.id,
-  );
+  const safeOriginal = await getMovementById(db, original.id);
+  const safeReversal = await getMovementById(db, createdReversal.id);
 
   return {
     original: safeOriginal,

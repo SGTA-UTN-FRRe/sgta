@@ -21,7 +21,6 @@ describe("schedule service boundary", () => {
 
     await expect(
       createSchedulePlan(asDatabase({ transaction }), {
-        cycleId: "11111111-1111-4111-8111-111111111111",
         name: "Regular 2027",
         kind: "REGULAR",
         validFrom: "2027-01-01",

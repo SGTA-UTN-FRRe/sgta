@@ -4,7 +4,6 @@ import { makeSignature } from "better-auth/crypto";
 import {
   E2E_ADMIN_SESSION_TOKEN,
   E2E_AUTH_SECRET,
-  E2E_CYCLE_ID,
   E2E_PRIMARY_TUTOR_ID,
   E2E_SECONDARY_TUTOR_ID,
 } from "./e2e-test-data";
@@ -74,7 +73,7 @@ for (const viewport of [
     await expect(page.getByRole("button", { name: "Curie, Marie", exact: true })).toHaveCount(0);
     await activateWithKeyboard(page, tutorName());
     await activateWithKeyboard(page, page.getByRole("dialog").getByRole("link", { name: /^Ver movimientos de / }));
-    await expect(page).toHaveURL(new RegExp(`/admin/hours/movements\\?cycleId=${E2E_CYCLE_ID}&tutorId=${E2E_PRIMARY_TUTOR_ID}$`));
+    await expect(page).toHaveURL(new RegExp(`/admin/hours/movements\\?tutorId=${E2E_PRIMARY_TUTOR_ID}$`));
     await expectMovementTutor(E2E_PRIMARY_TUTOR_ID);
 
     await navigate("Horas");

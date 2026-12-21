@@ -1,11 +1,12 @@
 import type { HoursScreenData, HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 
-const cycle = {
+/** A historical period whose movements stay consultable but not reversible. */
+export const closedCycle = {
   id: "11111111-1111-4111-8111-111111111111",
-  name: "2.º cuatrimestre 2026",
-  startDate: "2026-08-01",
-  endDate: "2026-12-31",
-  status: "OPEN" as const,
+  name: "1.º cuatrimestre 2026",
+  startDate: "2026-03-01",
+  endDate: "2026-07-31",
+  status: "CLOSED" as const,
 };
 
 const categoryMeeting = {
@@ -63,7 +64,7 @@ const movementMarinaMeeting = {
   id: "88888888-8888-4888-8888-888888888888",
   tutor: tutorMarina,
   category: categoryMeeting,
-  cycle,
+  cycle: null,
   direction: "CREDIT" as const,
   durationMinutes: 90,
   signedDurationMinutes: 90,
@@ -146,23 +147,20 @@ export const hoursScreenData = {
   searchPlaceholder: "Buscar tutor",
   statusFilterLabel: "Estado",
   categoryFilterLabel: "Categoría",
-  currentCycle: cycle,
+  defaultMovementDate: "2026-08-01",
   balances: [
     {
       tutor: tutorMarina,
-      cycle,
       signedBalanceMinutes: 150,
       state: "current" as const,
     },
     {
       tutor: tutorTomas,
-      cycle,
       signedBalanceMinutes: -90,
       state: "owes" as const,
     },
     {
       tutor: tutorLucia,
-      cycle,
       signedBalanceMinutes: 45,
       state: "current" as const,
     },
@@ -182,12 +180,12 @@ export const hoursStateFixtures = [
   {
     state: "loading",
     title: "Cargando saldos",
-    description: "Preparando los saldos del ciclo actual.",
+    description: "Preparando los saldos del período actual.",
   },
   {
     state: "empty",
     title: "Todavía no hay saldos",
-    description: "Los movimientos del ciclo aparecerán cuando se registren.",
+    description: "Los movimientos del período aparecerán cuando se registren.",
     actionLabel: "Registrar movimiento",
   },
   {
@@ -204,8 +202,9 @@ export const hoursStateFixtures = [
   },
   {
     state: "required-action",
-    title: "Abrir un ciclo para consultar horas",
-    description: "El balance se calcula dentro de un ciclo administrativo abierto.",
-    actionLabel: "Configurar ciclo",
+    title: "Configurar categorías de horas",
+    description:
+      "Crear o activar una categoría de horas antes de registrar movimientos.",
+    actionLabel: "Configurar categorías",
   },
 ] satisfies Array<HoursStateDetail & { state: HoursScreenState }>;

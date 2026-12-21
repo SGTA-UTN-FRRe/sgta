@@ -74,7 +74,6 @@ describe("Admin schedule plan collection routes", () => {
     );
     const write = await POST(
       requestWithBody({
-        cycleId,
         name: "Regular",
         kind: "REGULAR",
         validFrom: "2027-01-01",
@@ -101,7 +100,6 @@ describe("Admin schedule plan collection routes", () => {
       new Request(`http://localhost/api/admin/schedules/plans?cycleId=${cycleId}`),
     );
     const body = {
-      cycleId,
       name: "Regular",
       kind: "REGULAR",
       validFrom: "2027-01-01",
@@ -118,5 +116,22 @@ describe("Admin schedule plan collection routes", () => {
       { ...body, status: "ACTIVE" },
       { actorId: admin.id, requestId: undefined, ipAddress: undefined },
     );
+  });
+
+  it("rejects a supplied cycle on create, because new plans have none", async () => {
+    mocks.requireApiRole.mockResolvedValue(admin);
+
+    const write = await POST(
+      requestWithBody({
+        cycleId,
+        name: "Regular",
+        kind: "REGULAR",
+        validFrom: "2027-01-01",
+        validTo: "2027-12-31",
+      }),
+    );
+
+    expect(write.status).toBe(400);
+    expect(mocks.createSchedulePlan).not.toHaveBeenCalled();
   });
 });

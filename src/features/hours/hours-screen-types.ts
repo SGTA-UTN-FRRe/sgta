@@ -1,7 +1,6 @@
 import type {
   SafeHourBalance,
   SafeHourCategory,
-  SafeHourCycle,
   SafeHourMovement,
   SafeHourTutor,
 } from "@/features/hours/hour-service";
@@ -29,7 +28,8 @@ export interface HoursScreenData {
   searchPlaceholder: string;
   statusFilterLabel: string;
   categoryFilterLabel: string;
-  currentCycle: SafeHourCycle | null;
+  /** Argentina business date of the server instant, `YYYY-MM-DD`. */
+  defaultMovementDate: string;
   balances: SafeHourBalance[];
   eligibleTutors: SafeHourTutor[];
   categories: SafeHourCategory[];

@@ -7,8 +7,6 @@ import {
   type SafeAdministrativeCycle,
 } from "@/features/cycles/cycle-service";
 import {
-  HOUR_ERROR_CODES,
-  HourServiceError,
   listHourMovements,
   type SafeHourMovement,
 } from "@/features/hours/hour-service";
@@ -30,19 +28,11 @@ export const metadata: Metadata = {
   description: pageDescription,
 };
 
-const noCycleState: HoursStateDetail = {
-  actionHref: "/admin/settings",
-  actionLabel: "Configurar ciclo",
-  description:
-    "Crear un ciclo administrativo para consultar y corregir movimientos de horas.",
-  title: "Configurar un ciclo para consultar movimientos",
-};
-
 const errorState: HoursStateDetail = {
   actionHref: movementHistoryHref(),
   actionLabel: "Reintentar",
   description:
-    "Reintentar para volver a consultar el historial del ciclo.",
+    "Reintentar para volver a consultar el historial del período.",
   title: "No se pudo cargar el historial",
 };
 
@@ -56,16 +46,13 @@ function firstSearchParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function selectCycle(
-  cycles: SafeAdministrativeCycle[],
+// Only closed cycles are separate periods; an open cycle's movements already
+// belong to the active period, so any other request opens the active period.
+function selectClosedCycle(
+  closedCycles: SafeAdministrativeCycle[],
   requestedCycleId: string | undefined,
 ) {
-  return (
-    cycles.find((cycle) => cycle.id === requestedCycleId) ??
-    cycles.find((cycle) => cycle.status === "OPEN") ??
-    cycles[0] ??
-    null
-  );
+  return closedCycles.find((cycle) => cycle.id === requestedCycleId) ?? null;
 }
 
 export default async function AdminHourMovementsPage({
@@ -75,7 +62,7 @@ export default async function AdminHourMovementsPage({
 }) {
   await requireRole("ADMIN");
 
-  let cycles: SafeAdministrativeCycle[] = [];
+  let closedCycles: SafeAdministrativeCycle[] = [];
   let movements: SafeHourMovement[] = [];
   let selectedCycleId: string | null = null;
   let state: MovementHistoryScreenState = "default";
@@ -89,38 +76,26 @@ export default async function AdminHourMovementsPage({
 
   try {
     const database = getDatabase();
-    cycles = await listAdministrativeCycles(database);
-    const selectedCycle = selectCycle(cycles, requestedCycleId);
-
-    if (selectedCycle === null) {
-      state = "required-action";
-      stateDetail = noCycleState;
-    } else {
-      selectedCycleId = selectedCycle.id;
-      movements = await listHourMovements(database, {
-        cycleId: selectedCycle.id,
-        limit: 200,
-      });
-    }
-  } catch (error) {
-    if (
-      error instanceof HourServiceError &&
-      error.code === HOUR_ERROR_CODES.cycleNotFound
-    ) {
-      state = "required-action";
-      stateDetail = noCycleState;
-    } else {
-      state = "error";
-      stateDetail = errorState;
-      initialErrorMessage =
-        "Reintentar para volver a consultar los movimientos.";
-    }
+    closedCycles = (await listAdministrativeCycles(database)).filter(
+      (cycle) => cycle.status === "CLOSED",
+    );
+    selectedCycleId =
+      selectClosedCycle(closedCycles, requestedCycleId)?.id ?? null;
+    movements = await listHourMovements(database, {
+      ...(selectedCycleId === null ? {} : { cycleId: selectedCycleId }),
+      limit: 200,
+    });
+  } catch {
+    state = "error";
+    stateDetail = errorState;
+    initialErrorMessage =
+      "Reintentar para volver a consultar los movimientos.";
   }
 
   return (
     <MovementHistoryScreen
       key={`${selectedCycleId}:${initialTutorId ?? ""}:${initialCategoryId ?? ""}`}
-      cycles={cycles}
+      closedCycles={closedCycles.map(({ id, name }) => ({ id, name }))}
       dataDescription={pageDescription}
       initialCategoryId={initialCategoryId}
       initialCycleId={selectedCycleId}

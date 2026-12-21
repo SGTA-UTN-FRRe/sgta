@@ -11,7 +11,6 @@ describe("schedule validation", () => {
   it("rejects invalid calendar dates, reversed validity, and unknown keys", () => {
     expect(() =>
       createSchedulePlanInputSchema.parse({
-        cycleId: "11111111-1111-4111-8111-111111111111",
         name: "Regular",
         kind: "REGULAR",
         validFrom: "2027-02-30",
@@ -21,7 +20,6 @@ describe("schedule validation", () => {
 
     expect(() =>
       createSchedulePlanInputSchema.parse({
-        cycleId: "11111111-1111-4111-8111-111111111111",
         name: "Special",
         kind: "SPECIAL",
         validFrom: "2027-03-10",
@@ -31,12 +29,31 @@ describe("schedule validation", () => {
 
     expect(() =>
       createSchedulePlanInputSchema.parse({
-        cycleId: "11111111-1111-4111-8111-111111111111",
         name: "Regular",
         kind: "REGULAR",
         validFrom: "2027-03-01",
         validTo: "2027-03-10",
         unexpected: true,
+      }),
+    ).toThrow();
+  });
+
+  it("creates plans without a cycle and rejects a supplied cycle", () => {
+    const plan = {
+      name: "Regular",
+      kind: "REGULAR",
+      validFrom: "2027-03-01",
+      validTo: "2027-07-31",
+    } as const;
+
+    expect(createSchedulePlanInputSchema.parse(plan)).toEqual({
+      ...plan,
+      status: "ACTIVE",
+    });
+    expect(() =>
+      createSchedulePlanInputSchema.parse({
+        ...plan,
+        cycleId: "11111111-1111-4111-8111-111111111111",
       }),
     ).toThrow();
   });

@@ -14,7 +14,7 @@ function BalanceIdentity({ balance }: { balance: SafeHourBalance }) {
     <div className="min-w-0">
       <TutorProfileLink className="font-semibold text-foreground" name={balance.tutor.formalName} />
       <p className="mt-1 text-xs font-normal text-muted-foreground">
-        {balance.tutor.careerName} · {balance.cycle.name}
+        {balance.tutor.careerName}
       </p>
     </div>
   );

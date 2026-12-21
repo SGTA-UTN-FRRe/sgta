@@ -34,7 +34,6 @@ const admin = {
 };
 
 const ids = {
-  cycleId: "11111111-1111-4111-8111-111111111111",
   planId: "22222222-2222-4222-8222-222222222222",
 };
 
@@ -72,18 +71,23 @@ describe("Admin schedule workspace route", () => {
       new Request("http://localhost/api/admin/schedules?unexpected=true"),
     );
     const malformed = await GET(
-      new Request("http://localhost/api/admin/schedules?cycleId=bad"),
+      new Request("http://localhost/api/admin/schedules?planId=bad"),
+    );
+    const retiredCycle = await GET(
+      new Request(
+        "http://localhost/api/admin/schedules?cycleId=11111111-1111-4111-8111-111111111111",
+      ),
     );
 
     expect(unknown.status).toBe(400);
     expect(malformed.status).toBe(400);
+    expect(retiredCycle.status).toBe(400);
     expect(mocks.getScheduleWorkspace).not.toHaveBeenCalled();
   });
 
   it("returns the bounded workspace with the authenticated request context", async () => {
     const database = {};
     const workspace = {
-      currentCycle: { id: ids.cycleId, status: "OPEN" },
       plans: [],
       selectedPlan: null,
       assignments: [],
@@ -98,7 +102,7 @@ describe("Admin schedule workspace route", () => {
 
     const response = await GET(
       new Request(
-        `http://localhost/api/admin/schedules?cycleId=${ids.cycleId}&planId=${ids.planId}&date=2027-02-15`,
+        `http://localhost/api/admin/schedules?planId=${ids.planId}&date=2027-02-15`,
         { headers: { "x-request-id": "schedule-read-1" } },
       ),
     );
@@ -108,7 +112,7 @@ describe("Admin schedule workspace route", () => {
     await expect(response.json()).resolves.toEqual(workspace);
     expect(mocks.getScheduleWorkspace).toHaveBeenCalledWith(
       database,
-      { cycleId: ids.cycleId, planId: ids.planId, date: "2027-02-15" },
+      { planId: ids.planId, date: "2027-02-15" },
       {
         actorId: admin.id,
         requestId: "schedule-read-1",
@@ -117,22 +121,22 @@ describe("Admin schedule workspace route", () => {
     );
   });
 
-  it("maps missing open-cycle state without exposing service details", async () => {
+  it("maps a plan outside the active period without exposing service details", async () => {
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getScheduleWorkspace.mockRejectedValue(
       new ScheduleServiceError(
-        SCHEDULE_ERROR_CODES.openCycleRequired,
-        "private cycle detail",
+        SCHEDULE_ERROR_CODES.planNotFound,
+        "private plan detail",
       ),
     );
 
     const response = await GET(
-      new Request("http://localhost/api/admin/schedules"),
+      new Request(`http://localhost/api/admin/schedules?planId=${ids.planId}`),
     );
 
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(404);
     await expect(response.json()).resolves.toEqual({
-      error: SCHEDULE_ERROR_CODES.openCycleRequired,
+      error: SCHEDULE_ERROR_CODES.planNotFound,
     });
   });
 });

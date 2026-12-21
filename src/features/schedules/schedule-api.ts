@@ -37,14 +37,10 @@ const conflictCodes: ScheduleServiceErrorCode[] = [
   SCHEDULE_ERROR_CODES.assignmentConflict,
   SCHEDULE_ERROR_CODES.assignmentDateOutsidePlan,
   SCHEDULE_ERROR_CODES.cycleNotOpen,
-  SCHEDULE_ERROR_CODES.dateOutsideCycle,
   SCHEDULE_ERROR_CODES.inactiveTutor,
-  SCHEDULE_ERROR_CODES.openCycleRequired,
-  SCHEDULE_ERROR_CODES.planValidityOutsideCycle,
   SCHEDULE_ERROR_CODES.regularPlanConflict,
   SCHEDULE_ERROR_CODES.specialPlanOverlap,
   SCHEDULE_ERROR_CODES.statusAlreadySet,
-  SCHEDULE_ERROR_CODES.tutorNotInCycle,
 ];
 
 const validationCodes: ScheduleServiceErrorCode[] = [

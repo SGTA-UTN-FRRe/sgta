@@ -1,4 +1,3 @@
-import type { SafeAdministrativeCycle } from "@/features/cycles/cycle-service";
 import type { SafeHourMovement } from "./hour-service";
 import type { HoursStateDetail } from "./hours-screen-types";
 import type { MovementHistoryScreenState } from "./movement-history-screen";
@@ -32,41 +31,33 @@ export const defaultStateDetails: Partial<
   Record<MovementHistoryScreenState, HoursStateDetail>
 > = {
   empty: {
-    description: "Los movimientos registrados en el ciclo seleccionado aparecerán aquí.",
+    description: "Los movimientos registrados en el período seleccionado aparecerán aquí.",
     title: "Todavía no hay movimientos",
   },
   error: {
     actionHref: movementHistoryHref(),
     actionLabel: "Reintentar",
     description:
-      "Reintentar para volver a consultar el historial del ciclo.",
+      "Reintentar para volver a consultar el historial del período.",
     title: "No se pudo cargar el historial",
   },
   loading: {
-    description: "Consultando los movimientos del ciclo…",
+    description: "Consultando los movimientos del período…",
     title: "Cargando movimientos",
   },
   "search-empty": {
     description: "Probar con otro filtro o limpiar la búsqueda actual.",
     title: "No encontramos movimientos",
   },
-  "required-action": {
-    actionHref: "/admin/settings",
-    actionLabel: "Configurar ciclo",
-    description:
-      "Crear un ciclo administrativo para consultar movimientos de horas.",
-    title: "Configurar un ciclo para consultar movimientos",
-  },
 };
 
 export const hoursErrorMessages: Record<string, string> = {
-  cycle_not_found: "El ciclo seleccionado ya no está disponible.",
-  cycle_not_open: "El ciclo ya no está abierto para crear una reversión.",
+  cycle_not_found: "El período seleccionado ya no está disponible.",
+  cycle_not_open: "El movimiento pertenece a un período cerrado y no puede revertirse.",
   forbidden: "La cuenta no tiene permisos para corregir movimientos de horas.",
   internal_server_error: "No se pudo completar la operación. Intentar nuevamente.",
   movement_already_reversed: "El movimiento ya tiene una reversión registrada.",
   movement_not_found: "El movimiento ya no está disponible en el historial.",
-  open_cycle_required: "Abrir un ciclo administrativo antes de consultar movimientos.",
   reversal_target_invalid: "Las reversiones no pueden encadenarse sobre otra reversión.",
   unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",
 };
@@ -146,9 +137,22 @@ export function formatOrigin(movement: SafeHourMovement) {
     : formatActivityKind(movement.origin.kind);
 }
 
-export function formatCycleStatus(status: SafeAdministrativeCycle["status"]) {
-  return status === "OPEN" ? "Abierto" : "Cerrado";
+const activePeriodLabel = "Período actual";
+
+/** Period line of a movement: the active period, or its cycle with its status. */
+export function formatMovementPeriod(cycle: SafeHourMovement["cycle"]) {
+  if (cycle === null) {
+    return activePeriodLabel;
+  }
+
+  return `${cycle.name} · ${cycle.status === "OPEN" ? "Abierto" : "Cerrado"}`;
 }
+
+export function formatClosedPeriodLabel(name: string) {
+  return `${name} (Cerrado)`;
+}
+
+export { activePeriodLabel };
 
 export function normalizeSearch(value: string) {
   return value

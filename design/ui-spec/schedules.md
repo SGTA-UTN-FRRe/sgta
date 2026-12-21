@@ -9,13 +9,13 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 ## Content order
 
 1. **Page header.** Title `Horarios`, description `Planificar guardias regulares y períodos especiales.`, the primary action `Agregar asignación`, and the quiet secondary actions `Nuevo plan` and `Archivo de planes`. The actions sit below the title until Wide.
-2. **Plan bar.** One compact region: `Seleccionar plan` with a single-selection pill group labeled `Planes de horario` (each pill shows the plan name and kind; validity is its tooltip), the quiet `Archivar plan` at the end of the row, and a second row with the `Activo` or `Inactivo` status badge, the `Regular` or `Especial` badge, and inline `Vigencia` (`dd/mm/aaaa — dd/mm/aaaa`), `Ciclo vigente`, and `Fecha de referencia`. The selected plan's name is the region's (visually hidden) heading.
+2. **Plan bar.** One compact region: `Seleccionar plan` with a single-selection pill group labeled `Planes de horario` (each pill shows the plan name and kind; validity is its tooltip), the quiet `Archivar plan` at the end of the row, and a second row with the `Activo` or `Inactivo` status badge, the `Regular` or `Especial` badge, and inline `Vigencia` (`dd/mm/aaaa — dd/mm/aaaa`) and `Fecha de referencia`. The selected plan's name is the region's (visually hidden) heading.
 3. **Conflict notice** when conflicts exist (see States).
 4. **Calendar toolbar.** The view switch `Vista del calendario` (`Matriz` or `Bloques`) and, in Matriz, the coverage summary at the end of the row.
 5. **Career legend filter.** `Carreras`, one toggle per career in the selected plan's assignments.
 6. **Calendar:** the weekly matrix or the block grid in Medium and Wide; in Compact, the day selector followed by the selected day's matrix or list.
 
-The reference date defaults to today in Argentina, clamped to the open cycle.
+The reference date defaults to today in Argentina.
 
 ## Days and range
 
@@ -87,7 +87,7 @@ Horarios                    [Nuevo plan] [Archivo de planes] [Agregar asignació
 Planificar guardias regulares y períodos especiales.
 
 Seleccionar plan (Regular 2027 · Regular) (Mesas de julio · Especial)   [Archivar plan]
-[Activo] [Regular]  Vigencia 02/03 — 31/07/2027  Ciclo vigente 2027  Fecha de referencia 02/03/2027
+[Activo] [Regular]  Vigencia 02/03 — 31/07/2027  Fecha de referencia 02/03/2027
 
 (Matriz|Bloques)                                  ○ 3 con un solo presencial
 Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
@@ -110,12 +110,11 @@ Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 | State ID | Setup or fixture | Ready when | Differs from System states | Recovery |
 | --- | --- | --- | --- | --- |
 | populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at the `schedules` path in `tests/screenshots/routes.ts`. | The `Matriz semanal` table is visible, or `Matriz del día` in Compact. | Plan bar, calendar toolbar, career legend, and the matrix (or blocks), or the Compact day views. | None |
-| loading | Navigate to `/admin/schedules`, or select another plan, and hold the response. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, error, and required-action states". | A `status` named `Cargando horarios` has `aria-busy="true"`. | A skeleton that preserves the header, plan, and calendar regions, announced as `Cargando horarios` with `Estamos preparando el plan y sus asignaciones.` | None |
-| required-action | No administrative cycle is open. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, error, and required-action states". | `Abrir un ciclo para gestionar horarios` is visible. | No open cycle: `Abrir un ciclo para gestionar horarios` with `Abrir un ciclo administrativo para comenzar a organizar las guardias.` and `Configurar ciclo` linking to `/admin/settings`; the header action becomes the same link. | `Configurar ciclo` opens Configuración to open a cycle. |
-| no-plan | An open cycle without active plans. `schedules-screen.test.tsx` renders it without any plan in "creates a plan through the API from the no-plan state". | `No hay un plan de horario activo` is visible. | `No hay un plan de horario activo` with `Crear o activar un plan para comenzar a organizar las guardias.` and `Crear plan`. When archived plans exist the description is `No hay planes activos en este ciclo. Crear un plan nuevo o reactivar uno desde Archivo de planes.` and `Archivo de planes` is offered too. The header action becomes `Crear plan`. | `Crear plan`, or `Reactivar plan` in `Archivo de planes`. |
-| empty-plan | The selected active plan has no active assignments. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, error, and required-action states". | `Este horario todavía no tiene asignaciones.` is visible. | `Este horario todavía no tiene asignaciones.` with `Agregar una asignación para comenzar a organizar las guardias.`; the header's `Agregar asignación` is the action. | `Agregar asignación` creates the first assignment. |
+| loading | Navigate to `/admin/schedules`, or select another plan, and hold the response. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, and error states". | A `status` named `Cargando horarios` has `aria-busy="true"`. | A skeleton that preserves the header, plan, and calendar regions, announced as `Cargando horarios` with `Estamos preparando el plan y sus asignaciones.` | None |
+| no-plan | The active period has no active plans. `schedules-screen.test.tsx` renders it without any plan in "creates a plan through the API from the no-plan state". | `No hay un plan de horario activo` is visible. | `No hay un plan de horario activo` with `Crear o activar un plan para comenzar a organizar las guardias.` and `Crear plan`. When archived plans exist the description is `No hay planes activos. Crear un plan nuevo o reactivar uno desde Archivo de planes.` and `Archivo de planes` is offered too. The header action becomes `Crear plan`. | `Crear plan`, or `Reactivar plan` in `Archivo de planes`. |
+| empty-plan | The selected active plan has no active assignments. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, and error states". | `Este horario todavía no tiene asignaciones.` is visible. | `Este horario todavía no tiene asignaciones.` with `Agregar una asignación para comenzar a organizar las guardias.`; the header's `Agregar asignación` is the action. | `Agregar asignación` creates the first assignment. |
 | conflict | The workspace reports overlapping assignments in the selected plan. `schedules-screen.test.tsx` renders it in "names conflicting assignments and opens the first one for review". | An alert reads `Hay asignaciones superpuestas`. | A compact inline notice `Hay asignaciones superpuestas` naming each conflicting pair by Tutor, day, and time, with `Revisar conflicto`, which opens the first conflicting assignment. Conflicting chips and blocks show their cue. | `Revisar conflicto`, then change or delete the assignment. |
-| error | The workspace read fails. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, error, and required-action states". | An alert reads `No se pudo cargar el horario`. | `No se pudo cargar el horario` with `Reintentar para volver a consultar el plan seleccionado.` and `Reintentar`. Save errors stay inside the open sheet or dialog with valid input preserved. | `Reintentar` reads the schedule again. |
+| error | The workspace read fails. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, and error states". | An alert reads `No se pudo cargar el horario`. | `No se pudo cargar el horario` with `Reintentar para volver a consultar el plan seleccionado.` and `Reintentar`. Save errors stay inside the open sheet or dialog with valid input preserved. | `Reintentar` reads the schedule again. |
 | success | Save an assignment. `tests/e2e/admin-scheduling-journey.spec.ts` does it in "switches plans and edits a schedule assignment". | `Cambios guardados` is visible in the `Notificaciones` region. | A toast titled `Cambios guardados` with the operation's message; the calendar updates without losing the selected plan. | None |
 
 ## Copy
@@ -126,7 +125,7 @@ Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 | Description | Planificar guardias regulares y períodos especiales. |
 | Primary action | Agregar asignación |
 | Secondary actions | Nuevo plan; Archivo de planes; Archivar plan |
-| Plan bar | Seleccionar plan (group name `Planes de horario`); Ciclo vigente; Vigencia; Fecha de referencia; Activo; Inactivo; Regular; Especial |
+| Plan bar | Seleccionar plan (group name `Planes de horario`); Vigencia; Fecha de referencia; Activo; Inactivo; Regular; Especial |
 | Calendar toolbar | Vista del calendario; Matriz; Bloques |
 | Matrix | Matriz semanal; Matriz del día; Horario; Sin guardias asignadas; Sin cobertura |
 | Coverage | Un solo tutor presencial; Sin tutores presenciales; `<n>` franja(s) sin presencial; `<n>` con un solo presencial; Cobertura presencial completa |
@@ -148,16 +147,16 @@ A right `Sheet`, full height in Compact.
 - `Resumen de asignación` summarizes the entry, including its modality, followed by `La validación del servidor conserva la vigencia, elegibilidad y conflictos del plan.`
 - Footer: `Cancelar` and `Guardar asignación` (`Guardando...` while pending); in edit mode a secondary destructive `Eliminar asignación` sits at the leading edge.
 - Validation copy: `Completar tutor y horario para continuar.`, `Seleccionar un día de la semana válido.`, `Seleccionar una fecha para la asignación.`, `El fin debe ser posterior al inicio y pertenecer al día.`, and `Revisar los datos ingresados antes de guardar.`
-- Server errors shown in the sheet: `La asignación se superpone con otra guardia del mismo tutor.`, `La fecha de la asignación debe pertenecer a la vigencia del plan.`, `La fecha debe pertenecer al ciclo administrativo vigente.`, `El tutor seleccionado no pertenece al ciclo vigente.`, `El tutor seleccionado ya no está activo.`, `La asignación ya no está disponible. Actualizar el horario e intentar nuevamente.`, `El registro ya tiene el estado solicitado.`, `La sesión expiró. Volver a iniciar sesión para continuar.`, and `No se pudo guardar el cambio. Intentar nuevamente.`
+- Server errors shown in the sheet: `La asignación se superpone con otra guardia del mismo tutor.`, `La fecha de la asignación debe pertenecer a la vigencia del plan.`, `El tutor seleccionado ya no está activo.`, `El plan pertenece a un período cerrado y sólo puede consultarse.`, `La asignación ya no está disponible. Actualizar el horario e intentar nuevamente.`, `El registro ya tiene el estado solicitado.`, `La sesión expiró. Volver a iniciar sesión para continuar.`, and `No se pudo guardar el cambio. Intentar nuevamente.`
 
 ### New plan dialog
 
 A `Dialog` titled `Crear plan de horario` opened by `Nuevo plan` or `Crear plan`.
 
-- Fields: `Nombre`, `Tipo de plan` (`Regular` or `Especial`), `Desde`, and `Hasta`, bounded by the current cycle.
+- Fields: `Nombre`, `Tipo de plan` (`Regular` or `Especial`), `Desde`, and `Hasta`. `Desde` defaults to the reference date and `Hasta` starts empty; no cycle bounds the dates. The description reads `Definir el nombre, el tipo y la vigencia del plan.`
 - Actions: `Cancelar` and `Guardar plan` (`Guardando...` while pending).
 - Validation copy: `Completar nombre y vigencia para continuar.` and `La fecha final debe ser posterior o igual a la fecha inicial.`
-- Server errors: `La vigencia del plan debe estar contenida en el ciclo administrativo.`, `La vigencia del plan especial se superpone con otro plan especial activo.`, `Ya existe otro plan regular activo para este ciclo.`, `El ciclo seleccionado ya no está abierto.`, and `El plan ya no está disponible. Actualizar el horario e intentar nuevamente.`
+- Server errors: `La vigencia del plan especial se superpone con otro plan especial activo.`, `Ya existe otro plan regular activo.`, `El plan pertenece a un período cerrado y sólo puede consultarse.`, and `El plan ya no está disponible. Actualizar el horario e intentar nuevamente.`
 
 ### Plan archive sheet
 
@@ -177,16 +176,16 @@ The shared confirmation dialog, opened by `Archivar plan`.
 
 ## Plan rules
 
-For the first release, the scheduling scope is the active AdministrativeCycle for the Tutorías area. Within that cycle:
+The scheduling scope is the active period for the Tutorías area: plans without a cycle and plans of a cycle that is still open. Plans of a closed cycle are history; they leave the active period and reject every change. Within the active period:
 
-- the regular plan remains intact;
+- at most one regular plan is active, and it remains intact;
 - a special plan becomes effective only during its validity;
 - at most one active special plan may be effective for any calendar date, so overlapping active special plans are prohibited;
 - when no special plan applies to a date, the regular plan is effective.
 
-Assignment validation: the end is after the start, the Tutor is eligible and active for the cycle, the date lies within the plan's validity, the modality is `Presencial` or `Virtual`, overlap and conflict rules hold, and no recurrence is impossible. A failure preserves valid values and the conflict message identifies what conflicts.
+Assignment validation: the end is after the start, the Tutor is active, the date lies within the plan's validity, the modality is `Presencial` or `Virtual`, overlap and conflict rules hold, and no recurrence is impossible. A failure preserves valid values and the conflict message identifies what conflicts.
 
-Regular plans belong to the cycle on purpose: each semester sets the habitual recurring schedule, weekly adjustments apply on top of it during the semester, and the next semester may set a new one. Planning and the hour-accounting closing share the cycle period but remain separate responsibilities.
+Each semester may set a new regular plan as its habitual recurring schedule, with weekly adjustments applied on top of it as special plans. Planning does not depend on an administrative cycle; closing a cycle only freezes the plans that belonged to it.
 
 ## Drag and resize
 

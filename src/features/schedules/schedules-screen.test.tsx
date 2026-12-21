@@ -1,4 +1,4 @@
-import { render, screen, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, waitForElementToBeRemoved, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -13,17 +13,9 @@ const mocks = vi.hoisted(() => ({ toastSuccess: vi.fn() }));
 
 vi.mock("sonner", () => ({ toast: { success: mocks.toastSuccess } }));
 
-const cycle = {
-  endDate: "2026-11-27",
-  id: "11111111-1111-4111-8111-111111111111",
-  name: "Segundo cuatrimestre 2026",
-  startDate: "2026-08-03",
-  status: "OPEN" as const,
-};
-
 const regularPlan: SafeSchedulePlan = {
   createdAt: "2026-08-01T12:00:00.000Z",
-  cycleId: cycle.id,
+  cycleId: null,
   id: "22222222-2222-4222-8222-222222222222",
   kind: "REGULAR",
   name: "Regular · Segundo cuatrimestre",
@@ -35,7 +27,7 @@ const regularPlan: SafeSchedulePlan = {
 
 const specialPlan: SafeSchedulePlan = {
   createdAt: "2026-08-01T12:00:00.000Z",
-  cycleId: cycle.id,
+  cycleId: null,
   id: "33333333-3333-4333-8333-333333333333",
   kind: "SPECIAL",
   name: "Especial · Mesas de examen",
@@ -113,7 +105,6 @@ function createWorkspace(
   overrides: Partial<SafeScheduleWorkspace> = {},
 ): SafeScheduleWorkspace {
   return {
-    currentCycle: cycle,
     effective: {
       date: "2026-09-14",
     },
@@ -167,7 +158,7 @@ describe("SchedulesScreen", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Horarios" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: regularPlan.name })).toBeInTheDocument();
-    expect(screen.getByText(cycle.name)).toBeInTheDocument();
+    expect(screen.queryByText("Ciclo vigente")).not.toBeInTheDocument();
     expect(screen.getByText("Fecha de referencia")).toBeInTheDocument();
     expect(screen.getByText("14/09/2026")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Agregar asignación" })).toBeInTheDocument();
@@ -404,7 +395,7 @@ describe("SchedulesScreen", () => {
     });
     const fetchMock = installFetch(async (input) => {
       const url = new URL(String(input), "http://localhost");
-      expect(url.searchParams.get("cycleId")).toBe(cycle.id);
+      expect(url.searchParams.has("cycleId")).toBe(false);
       expect(url.searchParams.get("planId")).toBe(activeSpecialPlan.id);
       return jsonResponse(specialWorkspace);
     });
@@ -620,10 +611,12 @@ describe("SchedulesScreen", () => {
     const fetchMock = installFetch(async (input, init) => {
       if (init?.method === "POST") {
         expect(String(input)).toBe("/api/admin/schedules/plans");
-        expect(JSON.parse(String(init.body))).toMatchObject({
-          cycleId: cycle.id,
+        expect(JSON.parse(String(init.body))).toEqual({
           kind: "SPECIAL",
           name: createdPlan.name,
+          status: "ACTIVE",
+          validFrom: "2026-09-14",
+          validTo: "2026-10-02",
         });
         return jsonResponse({ plan: createdPlan }, 201);
       }
@@ -637,6 +630,11 @@ describe("SchedulesScreen", () => {
     // Paste the name in one input event; typing it key by key re-renders the workspace per character.
     await user.click(within(editor).getByLabelText("Nombre"));
     await user.paste(createdPlan.name);
+    // Without a cycle the validity starts at the reference date and has no bounds.
+    expect(within(editor).getByLabelText("Desde")).toHaveValue("2026-09-14");
+    expect(within(editor).getByLabelText("Hasta")).toHaveValue("");
+    expect(within(editor).getByLabelText("Hasta")).not.toHaveAttribute("min");
+    fireEvent.change(within(editor).getByLabelText("Hasta"), { target: { value: "2026-10-02" } });
     await Promise.all([
       waitForElementToBeRemoved(editor),
       user.click(within(editor).getByRole("button", { name: "Guardar plan" })),
@@ -675,7 +673,7 @@ describe("SchedulesScreen", () => {
     expect(screen.getByRole("dialog", { name: "Editar asignación" })).toBeInTheDocument();
   });
 
-  it("exposes loading, empty, no-plan, error, and required-action states", () => {
+  it("exposes loading, empty, no-plan, and error states", () => {
     const { rerender } = render(<SchedulesScreen state="loading" workspace={workspace} />);
     expect(screen.getByRole("status", { name: "Cargando horarios" })).toHaveTextContent(
       "Estamos preparando el plan y sus asignaciones.",
@@ -694,19 +692,14 @@ describe("SchedulesScreen", () => {
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent(
-      "No hay planes activos en este ciclo. Crear un plan nuevo o reactivar uno desde Archivo de planes.",
+      "No hay planes activos. Crear un plan nuevo o reactivar uno desde Archivo de planes.",
     );
     expect(screen.getAllByRole("button", { name: "Archivo de planes" })).toHaveLength(2);
 
     rerender(<SchedulesScreen key="error" state="error" workspace={null} />);
     expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar el horario");
     expect(screen.getByRole("link", { name: "Reintentar" })).toHaveAttribute("href", "/admin/schedules");
-
-    rerender(<SchedulesScreen key="required-action" state="required-action" workspace={null} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Abrir un ciclo para gestionar horarios");
-    for (const link of screen.getAllByRole("link", { name: "Configurar ciclo" })) {
-      expect(link).toHaveAttribute("href", "/admin/settings");
-    }
+    expect(screen.queryByRole("link", { name: "Configurar ciclo" })).not.toBeInTheDocument();
   });
 
   it("only lists active plans in the plan selector", () => {

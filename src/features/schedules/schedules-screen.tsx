@@ -85,12 +85,10 @@ export function SchedulesScreen({
   );
   const loadWorkspace = useCallback(
     async (planId?: string) => {
-      if (!workspace) {
-        throw new ScheduleRequestError("open_cycle_required", 409);
+      const params = new URLSearchParams();
+      if (workspace) {
+        params.set("date", workspace.requestedDate ?? workspace.effective.date);
       }
-
-      const params = new URLSearchParams({ cycleId: workspace.currentCycle.id });
-      params.set("date", workspace.requestedDate ?? workspace.effective.date);
       if (planId) {
         params.set("planId", planId);
       }
@@ -213,15 +211,11 @@ export function SchedulesScreen({
 
   const savePlan = useCallback(
     async (draft: PlanDraft) => {
-      if (!workspace) {
-        throw new ScheduleRequestError("open_cycle_required", 409);
-      }
-
       setIsMutating(true);
 
       try {
         const response = await requestJson<{ plan: SafeSchedulePlan }>("/api/admin/schedules/plans", {
-          body: JSON.stringify({ ...draft, cycleId: workspace.currentCycle.id, status: "ACTIVE" }),
+          body: JSON.stringify({ ...draft, status: "ACTIVE" }),
           method: "POST",
         });
         await refreshWorkspace(response.plan.id);
@@ -233,7 +227,7 @@ export function SchedulesScreen({
         setIsMutating(false);
       }
     },
-    [refreshWorkspace, workspace],
+    [refreshWorkspace],
   );
 
   const saveAssignment = useCallback(
@@ -375,13 +369,7 @@ export function SchedulesScreen({
     notifySaved("El plan fue archivado correctamente.");
   }, [refreshWorkspace, selectedPlan]);
 
-  const requiresCycle = viewState === "required-action" || (viewState !== "error" && !workspace);
   const hasNoPlan = workspace !== null && activePlans.length === 0;
-  const configureCycleLink = (
-    <Link className={buttonVariants()} href="/admin/settings">
-      Configurar ciclo
-    </Link>
-  );
   const archiveButton = (
     <Button
       disabled={isMutating}
@@ -397,9 +385,7 @@ export function SchedulesScreen({
   let headerAction = null;
   let headerSecondaryActions = null;
 
-  if (requiresCycle) {
-    headerAction = configureCycleLink;
-  } else if (hasNoPlan) {
+  if (hasNoPlan) {
     headerAction = (
       <Button disabled={isMutating} onClick={(event) => openPlanDialog(event.currentTarget)} type="button">
         <Plus aria-hidden="true" />
@@ -462,15 +448,6 @@ export function SchedulesScreen({
           />
         )}
 
-        {requiresCycle && (
-          <SystemState
-            action={configureCycleLink}
-            description="Abrir un ciclo administrativo para comenzar a organizar las guardias."
-            title="Abrir un ciclo para gestionar horarios"
-            variant="required-action"
-          />
-        )}
-
         {hasNoPlan && (
           <SystemState
             action={
@@ -487,7 +464,7 @@ export function SchedulesScreen({
             }
             description={
               archivedPlans.length > 0
-                ? "No hay planes activos en este ciclo. Crear un plan nuevo o reactivar uno desde Archivo de planes."
+                ? "No hay planes activos. Crear un plan nuevo o reactivar uno desde Archivo de planes."
                 : "Crear o activar un plan para comenzar a organizar las guardias."
             }
             title="No hay un plan de horario activo"
@@ -551,7 +528,7 @@ export function SchedulesScreen({
       {workspace && (
         <>
           <PlanEditorDialog
-            cycle={workspace.currentCycle}
+            defaultValidFrom={workspace.effective.date}
             onCloseAutoFocus={restorePlanDialogFocus}
             onOpenChange={setIsPlanDialogOpen}
             onSave={savePlan}
@@ -559,7 +536,6 @@ export function SchedulesScreen({
           />
           <PlansArchiveSheet
             archivedPlans={archivedPlans}
-            cycle={workspace.currentCycle}
             error={archiveError}
             isMutating={isMutating}
             onCloseAutoFocus={restoreArchiveSheetFocus}

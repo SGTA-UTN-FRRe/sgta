@@ -296,7 +296,7 @@ it("preserves populated ledger history and reversal capability across the remova
         id: ids.absenceCategory, name: "Inasistencia", status: "ACTIVE",
       }));
 
-      expect(await listHourBalances(db, ids.cycle)).toEqual([
+      expect(await listHourBalances(db, { kind: "cycle", cycleId: ids.cycle })).toEqual([
         expect.objectContaining({ tutor: expect.objectContaining({ id: ids.tutor }), signedBalanceMinutes: 30 }),
       ]);
       const history = await listHourMovements(db, { cycleId: ids.cycle });
@@ -318,7 +318,7 @@ it("preserves populated ledger history and reversal capability across the remova
       category: { id: ids.absenceCategory }, actor: { id: ids.admin },
     });
     expect(await signedBalance(pool)).toBe(90);
-    expect(await listHourBalances(db, ids.cycle)).toEqual([
+    expect(await listHourBalances(db, { kind: "cycle", cycleId: ids.cycle })).toEqual([
       expect.objectContaining({ signedBalanceMinutes: 90 }),
     ]);
     const afterReversal = await retainedHistory(pool);
