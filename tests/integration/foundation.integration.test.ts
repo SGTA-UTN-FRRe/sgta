@@ -64,7 +64,7 @@ describe("PostgreSQL foundation integration", () => {
         SELECT table_name
         FROM information_schema.tables
         WHERE table_schema = 'public'
-          AND table_name IN ('user', 'session', 'account', 'verification', 'administrative_cycle', 'audit_event', 'career', 'subject', 'scholarship_reference', 'tutor', 'tutor_subject', 'tutor_cycle_membership', 'schedule_plan', 'schedule_assignment', 'hour_category', 'activity', 'hour_movement', 'consultation_import_run', 'consultation_staging', 'consultation', 'consultation_duplicate_candidate')
+          AND table_name IN ('user', 'session', 'account', 'verification', 'administrative_cycle', 'audit_event', 'career', 'subject', 'scholarship_reference', 'tutor', 'tutor_subject', 'tutor_cycle_membership', 'tutor_scholarship_reference', 'schedule_plan', 'schedule_assignment', 'hour_category', 'activity', 'hour_movement', 'consultation_import_run', 'consultation_staging', 'consultation', 'consultation_duplicate_candidate')
         ORDER BY table_name
       `),
     );
@@ -115,6 +115,7 @@ describe("PostgreSQL foundation integration", () => {
             'schedule_assignment_plan_status_idx',
             'schedule_assignment_tutor_status_idx',
             'schedule_plan_active_regular_unique',
+            'schedule_plan_active_regular_unscoped_unique',
             'schedule_plan_cycle_status_idx',
             'schedule_plan_cycle_validity_idx',
             'subject_career_normalized_name_unique',
@@ -124,6 +125,7 @@ describe("PostgreSQL foundation integration", () => {
             'tutor_status_idx',
             'tutor_cycle_membership_cycle_idx',
             'tutor_cycle_membership_scholarship_reference_idx',
+            'tutor_scholarship_reference_ref_idx',
             'tutor_subject_subject_idx'
           )
         ORDER BY indexname
@@ -153,6 +155,8 @@ describe("PostgreSQL foundation integration", () => {
             'tutor_cycle_membership_tutor_id_tutor_id_fk',
             'tutor_cycle_membership_cycle_id_administrative_cycle_id_fk',
             'tutor_cycle_membership_scholarship_reference_id_scholarship_reference_id_fk',
+            'tutor_scholarship_reference_tutor_id_tutor_id_fk',
+            'tutor_scholarship_reference_scholarship_reference_id_scholarship_reference_id_fk',
             'tutor_subject_tutor_id_tutor_id_fk',
             'tutor_subject_subject_id_subject_id_fk'
           )
@@ -254,11 +258,12 @@ describe("PostgreSQL foundation integration", () => {
       "subject",
       "tutor",
       "tutor_cycle_membership",
+      "tutor_scholarship_reference",
       "tutor_subject",
       "user",
       "verification",
     ]);
-    expect(migrations[0]?.migration_count).toBe("17");
+    expect(migrations[0]?.migration_count).toBe("18");
     expect(enumValues).toEqual([
       { typname: "activity_kind", enumlabel: "MEETING" },
       { typname: "activity_kind", enumlabel: "WORKSHOP" },
@@ -347,6 +352,7 @@ describe("PostgreSQL foundation integration", () => {
       "schedule_assignment_plan_status_idx",
       "schedule_assignment_tutor_status_idx",
       "schedule_plan_active_regular_unique",
+      "schedule_plan_active_regular_unscoped_unique",
       "schedule_plan_cycle_status_idx",
       "schedule_plan_cycle_validity_idx",
       "subject_career_normalized_name_unique",
@@ -355,6 +361,7 @@ describe("PostgreSQL foundation integration", () => {
       "tutor_cycle_membership_scholarship_reference_idx",
       "tutor_institutional_identifier_unique",
       "tutor_primary_career_idx",
+      "tutor_scholarship_reference_ref_idx",
       "tutor_status_idx",
       "tutor_subject_subject_idx",
     ]);
@@ -376,6 +383,10 @@ describe("PostgreSQL foundation integration", () => {
       "tutor_cycle_membership_scholarship_reference_id_scholarship_ref",
       "tutor_cycle_membership_tutor_id_tutor_id_fk",
       "tutor_primary_career_id_career_id_fk",
+      "tutor_scholarship_reference_tutor_id_tutor_id_fk",
+      postgresIdentifier(
+        "tutor_scholarship_reference_scholarship_reference_id_scholarship_reference_id_fk",
+      ),
       "tutor_subject_subject_id_subject_id_fk",
       "tutor_subject_tutor_id_tutor_id_fk",
       "consultation_staging_id_consultation_staging_id_fk",
@@ -456,6 +467,33 @@ describe("PostgreSQL foundation integration", () => {
       "tutor_last_name_not_blank_check",
       "tutor_preferred_display_name_check",
     ].sort());
+    const optionalCycleColumns = getRows<{ table_name: string; is_nullable: string }>(
+      await database.execute(sql`
+        SELECT table_name, is_nullable
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND column_name = 'cycle_id'
+          AND table_name IN ('activity', 'hour_movement', 'schedule_plan', 'tutor_cycle_membership')
+        ORDER BY table_name
+      `),
+    );
+    expect(optionalCycleColumns).toEqual([
+      { table_name: "activity", is_nullable: "YES" },
+      { table_name: "hour_movement", is_nullable: "YES" },
+      { table_name: "schedule_plan", is_nullable: "YES" },
+      { table_name: "tutor_cycle_membership", is_nullable: "NO" },
+    ]);
+    const scholarshipPrimaryKey = getRows<{ conname: string; columns: string }>(
+      await database.execute(sql`
+        SELECT conname, pg_get_constraintdef(oid) AS columns
+        FROM pg_constraint
+        WHERE contype = 'p' AND conrelid = 'tutor_scholarship_reference'::regclass
+      `),
+    );
+    expect(scholarshipPrimaryKey).toEqual([{
+      conname: "tutor_scholarship_reference_pk",
+      columns: "PRIMARY KEY (tutor_id, scholarship_reference_id)",
+    }]);
     expect(getIntegrationConnectionString()).toMatch(
       /^postgres(?:ql)?:\/\/[^/]+\/sgta_integration$/,
     );

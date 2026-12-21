@@ -250,7 +250,7 @@ type CycleRow = TutorSelfServiceCycle;
 
 type PlanRow = {
   id: string;
-  cycleId: string;
+  cycleId: string | null;
   name: string;
   kind: SchedulePlanKind;
   validFrom: string;

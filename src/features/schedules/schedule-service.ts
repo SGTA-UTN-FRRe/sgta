@@ -131,7 +131,7 @@ export type SafeScheduleCycle = {
 
 export type SafeSchedulePlan = {
   id: string;
-  cycleId: string;
+  cycleId: string | null;
   name: string;
   kind: SchedulePlanKind;
   validFrom: string;
@@ -207,7 +207,7 @@ type CycleRow = {
 
 type PlanRow = {
   id: string;
-  cycleId: string;
+  cycleId: string | null;
   name: string;
   kind: SchedulePlanKind;
   validFrom: string;
@@ -216,6 +216,8 @@ type PlanRow = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+type CycleScopedPlanRow = PlanRow & { cycleId: string };
 
 type AssignmentRow = {
   id: string;
@@ -626,12 +628,25 @@ async function requirePlan(
 async function requirePlanForWrite(
   db: MutationDatabase,
   planId: string,
-): Promise<{ plan: PlanRow; cycle: CycleRow }> {
+): Promise<{ plan: CycleScopedPlanRow; cycle: CycleRow }> {
   const initialPlan = await requirePlan(db, planId);
-  const cycle = await requireOpenCycle(db, initialPlan.cycleId, true);
+  const cycleId = requirePlanCycleId(initialPlan);
+  const cycle = await requireOpenCycle(db, cycleId, true);
   const plan = await requirePlan(db, planId);
 
-  return { plan, cycle };
+  return { plan: { ...plan, cycleId }, cycle };
+}
+
+function requirePlanCycleId(plan: PlanRow): string {
+  if (plan.cycleId === null) {
+    throw new ScheduleServiceError(
+      SCHEDULE_ERROR_CODES.cycleNotOpen,
+      "The schedule plan is not linked to an open administrative cycle.",
+      { details: { planId: plan.id } },
+    );
+  }
+
+  return plan.cycleId;
 }
 
 async function findActiveSpecialOverlaps(
@@ -665,7 +680,10 @@ async function findActiveSpecialOverlaps(
 
 async function assertPlanCanBeActive(
   db: SelectDatabase,
-  plan: Pick<PlanRow, "id" | "cycleId" | "kind" | "validFrom" | "validTo">,
+  plan: Pick<
+    CycleScopedPlanRow,
+    "id" | "cycleId" | "kind" | "validFrom" | "validTo"
+  >,
 ) {
   if (plan.kind === "REGULAR") {
     const [activeRegular] = await db

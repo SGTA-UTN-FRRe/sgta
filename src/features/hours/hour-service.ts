@@ -1637,6 +1637,14 @@ export async function reverseHourMovementInTransaction(
     );
   }
 
+  if (original.cycleId === null) {
+    throw new HourServiceError(
+      HOUR_ERROR_CODES.cycleNotOpen,
+      "Hour movements can only be reversed in an open administrative cycle.",
+      { details: { movementId: original.id } },
+    );
+  }
+
   await requireCycleForWrite(db, original.cycleId, { lock: true });
 
   const [existingReversal] = await db

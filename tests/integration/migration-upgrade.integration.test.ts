@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -18,6 +18,52 @@ import {
 } from "@/features/hours/hour-service";
 
 import { getIntegrationConnectionString } from "./setup";
+
+const migrationsFolder = path.resolve("drizzle");
+
+// Copies the committed migrations up to and including `lastIndex` into a temporary folder.
+async function createPartialMigrationsFolder(lastIndex: number) {
+  const folder = await mkdtemp(path.join(tmpdir(), "sgta-legacy-migrations-"));
+  const entries = migrationJournal.entries.filter(({ idx }) => idx <= lastIndex);
+  await mkdir(path.join(folder, "meta"));
+  await writeFile(path.join(folder, "meta", "_journal.json"),
+    JSON.stringify({ ...migrationJournal, entries }));
+  await Promise.all(entries.map(({ tag }) => copyFile(
+    path.join(migrationsFolder, `${tag}.sql`), path.join(folder, `${tag}.sql`),
+  )));
+  return folder;
+}
+
+// Runs `scenario` against a disposable database that is dropped afterwards.
+async function withScratchDatabase(
+  databaseName: string,
+  scenario: (handle: DatabaseHandle) => Promise<void>,
+) {
+  const administrativeUrl = new URL(getIntegrationConnectionString());
+  administrativeUrl.pathname = "/postgres";
+  const administrativePool = new Pool({ connectionString: administrativeUrl.toString() });
+  const scratchUrl = new URL(getIntegrationConnectionString());
+  scratchUrl.pathname = `/${databaseName}`;
+  let handle: DatabaseHandle | undefined;
+  let databaseCreated = false;
+
+  try {
+    await administrativePool.query(`CREATE DATABASE ${databaseName}`);
+    databaseCreated = true;
+    handle = createDatabaseHandle({ connectionString: scratchUrl.toString() });
+    await scenario(handle);
+  } finally {
+    try {
+      await handle?.close();
+    } finally {
+      try {
+        if (databaseCreated) await administrativePool.query(`DROP DATABASE ${databaseName} WITH (FORCE)`);
+      } finally {
+        await administrativePool.end();
+      }
+    }
+  }
+}
 
 function identifier(value: number) {
   return `10000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -191,98 +237,80 @@ async function signedBalance(pool: Pool) {
 }
 
 it("preserves populated ledger history and reversal capability across the removal upgrade", async () => {
-  const migrationsFolder = path.resolve("drizzle");
-  const legacyFolder = await mkdtemp(path.join(tmpdir(), "sgta-legacy-migrations-"));
-  const administrativeUrl = new URL(getIntegrationConnectionString());
-  administrativeUrl.pathname = "/postgres";
-  const administrativePool = new Pool({ connectionString: administrativeUrl.toString() });
-  const upgradeUrl = new URL(getIntegrationConnectionString());
-  upgradeUrl.pathname = "/sgta_migration_upgrade";
-  let handle: DatabaseHandle | undefined;
-  let databaseCreated = false;
+  const legacyFolder = await createPartialMigrationsFolder(10);
 
   try {
-    await administrativePool.query("CREATE DATABASE sgta_migration_upgrade");
-    databaseCreated = true;
-    handle = createDatabaseHandle({ connectionString: upgradeUrl.toString() });
-    const { pool, db } = handle;
-    const entries = migrationJournal.entries.filter(({ idx }) => idx <= 10);
-    await mkdir(path.join(legacyFolder, "meta"));
-    await writeFile(path.join(legacyFolder, "meta", "_journal.json"),
-      JSON.stringify({ ...migrationJournal, entries }));
-    await Promise.all(entries.map(({ tag }) => copyFile(
-      path.join(migrationsFolder, `${tag}.sql`), path.join(legacyFolder, `${tag}.sql`),
-    )));
-    await migrate(db, { migrationsFolder: legacyFolder });
-    await seedHistoricalRecords(pool);
+    await withScratchDatabase("sgta_migration_upgrade", async ({ pool, db }) => {
+      await migrate(db, { migrationsFolder: legacyFolder });
+      await seedHistoricalRecords(pool);
 
-    expect(await signedBalance(pool)).toBe(30);
-    const legacyLinks = await pool.query(
-      `SELECT m.attendance_record_id, a.duty_occurrence_id
-       FROM hour_movement m CROSS JOIN activity a WHERE m.id = $1 AND a.id = $2`,
-      [ids.absenceDebit, ids.activity],
-    );
-    expect(legacyLinks.rows).toEqual([{
-      attendance_record_id: ids.attendance, duty_occurrence_id: ids.recoveryOccurrence,
-    }]);
-    expect((await pool.query("SELECT id FROM duty_occurrence")).rows).toHaveLength(2);
-    expect((await pool.query("SELECT id FROM attendance_record")).rows).toHaveLength(1);
-    const before = await retainedHistory(pool);
-    expect(before.hour_movement).toHaveLength(4);
-    expect(before.activity).toHaveLength(1);
-    expect(before.audit_event).toHaveLength(4);
+      expect(await signedBalance(pool)).toBe(30);
+      const legacyLinks = await pool.query(
+        `SELECT m.attendance_record_id, a.duty_occurrence_id
+         FROM hour_movement m CROSS JOIN activity a WHERE m.id = $1 AND a.id = $2`,
+        [ids.absenceDebit, ids.activity],
+      );
+      expect(legacyLinks.rows).toEqual([{
+        attendance_record_id: ids.attendance, duty_occurrence_id: ids.recoveryOccurrence,
+      }]);
+      expect((await pool.query("SELECT id FROM duty_occurrence")).rows).toHaveLength(2);
+      expect((await pool.query("SELECT id FROM attendance_record")).rows).toHaveLength(1);
+      const before = await retainedHistory(pool);
+      expect(before.hour_movement).toHaveLength(4);
+      expect(before.activity).toHaveLength(1);
+      expect(before.audit_event).toHaveLength(4);
 
-    await migrate(db, { migrationsFolder });
-    // Legacy free-text modality ("Presencial") normalizes to the enum; all other history is unchanged.
-    const upgraded: typeof before = {
-      ...before,
-      schedule_assignment: before.schedule_assignment.map((row) => ({ ...row, modality: "IN_PERSON" })),
-    };
-    const backfilled = (await pool.query("SELECT color FROM career ORDER BY normalized_name, id")).rows;
-    expect(backfilled.map(({ color }) => color)).toEqual(Array.from({ length: 10 }, (_, index) => CAREER_COLORS[index % CAREER_COLORS.length]));
-    expect(await retainedHistory(pool)).toEqual(upgraded);
-    expect(await signedBalance(pool)).toBe(30);
-    await migrate(db, { migrationsFolder });
-    expect(await retainedHistory(pool)).toEqual(upgraded);
-    expect((await pool.query("SELECT color FROM career ORDER BY normalized_name, id")).rows).toEqual(backfilled);
-    expect(await signedBalance(pool)).toBe(30);
+      await migrate(db, { migrationsFolder });
+      // Legacy free-text modality ("Presencial") normalizes to the enum; all other history is unchanged.
+      const upgraded: typeof before = {
+        ...before,
+        schedule_assignment: before.schedule_assignment.map((row) => ({ ...row, modality: "IN_PERSON" })),
+      };
+      const backfilled = (await pool.query("SELECT color FROM career ORDER BY normalized_name, id")).rows;
+      expect(backfilled.map(({ color }) => color)).toEqual(Array.from({ length: 10 }, (_, index) => CAREER_COLORS[index % CAREER_COLORS.length]));
+      expect(await retainedHistory(pool)).toEqual(upgraded);
+      expect(await signedBalance(pool)).toBe(30);
+      await migrate(db, { migrationsFolder });
+      expect(await retainedHistory(pool)).toEqual(upgraded);
+      expect((await pool.query("SELECT color FROM career ORDER BY normalized_name, id")).rows).toEqual(backfilled);
+      expect(await signedBalance(pool)).toBe(30);
 
-    expect((await pool.query(
-      `SELECT table_name FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_name IN ($1, $2)`,
-      ["attendance_record", "duty_occurrence"],
-    )).rows).toEqual([]);
-    expect((await pool.query(
-      `SELECT typname FROM pg_type JOIN pg_namespace ON pg_namespace.oid = pg_type.typnamespace
-       WHERE nspname = 'public' AND typname IN ($1, $2)`,
-      ["attendance_status", "attendance_debit_status"],
-    )).rows).toEqual([]);
-    expect((await pool.query(
-      `SELECT table_name, column_name FROM information_schema.columns
-       WHERE table_schema = 'public' AND
-       ((table_name = 'activity' AND column_name = $1) OR
-        (table_name = 'hour_movement' AND column_name = $2))`,
-      ["duty_occurrence_id", "attendance_record_id"],
-    )).rows).toEqual([]);
-    expect(before.hour_category).toContainEqual(expect.objectContaining({
-      id: ids.absenceCategory, name: "Inasistencia", status: "ACTIVE",
-    }));
+      expect((await pool.query(
+        `SELECT table_name FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_name IN ($1, $2)`,
+        ["attendance_record", "duty_occurrence"],
+      )).rows).toEqual([]);
+      expect((await pool.query(
+        `SELECT typname FROM pg_type JOIN pg_namespace ON pg_namespace.oid = pg_type.typnamespace
+         WHERE nspname = 'public' AND typname IN ($1, $2)`,
+        ["attendance_status", "attendance_debit_status"],
+      )).rows).toEqual([]);
+      expect((await pool.query(
+        `SELECT table_name, column_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND
+         ((table_name = 'activity' AND column_name = $1) OR
+          (table_name = 'hour_movement' AND column_name = $2))`,
+        ["duty_occurrence_id", "attendance_record_id"],
+      )).rows).toEqual([]);
+      expect(before.hour_category).toContainEqual(expect.objectContaining({
+        id: ids.absenceCategory, name: "Inasistencia", status: "ACTIVE",
+      }));
 
-    expect(await listHourBalances(db, ids.cycle)).toEqual([
-      expect.objectContaining({ tutor: expect.objectContaining({ id: ids.tutor }), signedBalanceMinutes: 30 }),
-    ]);
-    const history = await listHourMovements(db, { cycleId: ids.cycle });
-    expect(history.map(({ id }) => id).sort()).toEqual([
-      ids.credit, ids.absenceDebit, ids.reversedDebit, ids.existingReversal,
-    ].sort());
-    expect(history).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: ids.credit, origin: expect.objectContaining({ id: ids.activity, kind: "RECOVERY" }) }),
-      expect.objectContaining({ id: ids.reversedDebit, reversalState: "REVERSED", reversalMovementId: ids.existingReversal }),
-      expect.objectContaining({ id: ids.existingReversal, reversalState: "REVERSAL", reversalOfMovementId: ids.reversedDebit }),
-    ]));
+      expect(await listHourBalances(db, ids.cycle)).toEqual([
+        expect.objectContaining({ tutor: expect.objectContaining({ id: ids.tutor }), signedBalanceMinutes: 30 }),
+      ]);
+      const history = await listHourMovements(db, { cycleId: ids.cycle });
+      expect(history.map(({ id }) => id).sort()).toEqual([
+        ids.credit, ids.absenceDebit, ids.reversedDebit, ids.existingReversal,
+      ].sort());
+      expect(history).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: ids.credit, origin: expect.objectContaining({ id: ids.activity, kind: "RECOVERY" }) }),
+        expect.objectContaining({ id: ids.reversedDebit, reversalState: "REVERSED", reversalMovementId: ids.existingReversal }),
+        expect.objectContaining({ id: ids.existingReversal, reversalState: "REVERSAL", reversalOfMovementId: ids.reversedDebit }),
+      ]));
 
-    const reversed = await reverseHourMovement(db, ids.absenceDebit, {
-      actorId: ids.admin, requestId: "upgrade-reversal",
+      const reversed = await reverseHourMovement(db, ids.absenceDebit, {
+        actorId: ids.admin, requestId: "upgrade-reversal",
     });
     expect(reversed.original).toMatchObject({ id: ids.absenceDebit, reversalState: "REVERSED" });
     expect(reversed.reversal).toMatchObject({
@@ -310,15 +338,211 @@ it("preserves populated ledger history and reversal capability across the remova
       actor_id: ids.admin, action: "hour_movement.reversed", entity_id: reversed.reversal.id,
       request_id: "upgrade-reversal", metadata: expect.objectContaining({ reversalOfMovementId: ids.absenceDebit }),
     }));
+    });
   } finally {
-    try {
-      await handle?.close();
-    } finally {
-      try {
-        if (databaseCreated) await administrativePool.query("DROP DATABASE sgta_migration_upgrade WITH (FORCE)");
-      } finally {
-        await Promise.all([administrativePool.end(), rm(legacyFolder, { recursive: true, force: true })]);
-      }
-    }
+    await rm(legacyFolder, { recursive: true, force: true });
+  }
+});
+
+const scopedIds = {
+  admin: "scoped-upgrade-admin",
+  career: identifier(201),
+  closedCycle: identifier(202),
+  openCycle: identifier(203),
+  firstTutor: identifier(204),
+  secondTutor: identifier(205),
+  firstReference: identifier(206),
+  secondReference: identifier(207),
+  closedPlan: identifier(208),
+  openRegularPlan: identifier(209),
+  archivedSpecialPlan: identifier(210),
+  category: identifier(211),
+  activity: identifier(212),
+  closedCredit: identifier(213),
+  openDebit: identifier(214),
+  reversedDebit: identifier(215),
+  reversal: identifier(216),
+  importRun: identifier(217),
+  staging: identifier(218),
+  consultation: identifier(219),
+};
+const closedTimestamp = "2026-03-02T12:00:00.000Z";
+const openTimestamp = "2027-03-01T12:00:00.000Z";
+
+async function seedCycleScopedRecords(pool: Pool) {
+  await pool.query(
+    `INSERT INTO "user" (id, name, email, email_verified, role, enabled, created_at, updated_at)
+     VALUES ($1, 'Scoped Admin', 'scoped.admin@example.test', true, 'ADMIN', true, $2, $2)`,
+    [scopedIds.admin, closedTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO career (id, name, normalized_name, created_at, updated_at)
+     VALUES ($1, 'Scoped Career', 'scoped career', $2, $2)`,
+    [scopedIds.career, closedTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO scholarship_reference (id, type, normalized_type, created_at, updated_at)
+     VALUES ($1, 'Beca A', 'beca a', $3, $3), ($2, 'Beca B', 'beca b', $3, $3)`,
+    [scopedIds.firstReference, scopedIds.secondReference, closedTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO administrative_cycle (id, name, start_date, end_date, status, created_at, updated_at)
+     VALUES ($1, 'Closed Cycle', '2026-01-01', '2026-12-31', 'CLOSED', $3, $4),
+            ($2, 'Open Cycle', '2027-01-01', '2027-12-31', 'OPEN', $4, $4)`,
+    [scopedIds.closedCycle, scopedIds.openCycle, closedTimestamp, openTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO tutor (id, first_name, last_name, primary_career_id, created_at, updated_at)
+     VALUES ($1, 'First', 'Tutor', $3, $4, $4), ($2, 'Second', 'Tutor', $3, $4, $4)`,
+    [scopedIds.firstTutor, scopedIds.secondTutor, scopedIds.career, closedTimestamp],
+  );
+  // The first Tutor held a different reference in each cycle; the second kept the same one.
+  await pool.query(
+    `INSERT INTO tutor_cycle_membership (tutor_id, cycle_id, scholarship_reference_id, created_at, updated_at)
+     VALUES ($1, $3, $5, $7, $7), ($1, $4, $6, $8, $8),
+            ($2, $3, $5, $7, $7), ($2, $4, $5, $8, $8)`,
+    [scopedIds.firstTutor, scopedIds.secondTutor, scopedIds.closedCycle, scopedIds.openCycle,
+      scopedIds.firstReference, scopedIds.secondReference, closedTimestamp, openTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO schedule_plan (id, cycle_id, name, kind, valid_from, valid_to, status, created_at, updated_at)
+     VALUES ($1, $4, 'Closed regular', 'REGULAR', '2026-01-01', '2026-12-31', 'ACTIVE', $6, $6),
+            ($2, $5, 'Open regular', 'REGULAR', '2027-01-01', '2027-12-31', 'ACTIVE', $7, $7),
+            ($3, $5, 'Archived special', 'SPECIAL', '2027-03-01', '2027-03-31', 'INACTIVE', $7, $7)`,
+    [scopedIds.closedPlan, scopedIds.openRegularPlan, scopedIds.archivedSpecialPlan,
+      scopedIds.closedCycle, scopedIds.openCycle, closedTimestamp, openTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO schedule_assignment
+       (id, plan_id, tutor_id, pattern, weekday, assignment_date, start_minutes, end_minutes, kind, modality, status, created_at, updated_at)
+     VALUES ($1, $4, $7, 'WEEKDAY', 1, NULL, 480, 540, 'DUTY', 'IN_PERSON', 'ACTIVE', $8, $8),
+            ($2, $5, $7, 'WEEKDAY', 2, NULL, 600, 660, 'DUTY', 'VIRTUAL', 'ACTIVE', $9, $9),
+            ($3, $6, $7, 'DATE', NULL, '2027-03-10', 720, 780, 'RECOVERY', 'IN_PERSON', 'INACTIVE', $9, $9)`,
+    [identifier(230), identifier(231), identifier(232), scopedIds.closedPlan,
+      scopedIds.openRegularPlan, scopedIds.archivedSpecialPlan, scopedIds.firstTutor,
+      closedTimestamp, openTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO hour_category (id, name, normalized_name, activity_kind, created_at, updated_at)
+     VALUES ($1, 'Recuperación', 'recuperación', 'RECOVERY', $2, $2)`,
+    [scopedIds.category, closedTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO activity (id, cycle_id, kind, activity_date, duration_minutes, actor_id, created_at)
+     VALUES ($1, $2, 'RECOVERY', '2027-03-10', 60, $3, $4)`,
+    [scopedIds.activity, scopedIds.openCycle, scopedIds.admin, openTimestamp],
+  );
+  const movements = [
+    [scopedIds.closedCredit, scopedIds.closedCycle, "CREDIT", 120, "2026-03-02", null, null, closedTimestamp],
+    [scopedIds.openDebit, scopedIds.openCycle, "DEBIT", 60, "2027-03-01", null, null, openTimestamp],
+    [scopedIds.reversedDebit, scopedIds.openCycle, "DEBIT", 30, "2027-03-05", scopedIds.activity, null, openTimestamp],
+    [scopedIds.reversal, scopedIds.openCycle, "CREDIT", 30, "2027-03-05", null, scopedIds.reversedDebit, openTimestamp],
+  ] as const;
+  for (const [id, cycleId, direction, duration, date, activityId, reversalOf, createdAt] of movements) {
+    await pool.query(
+      `INSERT INTO hour_movement
+         (id, cycle_id, tutor_id, category_id, direction, duration_minutes, movement_date,
+          activity_id, reversal_of_movement_id, actor_id, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, cycleId, scopedIds.firstTutor, scopedIds.category, direction, duration, date,
+        activityId, reversalOf, scopedIds.admin, createdAt],
+    );
+    await pool.query(
+      `INSERT INTO audit_event (actor_id, action, entity_type, entity_id, metadata, created_at)
+       VALUES ($1, $2, 'hour_movement', $3, $4::jsonb, $5)`,
+      [scopedIds.admin, reversalOf === null ? "hour_movement.recorded" : "hour_movement.reversed",
+        id, JSON.stringify({ cycleId }), createdAt],
+    );
+  }
+  await pool.query(
+    `INSERT INTO consultation_import_run (id, actor_id, status, source_spreadsheet_id, source_range, started_at, completed_at)
+     VALUES ($1, $2, 'SUCCEEDED', 'synthetic-sheet', 'A1:Z9', $3, $3)`,
+    [scopedIds.importRun, scopedIds.admin, closedTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO consultation_staging
+       (id, source_spreadsheet_id, source_tab, source_row_key, source_fingerprint, first_seen_run_id, last_seen_run_id,
+        status, classification, reviewed_by, reviewed_at, created_at, updated_at)
+     VALUES ($1, 'synthetic-sheet', 'Respuestas', 'row-1', $2, $3, $3,
+             'CONSOLIDATED', 'GENERAL', $4, $5, $5, $5)`,
+    [scopedIds.staging, "a".repeat(64), scopedIds.importRun, scopedIds.admin, closedTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO consultation
+       (id, staging_id, cycle_id, consultation_date, student_first_name, career_id, tutor_id, classification, created_at, updated_at)
+     VALUES ($1, $2, $3, '2026-03-02', 'Synthetic', $4, $5, 'GENERAL', $6, $6)`,
+    [scopedIds.consultation, scopedIds.staging, scopedIds.closedCycle, scopedIds.career,
+      scopedIds.firstTutor, closedTimestamp],
+  );
+}
+
+async function snapshotTables(pool: Pool, tables: readonly string[]) {
+  const snapshot: Record<string, Record<string, unknown>[]> = {};
+  for (const table of tables) {
+    const result = await pool.query<{ record: Record<string, unknown> }>(
+      `SELECT to_jsonb(retained) AS record FROM "${table}" AS retained ORDER BY 1`,
+    );
+    snapshot[table] = result.rows.map(({ record }) => record);
+  }
+  return snapshot;
+}
+
+async function tutorScholarshipReferences(pool: Pool) {
+  const result = await pool.query<{ tutor_id: string; scholarship_reference_id: string; created_at: Date }>(
+    `SELECT tutor_id, scholarship_reference_id, created_at FROM tutor_scholarship_reference
+     ORDER BY tutor_id, scholarship_reference_id`,
+  );
+  return result.rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() }));
+}
+
+it("keeps cycle-scoped history and backfills tutor scholarship references when cycles become optional", async () => {
+  const cycleRequiredFolder = await createPartialMigrationsFolder(16);
+  const cycleScopedTables = [
+    "administrative_cycle", "tutor_cycle_membership", "schedule_plan", "schedule_assignment",
+    "hour_movement", "activity", "consultation_import_run", "consultation_staging",
+    "consultation", "audit_event",
+  ] as const;
+
+  try {
+    await withScratchDatabase("sgta_optional_cycle_upgrade", async ({ pool, db }) => {
+      await migrate(db, { migrationsFolder: cycleRequiredFolder });
+      await seedCycleScopedRecords(pool);
+      const before = await snapshotTables(pool, cycleScopedTables);
+      expect(before.hour_movement).toHaveLength(4);
+      expect(before.audit_event).toHaveLength(4);
+      expect(before.consultation).toHaveLength(1);
+
+      const expectedReferences = [
+        { tutor_id: scopedIds.firstTutor, scholarship_reference_id: scopedIds.firstReference, created_at: closedTimestamp },
+        { tutor_id: scopedIds.firstTutor, scholarship_reference_id: scopedIds.secondReference, created_at: openTimestamp },
+        { tutor_id: scopedIds.secondTutor, scholarship_reference_id: scopedIds.firstReference, created_at: closedTimestamp },
+      ];
+
+      await migrate(db, { migrationsFolder });
+      expect(await snapshotTables(pool, cycleScopedTables)).toEqual(before);
+      expect(await tutorScholarshipReferences(pool)).toEqual(expectedReferences);
+
+      // A second migrator run is a no-op, and the backfill itself stays idempotent when replayed.
+      await migrate(db, { migrationsFolder });
+      const [latest] = migrationJournal.entries.slice(-1);
+      const latestSql = await readFile(path.join(migrationsFolder, `${latest!.tag}.sql`), "utf8");
+      const backfill = latestSql.split("--> statement-breakpoint").at(-1)!;
+      expect(backfill).toContain(`INSERT INTO "tutor_scholarship_reference"`);
+      await pool.query(backfill);
+      expect(await snapshotTables(pool, cycleScopedTables)).toEqual(before);
+      expect(await tutorScholarshipReferences(pool)).toEqual(expectedReferences);
+
+      // New records may omit the cycle, and a single active regular plan applies to that scope.
+      await pool.query(
+        `INSERT INTO schedule_plan (cycle_id, name, kind, valid_from, valid_to)
+         VALUES (NULL, 'Unscoped regular', 'REGULAR', '2027-04-01', '2027-12-31')`,
+      );
+      await expect(pool.query(
+        `INSERT INTO schedule_plan (cycle_id, name, kind, valid_from, valid_to)
+         VALUES (NULL, 'Second unscoped regular', 'REGULAR', '2027-04-01', '2027-12-31')`,
+      )).rejects.toMatchObject({ code: "23505", constraint: "schedule_plan_active_regular_unscoped_unique" });
+    });
+  } finally {
+    await rm(cycleRequiredFolder, { recursive: true, force: true });
   }
 });
