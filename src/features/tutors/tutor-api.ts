@@ -22,18 +22,15 @@ const notFoundCodes: TutorServiceErrorCode[] = [
   TUTOR_ERROR_CODES.careerNotFound,
   TUTOR_ERROR_CODES.subjectNotFound,
   TUTOR_ERROR_CODES.scholarshipReferenceNotFound,
-  TUTOR_ERROR_CODES.cycleNotFound,
   TUTOR_ERROR_CODES.applicationAccountNotFound,
 ];
 
 const conflictCodes: TutorServiceErrorCode[] = [
-  TUTOR_ERROR_CODES.cycleNotOpen,
   TUTOR_ERROR_CODES.duplicateInstitutionalIdentifier,
   TUTOR_ERROR_CODES.duplicateCareerName,
   TUTOR_ERROR_CODES.duplicateSubjectName,
   TUTOR_ERROR_CODES.duplicateScholarshipReferenceType,
   TUTOR_ERROR_CODES.duplicateSubjectAssignment,
-  TUTOR_ERROR_CODES.duplicateCycleMembership,
   TUTOR_ERROR_CODES.applicationAccountNotTutor,
   TUTOR_ERROR_CODES.applicationAccountDisabled,
   TUTOR_ERROR_CODES.applicationAccountAlreadyLinked,
@@ -48,7 +45,6 @@ const conflictCodes: TutorServiceErrorCode[] = [
 
 const validationCodes: TutorServiceErrorCode[] = [
   TUTOR_ERROR_CODES.validationError,
-  TUTOR_ERROR_CODES.cycleRequiredForMembershipChange,
   TUTOR_ERROR_CODES.invalidStatusTransition,
 ];
 

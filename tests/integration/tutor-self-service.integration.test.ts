@@ -1,8 +1,10 @@
-import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getTutorHours } from "@/app/api/tutor/hours/route";
-import { GET as getTutorSchedule } from "@/app/api/tutor/schedule/route";
+import {
+  GET as getTutorSchedule,
+  POST as postTutorSchedule,
+} from "@/app/api/tutor/schedule/route";
 import { GET as getTutorSummary } from "@/app/api/tutor/summary/route";
 import {
   activity,
@@ -35,6 +37,7 @@ import {
   getTutorSelfServiceHours,
   getTutorSelfServiceSchedule,
   getTutorSelfServiceSummary,
+  TUTOR_SELF_SERVICE_ERROR_CODES,
 } from "@/features/tutor-self-service/tutor-self-service-service";
 import { provisionUser } from "@/auth/provisioning";
 
@@ -62,9 +65,9 @@ beforeEach(async () => {
 });
 
 describe("Tutor self-service integration", () => {
-  it("reads owner-scoped Tutor self-service models without mutation", async () => {
+  it("reads owner-scoped active-period models without cycle membership or mutation", async () => {
     const database = getIntegrationDatabase();
-    const { admin, tutor: firstIdentity } = await seedIdentities();
+    const { admin, tutor: firstIdentity, disabled } = await seedIdentities();
     const { user: secondIdentity } = await provisionUser(
       database,
       {
@@ -113,6 +116,11 @@ describe("Tutor self-service integration", () => {
       },
       auditContext,
     );
+    const secondScholarship = await createScholarshipReference(
+      database,
+      { type: "Another Self-Service Reference" },
+      auditContext,
+    );
     const openCycle = await createAdministrativeCycle(
       database,
       {
@@ -140,8 +148,7 @@ describe("Tutor self-service integration", () => {
         preferredDisplayName: "Ada",
         primaryCareerId: careerRecord.id,
         subjectIds: [firstSubject.id],
-        cycleId: openCycle.id,
-        scholarshipReferenceId: scholarship.id,
+        scholarshipReferenceIds: [scholarship.id, secondScholarship.id],
         applicationEmail: firstIdentity.email,
       },
       auditContext,
@@ -153,7 +160,6 @@ describe("Tutor self-service integration", () => {
         lastName: "Hopper",
         primaryCareerId: careerRecord.id,
         subjectIds: [secondSubject.id],
-        cycleId: openCycle.id,
         applicationEmail: secondIdentity.email,
       },
       auditContext,
@@ -162,7 +168,6 @@ describe("Tutor self-service integration", () => {
     const regularPlan = await createSchedulePlan(
       database,
       {
-        cycleId: openCycle.id,
         name: "Self-Service Regular",
         kind: "REGULAR",
         validFrom: "2027-01-01",
@@ -173,7 +178,6 @@ describe("Tutor self-service integration", () => {
     const specialPlan = await createSchedulePlan(
       database,
       {
-        cycleId: openCycle.id,
         name: "Self-Service Special",
         kind: "SPECIAL",
         validFrom: "2027-04-05",
@@ -232,7 +236,6 @@ describe("Tutor self-service integration", () => {
     await recordBulkHourMovement(
       database,
       {
-        cycleId: openCycle.id,
         tutorIds: [firstTutor.id],
         categoryId: category.id,
         direction: "CREDIT",
@@ -245,7 +248,6 @@ describe("Tutor self-service integration", () => {
     await recordBulkHourMovement(
       database,
       {
-        cycleId: openCycle.id,
         tutorIds: [firstTutor.id],
         categoryId: category.id,
         direction: "DEBIT",
@@ -258,7 +260,6 @@ describe("Tutor self-service integration", () => {
     await recordBulkHourMovement(
       database,
       {
-        cycleId: openCycle.id,
         tutorIds: [secondTutor.id],
         categoryId: category.id,
         direction: "CREDIT",
@@ -268,15 +269,45 @@ describe("Tutor self-service integration", () => {
       },
       auditContext,
     );
-    await database.insert(hourMovement).values({
-      cycleId: closedCycle!.id,
+    await database.insert(hourMovement).values([
+      {
+        cycleId: openCycle.id,
+        tutorId: firstTutor.id,
+        categoryId: category.id,
+        direction: "CREDIT",
+        durationMinutes: 15,
+        movementDate: "2027-03-01",
+        note: "Open cycle credit",
+        actorId: admin.id,
+      },
+      {
+        cycleId: closedCycle!.id,
+        tutorId: firstTutor.id,
+        categoryId: category.id,
+        direction: "CREDIT",
+        durationMinutes: 999,
+        movementDate: "2026-06-01",
+        note: "Closed cycle history",
+        actorId: admin.id,
+      },
+    ]);
+    const [closedPlan] = await database
+      .insert(schedulePlan)
+      .values({
+        cycleId: closedCycle!.id,
+        name: "Closed Self-Service Special",
+        kind: "SPECIAL",
+        validFrom: "2027-04-12",
+        validTo: "2027-04-12",
+      })
+      .returning({ id: schedulePlan.id });
+    await database.insert(scheduleAssignment).values({
+      planId: closedPlan!.id,
       tutorId: firstTutor.id,
-      categoryId: category.id,
-      direction: "CREDIT",
-      durationMinutes: 999,
-      movementDate: "2026-06-01",
-      note: "Closed cycle history",
-      actorId: admin.id,
+      pattern: "DATE",
+      assignmentDate: "2027-04-12",
+      startMinutes: 1200,
+      endMinutes: 1260,
     });
 
     const beforeCounts = await Promise.all([
@@ -338,14 +369,19 @@ describe("Tutor self-service integration", () => {
 
     expect(summary).toMatchObject({
       state: "ready",
-      cycle: { id: openCycle.id },
       tutor: {
         displayName: "Ada",
         subjects: [{ id: firstSubject.id, status: "ACTIVE" }],
       },
-      membership: { cycleId: openCycle.id, scholarshipReference: { id: scholarship.id } },
-      balance: { signedBalanceMinutes: 90, state: "current" },
+      scholarshipReferences: [
+        { id: secondScholarship.id, type: "Another Self-Service Reference" },
+        { id: scholarship.id, type: "Self-Service Reference", knownRequiredHours: 120 },
+      ],
+      balance: { signedBalanceMinutes: 105, state: "current" },
     });
+    expect(summary).not.toHaveProperty("cycle");
+    expect(summary).not.toHaveProperty("membership");
+    await expect(database.select().from(tutorCycleMembership)).resolves.toEqual([]);
     expect(defaultSchedule).toMatchObject({
       state: "ready",
       effectivePlan: { id: specialPlan.id, kind: "SPECIAL" },
@@ -377,6 +413,7 @@ describe("Tutor self-service integration", () => {
     });
     expect(JSON.stringify(specialSchedule)).not.toContain(regularAssignment.id);
     expect(JSON.stringify(specialSchedule)).not.toContain(secondTutor.id);
+    expect(JSON.stringify(regularSchedule)).not.toContain(closedPlan!.id);
     expect(regularSchedule).toMatchObject({
       state: "ready",
       effectivePlan: { id: regularPlan.id, kind: "REGULAR" },
@@ -390,8 +427,7 @@ describe("Tutor self-service integration", () => {
 
     expect(firstHours).toMatchObject({
       state: "ready",
-      cycle: { id: openCycle.id },
-      balance: { signedBalanceMinutes: 90, state: "current" },
+      balance: { signedBalanceMinutes: 105, state: "current" },
       historyComplete: true,
     });
     expect(secondHours).toMatchObject({
@@ -401,9 +437,13 @@ describe("Tutor self-service integration", () => {
     if (firstHours.state !== "ready" || secondHours.state !== "ready") {
       throw new Error("Expected linked Tutor hour models to be ready.");
     }
-    expect(firstHours.movements).toHaveLength(2);
+    expect(firstHours.movements).toHaveLength(3);
     expect(firstHours.movements.map((movement) => movement.note)).toEqual(
-      expect.arrayContaining(["First tutor credit", "First tutor debit"]),
+      expect.arrayContaining([
+        "First tutor credit",
+        "First tutor debit",
+        "Open cycle credit",
+      ]),
     );
     expect(JSON.stringify(firstHours)).not.toContain("Closed cycle history");
     expect(JSON.stringify(firstHours)).not.toContain("Second tutor credit");
@@ -446,9 +486,21 @@ describe("Tutor self-service integration", () => {
     expect(routeHoursResponse.status).toBe(200);
     expect(routeHoursResponse.headers.get("Cache-Control")).toBe("no-store");
     await expect(routeHoursResponse.json()).resolves.toMatchObject({
-      balance: { signedBalanceMinutes: 90 },
+      balance: { signedBalanceMinutes: 105 },
       state: "ready",
     });
+
+    for (const query of [`tutorId=${secondTutor.id}`, `cycleId=${openCycle.id}`]) {
+      const response = await getTutorSchedule(
+        new Request(`http://localhost/api/tutor/schedule?${query}`),
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(
+      (await getTutorHours(new Request(`http://localhost/api/tutor/hours?cycleId=${closedCycle!.id}`)))
+        .status,
+    ).toBe(400);
+    expect(postTutorSchedule().status).toBe(405);
 
     authMocks.getSession.mockResolvedValue(null);
     expect(
@@ -458,6 +510,16 @@ describe("Tutor self-service integration", () => {
         )
       ).status,
     ).toBe(401);
+
+    authMocks.getSession.mockResolvedValue({
+      user: { id: disabled.id, role: "TUTOR" },
+    });
+    expect(
+      (await getTutorHours(new Request("http://localhost/api/tutor/hours"))).status,
+    ).toBe(401);
+    await expect(
+      getTutorSelfServiceHours(database, disabled.id),
+    ).rejects.toMatchObject({ code: TUTOR_SELF_SERVICE_ERROR_CODES.ownerNotAllowed });
 
     authMocks.getSession.mockResolvedValue({
       user: { id: admin.id, role: "ADMIN" },
@@ -485,7 +547,7 @@ describe("Tutor self-service integration", () => {
     );
   });
 
-  it("returns a required action when a linked Tutor has no open cycle", async () => {
+  it("reads the active period without any cycle and excludes a cycle once it closes", async () => {
     const database = getIntegrationDatabase();
     const { admin, tutor: tutorIdentity } = await seedIdentities();
     const auditContext = {
@@ -497,54 +559,107 @@ describe("Tutor self-service integration", () => {
       { name: "No Cycle Engineering" },
       auditContext,
     );
-    const cycle = await createAdministrativeCycle(
-      database,
-      {
-        name: "Closed Self-Service Cycle",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-      },
-      auditContext,
-    );
     const linkedTutor = await createTutor(
       database,
       {
         firstName: "Linked",
         lastName: "WithoutCycle",
         primaryCareerId: careerRecord.id,
-        cycleId: cycle.id,
         applicationEmail: tutorIdentity.email,
       },
       auditContext,
     );
-    await database
-      .delete(tutorCycleMembership)
-      .where(
-        and(
-          eq(tutorCycleMembership.tutorId, linkedTutor.id),
-          eq(tutorCycleMembership.cycleId, cycle.id),
-        ),
-      );
+    const category = await createHourCategory(
+      database,
+      { name: "No Cycle Hours" },
+      auditContext,
+    );
+    const plan = await createSchedulePlan(
+      database,
+      {
+        name: "No Cycle Regular",
+        kind: "REGULAR",
+        validFrom: "2027-01-01",
+        validTo: "2027-12-31",
+      },
+      auditContext,
+    );
+    const assignment = await createScheduleAssignment(
+      database,
+      {
+        planId: plan.id,
+        tutorId: linkedTutor.id,
+        pattern: "WEEKDAY",
+        weekday: 2,
+        startMinutes: 600,
+        endMinutes: 660,
+        kind: "DUTY",
+        modality: "IN_PERSON",
+      },
+      auditContext,
+    );
+    await recordBulkHourMovement(
+      database,
+      {
+        tutorIds: [linkedTutor.id],
+        categoryId: category.id,
+        direction: "DEBIT",
+        duration: { hours: 1, minutes: 0 },
+        movementDate: "2027-04-05",
+      },
+      auditContext,
+    );
 
+    await expect(database.select().from(administrativeCycle)).resolves.toEqual([]);
     await expect(
       getTutorSelfServiceSummary(database, tutorIdentity.id, {
         today: "2027-04-05",
       }),
     ).resolves.toMatchObject({
-      state: "required-action",
-      reason: "CYCLE_MEMBERSHIP_REQUIRED",
-      cycle: { id: cycle.id },
+      state: "ready",
+      scholarshipReferences: [],
+      balance: { signedBalanceMinutes: -60, state: "owes" },
+      nextDuty: { id: assignment.id, date: "2027-04-06" },
+    });
+
+    const cycle = await createAdministrativeCycle(
+      database,
+      {
+        name: "Self-Service Closing Cycle",
+        startDate: "2027-01-01",
+        endDate: "2027-12-31",
+      },
+      auditContext,
+    );
+    await database.insert(hourMovement).values({
+      cycleId: cycle.id,
+      tutorId: linkedTutor.id,
+      categoryId: category.id,
+      direction: "CREDIT",
+      durationMinutes: 240,
+      movementDate: "2027-03-01",
+      note: "Cycle credit",
+      actorId: admin.id,
+    });
+    await expect(getTutorSelfServiceHours(database, tutorIdentity.id)).resolves.toMatchObject({
+      state: "ready",
+      balance: { signedBalanceMinutes: 180, state: "current" },
     });
 
     await closeAdministrativeCycle(database, cycle.id, auditContext);
 
+    const hoursAfterClose = await getTutorSelfServiceHours(database, tutorIdentity.id);
+    expect(hoursAfterClose).toMatchObject({
+      state: "ready",
+      balance: { signedBalanceMinutes: -60, state: "owes" },
+    });
+    expect(JSON.stringify(hoursAfterClose)).not.toContain("Cycle credit");
     await expect(
-      getTutorSelfServiceSummary(database, tutorIdentity.id, {
-        today: "2027-04-05",
-      }),
-    ).resolves.toEqual({
-      state: "required-action",
-      reason: "OPEN_CYCLE_REQUIRED",
+      getTutorSelfServiceSchedule(database, tutorIdentity.id, {}, { today: "2027-04-05" }),
+    ).resolves.toMatchObject({
+      state: "ready",
+      effectivePlan: { id: plan.id },
+      nextDuty: { id: assignment.id },
     });
   });
 });

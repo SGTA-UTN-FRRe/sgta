@@ -39,7 +39,7 @@ intended routes and interaction behavior.
 | `/` | Role-aware redirect to login or the appropriate role home. | Session-derived. |
 | `/login`, `/forbidden` | Google sign-in and access-denied state. | Public pages. |
 | `/admin`, `/admin/*` | Overview, Tutors and subject coverage, schedules, hours and movement history, settings. | Enabled Admin. |
-| `/tutor`, `/tutor/*` | Current-cycle summary, schedule, hours. | Enabled Tutor; owner resolved from the signed-in identity. |
+| `/tutor`, `/tutor/*` | Active-period summary, schedule, hours. | Enabled Tutor; owner resolved from the signed-in identity. |
 | `/api/admin/*` | Users, Tutors and subject coverage, cycles, schedules/plans/assignments, hours/movements/reversals, settings catalogs. | Server-authorized Admin. |
 | `/api/tutor/*` | Summary, schedule, hours. | Server-authorized, owner-scoped Tutor. |
 | `/api/auth/*` | Better Auth catch-all handler for sign-in, sessions, and sign-out. | Better Auth and provisioned identity policy. |
@@ -58,7 +58,16 @@ Career color changes follow the existing audit path. Schedule Tutor read models 
 PostgreSQL is the application persistence boundary. Drizzle schema definitions
 live in `src/db/schema.ts`; generated SQL migrations and their journal are
 committed under `drizzle/`. Better Auth identity and session records share this
-database with cycle-aware SGTA data.
+database with period-aware SGTA data.
+
+Administrative cycles are optional. `schedule_plan.cycle_id`, `activity.cycle_id`,
+and `hour_movement.cycle_id` are nullable, and new records leave them empty. The
+active period is every row without a cycle plus the rows of a cycle that is still
+`OPEN`, expressed once in [`isInActivePeriodSql`](../src/db/active-period.ts);
+rows of a `CLOSED` cycle form their own read-only period. `administrative_cycle`
+and `tutor_cycle_membership` remain as history, and no runtime path writes a
+membership. Tutors hold any number of informational scholarship references in
+`tutor_scholarship_reference`, backfilled from earlier memberships.
 
 Hour balances are derived from ledger movements. Credit, debit, and reversal
 rows remain in history; the system does not rewrite an original movement to
@@ -78,7 +87,8 @@ schedule workspace is read-only.
 
 - Authentication and role authorization are checked on the server for protected pages and APIs.
 - Tutor reads are resolved from the authenticated identity and cannot select another Tutor's data.
-- Cycle membership scopes hour and schedule operations; cycle closure preserves history and blocks writes.
+- Operational reads use the active period; Tutor eligibility is the Tutor's `ACTIVE` status, not a cycle membership.
+- Records of a closed cycle are never edited, reactivated, or reversed; reversals inherit the original movement's cycle.
 - Hour balances derive from signed ledger movements, including reversal rows.
 - Server business dates use `getServerNow()` from `src/config/clock.ts` and the
   shared Argentina date helpers in `src/shared/argentina-business-time.ts`.

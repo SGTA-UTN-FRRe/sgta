@@ -16,8 +16,9 @@ describe("TutorHoursScreen", () => {
     render(<TutorHoursScreen data={tutorSelfServiceHoursReady} />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Mis horas" })).toBeInTheDocument();
-    expect(screen.getByText("Saldo del ciclo")).toBeInTheDocument();
-    expect(screen.getByText("Saldo de horas y movimientos del ciclo.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Saldo actual" })).toBeInTheDocument();
+    expect(screen.getByText("Saldo de horas y movimientos del período actual.")).toBeInTheDocument();
+    expect(screen.queryByText(/ciclo/i)).not.toBeInTheDocument();
     expect(screen.getByText("1 h")).toBeInTheDocument();
     expect(screen.getAllByText("+1 h")).not.toHaveLength(0);
     expect(screen.getByText("Al día")).toBeInTheDocument();
@@ -96,13 +97,13 @@ describe("TutorHoursScreen", () => {
     cleanup();
     render(<TutorHoursScreen data={tutorSelfServiceHoursEmpty} state="empty" />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Todavía no hay movimientos registrados en este ciclo.",
+      "Todavía no hay movimientos registrados en el período actual.",
     );
 
     cleanup();
     render(<TutorHoursScreen data={tutorSelfServiceRequiredAction} />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Completar la pertenencia al ciclo",
+      "Completar la vinculación de la cuenta",
     );
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 

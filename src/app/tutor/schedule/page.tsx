@@ -13,7 +13,7 @@ import { tutorSelfServiceScheduleQuerySchema } from "@/features/tutor-self-servi
 
 export const metadata: Metadata = {
   title: "Mi horario | SGTA",
-  description: "Consultar las guardias asignadas para el ciclo vigente.",
+  description: "Consultar las guardias asignadas a partir de una fecha de referencia.",
 };
 
 export const runtime = "nodejs";
@@ -57,8 +57,7 @@ export default async function TutorSchedulePage({
       state =
         data.state === "required-action"
           ? "required-action"
-          : data.state === "empty-upcoming" ||
-              data.days.every((day) => day.assignments.length === 0)
+          : data.days.every((day) => day.assignments.length === 0)
             ? "empty"
             : "default";
     } catch (error) {

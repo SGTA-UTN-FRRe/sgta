@@ -8,7 +8,7 @@ import { getAdminOverviewCurrentDate, getAdminOverviewReadModel } from "@/featur
 
 export const metadata: Metadata = {
   title: "Inicio | SGTA",
-  description: "Resumen operativo del ciclo administrativo vigente.",
+  description: "Resumen operativo del período actual.",
 };
 
 export const runtime = "nodejs";
@@ -27,7 +27,7 @@ export default async function AdminOverviewPage() {
       upcomingFailure: overviewFailure(
         "overview-load-failed",
         "No se pudo cargar el cronograma",
-        "Reintentar para volver a consultar el ciclo y las guardias.",
+        "Reintentar para volver a consultar la atención y las guardias.",
         "/admin",
         "Reintentar",
       ),

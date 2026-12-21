@@ -46,7 +46,6 @@ import {
   parseUpdateScholarshipReferenceInput,
   parseUpdateSubjectInput,
   parseUpdateTutorInput,
-  CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE,
   type ParsedCreateCareerInput,
   type ParsedCreateScholarshipReferenceInput,
   type ParsedCreateSubjectInput,
@@ -67,15 +66,11 @@ export const TUTOR_ERROR_CODES = {
   careerNotFound: "career_not_found",
   subjectNotFound: "subject_not_found",
   scholarshipReferenceNotFound: "scholarship_reference_not_found",
-  cycleNotFound: "cycle_not_found",
-  cycleNotOpen: "cycle_not_open",
-  cycleRequiredForMembershipChange: "cycle_required_for_membership_change",
   duplicateInstitutionalIdentifier: "duplicate_institutional_identifier",
   duplicateCareerName: "duplicate_career_name",
   duplicateSubjectName: "duplicate_subject_name",
   duplicateScholarshipReferenceType: "duplicate_scholarship_reference_type",
   duplicateSubjectAssignment: "duplicate_subject_assignment",
-  duplicateCycleMembership: "duplicate_cycle_membership",
   applicationAccountNotFound: "application_account_not_found",
   applicationAccountNotTutor: "application_account_not_tutor",
   applicationAccountDisabled: "application_account_disabled",
@@ -402,19 +397,6 @@ function parseTutorServiceInput<T>(
   try {
     return parser(input);
   } catch (error) {
-    if (
-      error instanceof z.ZodError &&
-      error.issues.some(
-        (issue) => issue.message === CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE,
-      )
-    ) {
-      throw createValidationError(
-        error,
-        TUTOR_ERROR_CODES.cycleRequiredForMembershipChange,
-        "An open cycle must be named when changing scholarship membership.",
-      );
-    }
-
     if (error instanceof z.ZodError) {
       throw createValidationError(error);
     }
@@ -524,13 +506,6 @@ function mapMutationError(error: unknown): TutorServiceError {
       return new TutorServiceError(
         TUTOR_ERROR_CODES.duplicateSubjectAssignment,
         "The Subject is already assigned to this Tutor.",
-      );
-    }
-
-    if (constraintName.includes("tutor_cycle_membership")) {
-      return new TutorServiceError(
-        TUTOR_ERROR_CODES.duplicateCycleMembership,
-        "The Tutor is already a member of this cycle.",
       );
     }
 
@@ -1108,101 +1083,6 @@ async function requireActiveSubjects(
   return rows;
 }
 
-async function requireOpenCycle(db: MutationDatabase, cycleId: string) {
-  const [row] = await db
-    .select({
-      id: administrativeCycle.id,
-      name: administrativeCycle.name,
-      startDate: administrativeCycle.startDate,
-      endDate: administrativeCycle.endDate,
-      status: administrativeCycle.status,
-    })
-    .from(administrativeCycle)
-    .where(eq(administrativeCycle.id, cycleId))
-    .limit(1);
-
-  if (row === undefined) {
-    throw new TutorServiceError(
-      TUTOR_ERROR_CODES.cycleNotFound,
-      "The administrative cycle was not found.",
-      { details: { cycleId } },
-    );
-  }
-
-  if (row.status !== "OPEN") {
-    throw new TutorServiceError(
-      TUTOR_ERROR_CODES.cycleNotOpen,
-      "The administrative cycle is not open.",
-      { details: { cycleId } },
-    );
-  }
-
-  return row;
-}
-
-async function findCurrentMembership(
-  db: MutationDatabase,
-  tutorId: string,
-) {
-  const [row] = await db
-    .select({
-      tutorId: tutorCycleMembership.tutorId,
-      cycleId: tutorCycleMembership.cycleId,
-      scholarshipReferenceId: tutorCycleMembership.scholarshipReferenceId,
-    })
-    .from(tutorCycleMembership)
-    .innerJoin(
-      administrativeCycle,
-      and(
-        eq(tutorCycleMembership.cycleId, administrativeCycle.id),
-        eq(administrativeCycle.status, "OPEN"),
-      ),
-    )
-    .where(eq(tutorCycleMembership.tutorId, tutorId))
-    .limit(1);
-
-  return row;
-}
-
-async function requireActiveScholarshipReference(
-  db: MutationDatabase,
-  scholarshipReferenceId: string | null,
-) {
-  if (scholarshipReferenceId === null) {
-    return null;
-  }
-
-  const [row] = await db
-    .select({
-      id: scholarshipReference.id,
-      type: scholarshipReference.type,
-      knownRequiredHours: scholarshipReference.knownRequiredHours,
-      notes: scholarshipReference.notes,
-      status: scholarshipReference.status,
-    })
-    .from(scholarshipReference)
-    .where(eq(scholarshipReference.id, scholarshipReferenceId))
-    .limit(1);
-
-  if (row === undefined) {
-    throw new TutorServiceError(
-      TUTOR_ERROR_CODES.scholarshipReferenceNotFound,
-      "The scholarship reference was not found.",
-      { details: { scholarshipReferenceId } },
-    );
-  }
-
-  if (row.status !== "ACTIVE") {
-    throw new TutorServiceError(
-      TUTOR_ERROR_CODES.inactiveScholarshipReference,
-      "The selected scholarship reference is inactive.",
-      { details: { scholarshipReferenceId } },
-    );
-  }
-
-  return row;
-}
-
 async function getTutorSubjectIds(db: MutationDatabase, tutorId: string) {
   const rows = await db
     .select({ subjectId: tutorSubject.subjectId })
@@ -1512,14 +1392,6 @@ export async function createTutor(
       parsed.scholarshipReferenceIds,
     );
 
-    if (parsed.cycleId !== undefined) {
-      await requireOpenCycle(transaction, parsed.cycleId);
-      await requireActiveScholarshipReference(
-        transaction,
-        parsed.scholarshipReferenceId ?? null,
-      );
-    }
-
     const [created] = await transaction
       .insert(tutor)
       .values({
@@ -1568,14 +1440,6 @@ export async function createTutor(
       );
     }
 
-    if (parsed.cycleId !== undefined) {
-      await transaction.insert(tutorCycleMembership).values({
-        tutorId: created.id,
-        cycleId: parsed.cycleId,
-        scholarshipReferenceId: parsed.scholarshipReferenceId ?? null,
-      });
-    }
-
     await recordAuditEvent(transaction, {
       actorId: context.actorId ?? null,
       action: "tutor.created",
@@ -1586,12 +1450,6 @@ export async function createTutor(
         primaryCareerId: parsed.primaryCareerId,
         subjectIds: parsed.subjectIds,
         scholarshipReferenceIds: parsed.scholarshipReferenceIds,
-        ...(parsed.cycleId !== undefined
-          ? {
-              cycleId: parsed.cycleId,
-              scholarshipReferenceId: parsed.scholarshipReferenceId ?? null,
-            }
-          : {}),
       },
       requestId: context.requestId ?? null,
       ipAddress: context.ipAddress ?? null,
@@ -1772,51 +1630,6 @@ export async function updateTutor(
       }
     }
 
-    let membershipChanged = false;
-    let currentMembership = undefined;
-    if (parsed.cycleId !== undefined) {
-      await requireOpenCycle(transaction, parsed.cycleId);
-      currentMembership = await findCurrentMembership(
-        transaction,
-        parsedTutorId,
-      );
-      const scholarshipReferenceId =
-        parsed.scholarshipReferenceId !== undefined
-          ? parsed.scholarshipReferenceId
-          : currentMembership?.scholarshipReferenceId ?? null;
-
-      if (parsed.scholarshipReferenceId !== undefined) {
-        await requireActiveScholarshipReference(
-          transaction,
-          parsed.scholarshipReferenceId,
-        );
-      }
-
-      if (currentMembership === undefined) {
-        await transaction.insert(tutorCycleMembership).values({
-          tutorId: parsedTutorId,
-          cycleId: parsed.cycleId,
-          scholarshipReferenceId,
-        });
-      } else {
-        await transaction
-          .update(tutorCycleMembership)
-          .set({
-            scholarshipReferenceId,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(tutorCycleMembership.tutorId, parsedTutorId),
-              eq(tutorCycleMembership.cycleId, parsed.cycleId),
-            ),
-          );
-      }
-
-      membershipChanged = true;
-      changedFields.push("cycleMembership");
-    }
-
     await recordAuditEvent(transaction, {
       actorId: context.actorId ?? null,
       action: "tutor.updated",
@@ -1827,15 +1640,6 @@ export async function updateTutor(
         addedSubjectIds: subjectChanges.addedSubjectIds,
         removedSubjectIds: subjectChanges.removedSubjectIds,
         ...scholarshipReferenceChanges,
-        ...(membershipChanged
-          ? {
-              cycleId: parsed.cycleId ?? currentMembership?.cycleId ?? null,
-              scholarshipReferenceId:
-                parsed.scholarshipReferenceId !== undefined
-                  ? parsed.scholarshipReferenceId
-                  : currentMembership?.scholarshipReferenceId ?? null,
-            }
-          : {}),
       },
       requestId: context.requestId ?? null,
       ipAddress: context.ipAddress ?? null,

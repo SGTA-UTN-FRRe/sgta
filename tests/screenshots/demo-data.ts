@@ -1,7 +1,7 @@
 import type { Database } from "../../src/db/client-core";
 import {
-  activity, administrativeCycle, career, hourCategory, hourMovement, scheduleAssignment, schedulePlan,
-  session, subject, tutor, tutorCycleMembership, tutorSubject, user,
+  activity, career, hourCategory, hourMovement, scheduleAssignment, schedulePlan, scholarshipReference,
+  session, subject, tutor, tutorScholarshipReference, tutorSubject, user,
 } from "../../src/db/schema";
 import { CAREER_COLORS } from "../../src/shared/career-color";
 
@@ -17,7 +17,6 @@ function demoId(value: number) {
   return `10000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
 }
 
-export const DEMO_CYCLE_ID = demoId(1);
 export const DEMO_PLAN_ID = demoId(2);
 export const DEMO_PRIMARY_TUTOR_ID = demoId(100);
 export const DEMO_ADMIN_USER_ID = "demo-admin";
@@ -59,10 +58,6 @@ export async function seedDemoDatabase(database: Database) {
     ...record, ...timestamps, id: `${record.userId}-session`,
     expiresAt: new Date(Date.now() + 60 * 60 * 1_000),
   })));
-  await database.insert(administrativeCycle).values({
-    id: DEMO_CYCLE_ID, name: "2026", startDate: "2026-01-01", endDate: "2026-12-31",
-    status: "OPEN", ...timestamps,
-  });
   await database.insert(career).values(careers.map((record, index) => ({
     id: demoId(10 + index), name: record.name, normalizedName: record.name.toLowerCase(),
     color: CAREER_COLORS[index], ...timestamps,
@@ -80,9 +75,17 @@ export async function seedDemoDatabase(database: Database) {
     institutionalIdentifier: `DEMO-${index + 1}`, normalizedInstitutionalIdentifier: `demo-${index + 1}`,
     ...timestamps,
   })));
-  await database.insert(tutorCycleMembership).values(tutors.map((_, index) => ({
-    tutorId: demoId(100 + index), cycleId: DEMO_CYCLE_ID, ...timestamps,
-  })));
+  await database.insert(scholarshipReference).values([
+    { id: demoId(60), type: "Beca de servicio", normalizedType: "beca de servicio", knownRequiredHours: 120 },
+    { id: demoId(61), type: "Beca de investigación", normalizedType: "beca de investigación" },
+  ].map((record) => ({ ...record, ...timestamps })));
+  // The primary Tutor holds both references; every third Tutor holds the service reference.
+  await database.insert(tutorScholarshipReference).values([
+    { tutorId: DEMO_PRIMARY_TUTOR_ID, scholarshipReferenceId: demoId(61) },
+    ...tutors.flatMap((_, index) => index % 3 === 0
+      ? [{ tutorId: demoId(100 + index), scholarshipReferenceId: demoId(60) }]
+      : []),
+  ].map((record) => ({ ...record, createdAt: fixedDate })));
   await database.insert(tutorSubject).values(tutors.flatMap((record, index) =>
     careers[record.careerIndex].subjects.slice(0, index % 2 === 0 ? 3 : 2).map((_, subjectIndex) => ({
       tutorId: demoId(100 + index), subjectId: demoId(30 + record.careerIndex * 3 + subjectIndex),
@@ -90,7 +93,7 @@ export async function seedDemoDatabase(database: Database) {
     })),
   ));
   await database.insert(schedulePlan).values({
-    id: DEMO_PLAN_ID, cycleId: DEMO_CYCLE_ID, name: "Horario regular 2026", kind: "REGULAR",
+    id: DEMO_PLAN_ID, name: "Horario regular 2026", kind: "REGULAR",
     validFrom: "2026-01-01", validTo: "2026-12-31", ...timestamps,
   });
   // Three shifts span 08:00–20:00. The last shift has one in-person Tutor.
@@ -114,11 +117,11 @@ export async function seedDemoDatabase(database: Database) {
     { id: demoId(302), name: "Recuperación de horas", normalizedName: "recuperación de horas", activityKind: "RECOVERY" as const },
   ].map((record) => ({ ...record, ...timestamps })));
   await database.insert(activity).values({
-    id: demoId(310), cycleId: DEMO_CYCLE_ID, kind: "RECOVERY", activityDate: "2026-09-15",
+    id: demoId(310), kind: "RECOVERY", activityDate: "2026-09-15",
     durationMinutes: 90, note: "Recuperación de guardia", actorId: DEMO_ADMIN_USER_ID, createdAt: fixedDate,
   });
   await database.insert(hourMovement).values(tutors.map((_, index) => ({
-    id: demoId(400 + index), cycleId: DEMO_CYCLE_ID, tutorId: demoId(100 + index),
+    id: demoId(400 + index), tutorId: demoId(100 + index),
     categoryId: demoId(300), direction: index % 3 === 2 ? "DEBIT" as const : "CREDIT" as const,
     durationMinutes: 60 + index * 30, movementDate: "2026-09-14",
     note: "Registro de guardia", actorId: DEMO_ADMIN_USER_ID,
@@ -128,7 +131,7 @@ export async function seedDemoDatabase(database: Database) {
     { id: demoId(420), tutorId: demoId(101), categoryId: demoId(300), direction: "DEBIT" as const, durationMinutes: 90, reversalOfMovementId: demoId(401), note: "Corrección del registro de guardia" },
     { id: demoId(421), tutorId: DEMO_PRIMARY_TUTOR_ID, categoryId: demoId(302), direction: "CREDIT" as const, durationMinutes: 90, activityId: demoId(310), note: "Recuperación de guardia" },
   ].map((record, index) => ({
-    ...record, cycleId: DEMO_CYCLE_ID, movementDate: "2026-09-15", actorId: DEMO_ADMIN_USER_ID,
+    ...record, movementDate: "2026-09-15", actorId: DEMO_ADMIN_USER_ID,
     createdAt: new Date(`2026-09-15T${10 + index}:00:00.000Z`),
   })));
 }

@@ -12,10 +12,27 @@ import { CAREER_COLORS } from "@/shared/career-color";
 import migrationJournal from "../../drizzle/meta/_journal.json";
 import { createDatabaseHandle, type DatabaseHandle } from "@/db/client-core";
 import {
+  getHourWorkspace,
+  HOUR_ERROR_CODES,
   listHourBalances,
   listHourMovements,
   reverseHourMovement,
 } from "@/features/hours/hour-service";
+import {
+  getScheduleWorkspace,
+  SCHEDULE_ERROR_CODES,
+  updateSchedulePlan,
+} from "@/features/schedules/schedule-service";
+import {
+  getTutorSelfServiceHours,
+  getTutorSelfServiceSchedule,
+  getTutorSelfServiceSummary,
+} from "@/features/tutor-self-service/tutor-self-service-service";
+import {
+  getTutorDetail,
+  listSubjectCoverage,
+  listTutors,
+} from "@/features/tutors/tutor-service";
 
 import { getIntegrationConnectionString } from "./setup";
 
@@ -346,6 +363,7 @@ it("preserves populated ledger history and reversal capability across the remova
 
 const scopedIds = {
   admin: "scoped-upgrade-admin",
+  tutorUser: "scoped-upgrade-tutor",
   career: identifier(201),
   closedCycle: identifier(202),
   openCycle: identifier(203),
@@ -365,6 +383,10 @@ const scopedIds = {
   importRun: identifier(217),
   staging: identifier(218),
   consultation: identifier(219),
+  subject: identifier(220),
+  closedAssignment: identifier(230),
+  openAssignment: identifier(231),
+  archivedAssignment: identifier(232),
 };
 const closedTimestamp = "2026-03-02T12:00:00.000Z";
 const openTimestamp = "2027-03-01T12:00:00.000Z";
@@ -372,8 +394,9 @@ const openTimestamp = "2027-03-01T12:00:00.000Z";
 async function seedCycleScopedRecords(pool: Pool) {
   await pool.query(
     `INSERT INTO "user" (id, name, email, email_verified, role, enabled, created_at, updated_at)
-     VALUES ($1, 'Scoped Admin', 'scoped.admin@example.test', true, 'ADMIN', true, $2, $2)`,
-    [scopedIds.admin, closedTimestamp],
+     VALUES ($1, 'Scoped Admin', 'scoped.admin@example.test', true, 'ADMIN', true, $3, $3),
+            ($2, 'Scoped Tutor', 'scoped.tutor@example.test', true, 'TUTOR', true, $3, $3)`,
+    [scopedIds.admin, scopedIds.tutorUser, closedTimestamp],
   );
   await pool.query(
     `INSERT INTO career (id, name, normalized_name, created_at, updated_at)
@@ -392,9 +415,18 @@ async function seedCycleScopedRecords(pool: Pool) {
     [scopedIds.closedCycle, scopedIds.openCycle, closedTimestamp, openTimestamp],
   );
   await pool.query(
-    `INSERT INTO tutor (id, first_name, last_name, primary_career_id, created_at, updated_at)
-     VALUES ($1, 'First', 'Tutor', $3, $4, $4), ($2, 'Second', 'Tutor', $3, $4, $4)`,
-    [scopedIds.firstTutor, scopedIds.secondTutor, scopedIds.career, closedTimestamp],
+    `INSERT INTO tutor (id, first_name, last_name, primary_career_id, application_user_id, created_at, updated_at)
+     VALUES ($1, 'First', 'Tutor', $3, $5, $4, $4), ($2, 'Second', 'Tutor', $3, NULL, $4, $4)`,
+    [scopedIds.firstTutor, scopedIds.secondTutor, scopedIds.career, closedTimestamp, scopedIds.tutorUser],
+  );
+  await pool.query(
+    `INSERT INTO subject (id, name, normalized_name, career_id, created_at, updated_at)
+     VALUES ($1, 'Scoped Algorithms', 'scoped algorithms', $2, $3, $3)`,
+    [scopedIds.subject, scopedIds.career, closedTimestamp],
+  );
+  await pool.query(
+    `INSERT INTO tutor_subject (tutor_id, subject_id) VALUES ($1, $3), ($2, $3)`,
+    [scopedIds.firstTutor, scopedIds.secondTutor, scopedIds.subject],
   );
   // The first Tutor held a different reference in each cycle; the second kept the same one.
   await pool.query(
@@ -418,7 +450,7 @@ async function seedCycleScopedRecords(pool: Pool) {
      VALUES ($1, $4, $7, 'WEEKDAY', 1, NULL, 480, 540, 'DUTY', 'IN_PERSON', 'ACTIVE', $8, $8),
             ($2, $5, $7, 'WEEKDAY', 2, NULL, 600, 660, 'DUTY', 'VIRTUAL', 'ACTIVE', $9, $9),
             ($3, $6, $7, 'DATE', NULL, '2027-03-10', 720, 780, 'RECOVERY', 'IN_PERSON', 'INACTIVE', $9, $9)`,
-    [identifier(230), identifier(231), identifier(232), scopedIds.closedPlan,
+    [scopedIds.closedAssignment, scopedIds.openAssignment, scopedIds.archivedAssignment, scopedIds.closedPlan,
       scopedIds.openRegularPlan, scopedIds.archivedSpecialPlan, scopedIds.firstTutor,
       closedTimestamp, openTimestamp],
   );
@@ -495,6 +527,110 @@ async function tutorScholarshipReferences(pool: Pool) {
   return result.rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() }));
 }
 
+// Runs every retained workflow against the upgraded database: the open cycle stays in the
+// active period, the closed cycle stays separate and read-only.
+async function expectRetainedServicesReconcile(db: DatabaseHandle["db"], pool: Pool) {
+  const actor = { actorId: scopedIds.admin, requestId: "optional-cycle-upgrade" };
+
+  const tutors = await listTutors(db);
+  expect(tutors.map(({ id, scholarshipReferences }) => ({
+    id, references: scholarshipReferences.map((reference) => reference.id),
+  }))).toEqual(expect.arrayContaining([
+    { id: scopedIds.firstTutor, references: [scopedIds.firstReference, scopedIds.secondReference] },
+    { id: scopedIds.secondTutor, references: [scopedIds.firstReference] },
+  ]));
+  const firstTutor = await getTutorDetail(db, scopedIds.firstTutor);
+  expect(firstTutor.scholarshipReferences.map(({ id }) => id)).toEqual([
+    scopedIds.firstReference, scopedIds.secondReference,
+  ]);
+  expect(firstTutor.memberships).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      cycle: expect.objectContaining({ id: scopedIds.openCycle, status: "OPEN" }),
+      scholarshipReference: expect.objectContaining({ id: scopedIds.secondReference }),
+    }),
+    expect.objectContaining({
+      cycle: expect.objectContaining({ id: scopedIds.closedCycle, status: "CLOSED" }),
+      scholarshipReference: expect.objectContaining({ id: scopedIds.firstReference }),
+    }),
+  ]));
+  expect(firstTutor.memberships).toHaveLength(2);
+
+  const coverage = await listSubjectCoverage(db);
+  expect(coverage.subjects).toHaveLength(1);
+  expect(coverage.subjects[0]!.tutors.map(({ id }) => id).sort()).toEqual(
+    [scopedIds.firstTutor, scopedIds.secondTutor].sort(),
+  );
+
+  const workspace = await getScheduleWorkspace(db, { date: "2027-04-06" }, actor);
+  expect(workspace.plans.map(({ id }) => id).sort()).toEqual(
+    [scopedIds.openRegularPlan, scopedIds.archivedSpecialPlan].sort(),
+  );
+  expect(workspace.selectedPlan).toMatchObject({ id: scopedIds.openRegularPlan, cycleId: scopedIds.openCycle });
+  expect(workspace.assignments.map(({ id }) => id)).toEqual([scopedIds.openAssignment]);
+  const archived = await getScheduleWorkspace(db, { planId: scopedIds.archivedSpecialPlan }, actor);
+  expect(archived.selectedPlan).toMatchObject({ id: scopedIds.archivedSpecialPlan, status: "INACTIVE" });
+  expect(archived.assignments).toEqual([
+    expect.objectContaining({ id: scopedIds.archivedAssignment, status: "INACTIVE" }),
+  ]);
+  await expect(getScheduleWorkspace(db, { planId: scopedIds.closedPlan }, actor))
+    .rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.planNotFound });
+  await expect(updateSchedulePlan(db, scopedIds.closedPlan, { name: "Edited closed" }, actor))
+    .rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
+
+  const hourWorkspace = await getHourWorkspace(db);
+  expect(hourWorkspace.balances).toEqual(expect.arrayContaining([
+    expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.firstTutor }), signedBalanceMinutes: -60 }),
+    expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.secondTutor }), signedBalanceMinutes: 0 }),
+  ]));
+  const activeHistory = await listHourMovements(db, {});
+  expect(activeHistory.map(({ id }) => id).sort()).toEqual(
+    [scopedIds.openDebit, scopedIds.reversedDebit, scopedIds.reversal].sort(),
+  );
+  const closedHistory = await listHourMovements(db, { cycleId: scopedIds.closedCycle });
+  expect(closedHistory).toEqual([
+    expect.objectContaining({ id: scopedIds.closedCredit, cycle: expect.objectContaining({ status: "CLOSED" }) }),
+  ]);
+  expect(await listHourBalances(db, { kind: "cycle", cycleId: scopedIds.closedCycle })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.firstTutor }), signedBalanceMinutes: 120 }),
+    ]),
+  );
+
+  const reversed = await reverseHourMovement(db, scopedIds.openDebit, actor);
+  expect(reversed.reversal).toMatchObject({
+    reversalOfMovementId: scopedIds.openDebit, direction: "CREDIT", durationMinutes: 60,
+    cycle: expect.objectContaining({ id: scopedIds.openCycle }),
+  });
+  expect((await pool.query("SELECT cycle_id FROM hour_movement WHERE id = $1", [reversed.reversal.id])).rows)
+    .toEqual([{ cycle_id: scopedIds.openCycle }]);
+  await expect(reverseHourMovement(db, scopedIds.closedCredit, actor))
+    .rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotOpen });
+
+  const summary = await getTutorSelfServiceSummary(db, scopedIds.tutorUser, { today: "2027-04-05" });
+  expect(summary).toMatchObject({
+    state: "ready",
+    tutor: { subjects: [{ id: scopedIds.subject }] },
+    scholarshipReferences: [
+      { id: scopedIds.firstReference, type: "Beca A" },
+      { id: scopedIds.secondReference, type: "Beca B" },
+    ],
+    balance: { signedBalanceMinutes: 0, state: "current" },
+    nextDuty: { id: scopedIds.openAssignment, date: "2027-04-06" },
+  });
+  const tutorHours = await getTutorSelfServiceHours(db, scopedIds.tutorUser);
+  expect(tutorHours).toMatchObject({ state: "ready", balance: { signedBalanceMinutes: 0 } });
+  if (tutorHours.state !== "ready") throw new Error("Expected the upgraded Tutor hours to be ready.");
+  expect(tutorHours.movements.map(({ id }) => id).sort()).toEqual(
+    [scopedIds.openDebit, scopedIds.reversedDebit, scopedIds.reversal, reversed.reversal.id].sort(),
+  );
+  await expect(getTutorSelfServiceSchedule(db, scopedIds.tutorUser, {}, { today: "2027-04-05" }))
+    .resolves.toMatchObject({
+      state: "ready",
+      effectivePlan: { id: scopedIds.openRegularPlan },
+      nextDuty: { id: scopedIds.openAssignment },
+    });
+}
+
 it("keeps cycle-scoped history and backfills tutor scholarship references when cycles become optional", async () => {
   const cycleRequiredFolder = await createPartialMigrationsFolder(16);
   const cycleScopedTables = [
@@ -531,6 +667,8 @@ it("keeps cycle-scoped history and backfills tutor scholarship references when c
       await pool.query(backfill);
       expect(await snapshotTables(pool, cycleScopedTables)).toEqual(before);
       expect(await tutorScholarshipReferences(pool)).toEqual(expectedReferences);
+
+      await expectRetainedServicesReconcile(db, pool);
 
       // New records may omit the cycle, and a single active regular plan applies to that scope.
       await pool.query(

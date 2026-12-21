@@ -130,24 +130,6 @@ export const subjectAssignmentInputSchema = tutorSubjectAssignmentsSchema;
 export const recordStatusSchema = z.enum(["ACTIVE", "INACTIVE"]);
 export const tutorListStatusSchema = z.enum(["ALL", "ACTIVE", "INACTIVE"]);
 
-export const CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE =
-  "cycleId is required when changing scholarshipReferenceId";
-
-// Transitional: `cycleId` and `scholarshipReferenceId` still write cycle membership
-// history for callers that pass them, until no other feature reads that table.
-function requireCycleForMembershipScholarship(
-  input: { cycleId?: string; scholarshipReferenceId?: string | null },
-  context: z.RefinementCtx,
-) {
-  if (input.scholarshipReferenceId !== undefined && input.cycleId === undefined) {
-    context.addIssue({
-      code: "custom",
-      path: ["cycleId"],
-      message: CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE,
-    });
-  }
-}
-
 export const createTutorInputSchema = z
   .object({
     firstName: requiredText(MAX_NAME_LENGTH),
@@ -158,11 +140,8 @@ export const createTutorInputSchema = z
     primaryCareerId: tutorIdSchema,
     subjectIds: subjectIdsSchema.default([]),
     scholarshipReferenceIds: scholarshipReferenceIdsSchema.default([]),
-    cycleId: tutorIdSchema.optional(),
-    scholarshipReferenceId: tutorIdSchema.nullable().optional(),
   })
-  .strict()
-  .superRefine(requireCycleForMembershipScholarship);
+  .strict();
 
 export const updateTutorInputSchema = z
   .object({
@@ -174,8 +153,6 @@ export const updateTutorInputSchema = z
     primaryCareerId: tutorIdSchema.optional(),
     subjectIds: subjectIdsSchema.optional(),
     scholarshipReferenceIds: scholarshipReferenceIdsSchema.optional(),
-    cycleId: tutorIdSchema.optional(),
-    scholarshipReferenceId: tutorIdSchema.nullable().optional(),
   })
   .strict()
   .superRefine((input, context) => {
@@ -186,8 +163,6 @@ export const updateTutorInputSchema = z
         message: "at least one tutor field is required",
       });
     }
-
-    requireCycleForMembershipScholarship(input, context);
   });
 
 export const tutorApplicationAccountInputSchema = z

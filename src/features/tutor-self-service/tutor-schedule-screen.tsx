@@ -174,7 +174,7 @@ function ScheduleEmpty({ className, onRetry }: { className?: string; onRetry: ()
   return (
     <EmptyState
       className={className}
-      description="Seleccionar otra fecha o consultar nuevamente cuando el ciclo tenga asignaciones."
+      description="Seleccionar otra fecha o consultar nuevamente cuando haya asignaciones."
       title="No hay guardias asignadas en el período actual."
       action={
         <Button onClick={onRetry} type="button" variant="outline">
@@ -252,7 +252,7 @@ function ScheduleContent({
   onQuery: (date: string) => Promise<void>;
   onRetry: () => void;
 }) {
-  const defaultDate = initialDate ?? data.window.anchorDate ?? "";
+  const defaultDate = initialDate ?? data.window.anchorDate;
   const [selectedDate, setSelectedDate] = useState(defaultDate);
   const assignments = useMemo(
     () => data.days.flatMap((day) => day.assignments),
@@ -268,31 +268,21 @@ function ScheduleContent({
   return (
     <>
       <div className="mt-6 rounded-md border border-border bg-card p-4 shadow-xs sm:p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-foreground">{data.cycle.name}</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {formatLongDate(data.cycle.startDate)} — {formatLongDate(data.cycle.endDate)}
-            </p>
-          </div>
-          <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={submit}>
-            <FormField id="tutor-schedule-date" label="Fecha de referencia">
-              <Input
-                className="sm:w-48"
-                max={data.cycle.endDate}
-                min={data.cycle.startDate}
-                onChange={(event) => setSelectedDate(event.target.value)}
-                required
-                type="date"
-                value={selectedDate}
-              />
-            </FormField>
-            <Button type="submit">
-              <CalendarDays aria-hidden="true" />
-              Consultar
-            </Button>
-          </form>
-        </div>
+        <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={submit}>
+          <FormField id="tutor-schedule-date" label="Fecha de referencia">
+            <Input
+              className="sm:w-48"
+              onChange={(event) => setSelectedDate(event.target.value)}
+              required
+              type="date"
+              value={selectedDate}
+            />
+          </FormField>
+          <Button type="submit">
+            <CalendarDays aria-hidden="true" />
+            Consultar
+          </Button>
+        </form>
       </div>
 
       <section
@@ -318,12 +308,10 @@ function ScheduleContent({
             <h2 className="text-lg font-bold text-foreground" id="tutor-schedule-days">
               Guardias del período
             </h2>
-            {data.window.startDate !== null && data.window.endDate !== null && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Del <time dateTime={data.window.startDate}>{formatDayMonth(data.window.startDate)}</time>{" "}
-                al <time dateTime={data.window.endDate}>{formatDayMonth(data.window.endDate)}</time>
-              </p>
-            )}
+            <p className="mt-1 text-sm text-muted-foreground">
+              Del <time dateTime={data.window.startDate}>{formatDayMonth(data.window.startDate)}</time>{" "}
+              al <time dateTime={data.window.endDate}>{formatDayMonth(data.window.endDate)}</time>
+            </p>
           </div>
           {assignments.length > 0 && (
             <span className="text-sm font-semibold text-muted-foreground">
@@ -453,7 +441,7 @@ export function TutorScheduleScreen({
   return (
     <div className="space-y-6 pb-10">
       <PageHeader
-        description="Consultar las guardias asignadas del ciclo vigente."
+        description="Consultar las guardias asignadas a partir de una fecha de referencia."
         titleId="tutor-page-title"
         title="Mi horario"
       />

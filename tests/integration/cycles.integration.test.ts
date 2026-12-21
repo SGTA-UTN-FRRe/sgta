@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { listAuditEvents } from "@/db/audit-core";
-import { hourMovement } from "@/db/schema";
+import { hourMovement, tutorCycleMembership } from "@/db/schema";
 import {
   closeAdministrativeCycle,
   createAdministrativeCycle,
@@ -16,7 +16,6 @@ import {
 import {
   createCareer,
   createTutor,
-  updateTutor,
 } from "@/features/tutors/tutor-service";
 
 import { resetDatabase, seedIdentities } from "./fixtures";
@@ -58,10 +57,14 @@ describe("administrative cycles integration", () => {
         lastName: "Lifecycle Tutor",
         primaryCareerId: careerRecord.id,
         subjectIds: [],
-        cycleId: created.id,
       },
       auditContext,
     );
+    // Cycle memberships are read-only history; cycle-scoped balances list their members.
+    await database.insert(tutorCycleMembership).values({
+      tutorId: historicalTutor.id,
+      cycleId: created.id,
+    });
     const category = await createHourCategory(
       database,
       { name: "Lifecycle credit" },
@@ -134,13 +137,10 @@ describe("administrative cycles integration", () => {
       },
       { ...auditContext, requestId: "cycle-request-3" },
     );
-    await updateTutor(
-      database,
-      historicalTutor.id,
-      { cycleId: successor.id },
-      { ...auditContext, requestId: "cycle-tutor-request-1" },
-    );
-
+    await database.insert(tutorCycleMembership).values({
+      tutorId: historicalTutor.id,
+      cycleId: successor.id,
+    });
     await expect(getCurrentAdministrativeCycle(database)).resolves.toMatchObject({
       id: successor.id,
       status: "OPEN",

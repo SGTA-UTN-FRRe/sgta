@@ -74,7 +74,7 @@ describe("tutor validation boundary", () => {
     });
   });
 
-  it("rejects duplicate subject or scholarship IDs and membership changes without an explicit cycle", () => {
+  it("rejects duplicate subject or scholarship IDs and the retired cycle membership fields", () => {
     expect(() =>
       parseUpdateTutorInput({
         scholarshipReferenceIds: [
@@ -108,6 +108,12 @@ describe("tutor validation boundary", () => {
     expect(() =>
       parseUpdateTutorInput({
         scholarshipReferenceId: null,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      parseUpdateTutorInput({
+        cycleId: "22222222-2222-4222-8222-222222222222",
       }),
     ).toThrow();
   });

@@ -103,8 +103,7 @@ describe("tutors and academic catalogs integration", () => {
       expect.objectContaining({ metadata: { changedFields: ["name"] } }),
       expect.objectContaining({ metadata: { changedFields: [] } }),
     ]));
-    const cycle = await createAdministrativeCycle(database, { name: "Color Cycle", startDate: "2027-01-01", endDate: "2027-12-31" }, context);
-    const tutorRecord = await createTutor(database, { firstName: "Synthetic", primaryCareerId: blue.id, cycleId: cycle.id }, context);
+    const tutorRecord = await createTutor(database, { firstName: "Synthetic", primaryCareerId: blue.id }, context);
     expect((await getScheduleWorkspace(database, {}, context)).eligibleTutors).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: tutorRecord.id, careerName: renamed.name, careerColor: "MAGENTA" }),
     ]));
@@ -538,22 +537,24 @@ describe("tutors and academic catalogs integration", () => {
       })
       .returning({ id: administrativeCycle.id });
 
-    const bridgedTutor = await createTutor(
+    const historyTutor = await createTutor(
       database,
       {
         firstName: "Ada",
         lastName: "Lovelace",
         primaryCareerId: careerRecord.id,
         subjectIds: [subjectRecord.id],
-        cycleId: openCycle.id,
-        scholarshipReferenceId: historicalScholarship.id,
       },
       auditContext,
     );
-    await database.insert(tutorCycleMembership).values({
-      tutorId: bridgedTutor.id,
-      cycleId: closedCycle!.id,
-    });
+    await database.insert(tutorCycleMembership).values([
+      {
+        tutorId: historyTutor.id,
+        cycleId: openCycle.id,
+        scholarshipReferenceId: historicalScholarship.id,
+      },
+      { tutorId: historyTutor.id, cycleId: closedCycle!.id },
+    ]);
     await expect(
       createTutor(
         database,
@@ -561,22 +562,22 @@ describe("tutors and academic catalogs integration", () => {
           firstName: "Katherine",
           lastName: "Johnson",
           primaryCareerId: careerRecord.id,
-          cycleId: closedCycle!.id,
+          cycleId: openCycle.id,
         },
         auditContext,
       ),
-    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.cycleNotOpen });
+    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.validationError });
     await expect(
-      updateTutor(database, bridgedTutor.id, { scholarshipReferenceId: null }, auditContext),
-    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.cycleRequiredForMembershipChange });
+      updateTutor(database, historyTutor.id, { scholarshipReferenceId: null }, auditContext),
+    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.validationError });
 
     const membershipsBefore = await database
       .select()
       .from(tutorCycleMembership)
-      .where(eq(tutorCycleMembership.tutorId, bridgedTutor.id));
+      .where(eq(tutorCycleMembership.tutorId, historyTutor.id));
     const updatedTutor = await updateTutor(
       database,
-      bridgedTutor.id,
+      historyTutor.id,
       { scholarshipReferenceIds: [currentScholarship.id] },
       auditContext,
     );
@@ -598,7 +599,7 @@ describe("tutors and academic catalogs integration", () => {
       database
         .select()
         .from(tutorCycleMembership)
-        .where(eq(tutorCycleMembership.tutorId, bridgedTutor.id)),
+        .where(eq(tutorCycleMembership.tutorId, historyTutor.id)),
     ).resolves.toEqual(membershipsBefore);
 
     const unassignedTutor = await createTutor(
@@ -614,7 +615,7 @@ describe("tutors and academic catalogs integration", () => {
     const coverage = await listSubjectCoverage(database);
     expect(coverage.subjects[0]?.tutors.map((coverageTutor) => coverageTutor.id)).toEqual([
       unassignedTutor.id,
-      bridgedTutor.id,
+      historyTutor.id,
     ]);
 
     await closeAdministrativeCycle(database, openCycle.id, auditContext);

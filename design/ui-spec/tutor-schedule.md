@@ -8,10 +8,10 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 
 ## Content order
 
-1. Page header with `Consultar las guardias asignadas del ciclo vigente.`
-2. Reference date panel: the current cycle name and its date range, a `Fecha de referencia` date field limited to the cycle, and `Consultar`. The date is required; the field defaults to the reference date of the current query.
+1. Page header with `Consultar las guardias asignadas a partir de una fecha de referencia.`
+2. Reference date panel: a `Fecha de referencia` date field and `Consultar`. The date is required and has no cycle bounds; the field defaults to the reference date of the current query, which is the Argentina business date when no date was requested.
 3. Schedule context: a plan badge (`Plan Regular`, `Plan Especial`, or `Sin horario asignado`) followed by the effective plan name for the reference date, or `No hay guardias asignadas para la fecha de referencia.` when no plan is effective.
-4. `Guardias del período`: the seven days starting at the reference date (ending earlier at the cycle end), introduced by `Del <día y mes> al <día y mes>` and the assignment count (`1 guardia`, `<n> guardias`). Each day shows its weekday, its day and month, and either its assignments or `Sin guardias`.
+4. `Guardias del período`: the seven days starting at the reference date, read from the active plans of the active period (plans without a cycle and plans of a cycle that is still open), introduced by `Del <día y mes> al <día y mes>` and the assignment count (`1 guardia`, `<n> guardias`). Each day shows its weekday, its day and month, and either its assignments or `Sin guardias`.
 5. `Próximas guardias`: the period's assignments from the next pending duty onward, each with its long date, kind, time range, and modality. Assignments that already ended are not repeated here.
 
 Assignment blocks follow the [Horarios](schedules.md) block anatomy without edit affordances: time range, the shared `Recuperación` cue, and the modality with the `Virtual` icon from the shared modality labels. The Tutor schedule read model carries no career identity or palette color, so blocks use the neutral card surface instead of a career fill and abbreviation.
@@ -22,10 +22,8 @@ Compact first:
 
 ```text
 Mi horario
-Consultar las guardias asignadas del ciclo vigente.
+Consultar las guardias asignadas a partir de una fecha de referencia.
 
-2026
-Jueves, 1 de enero de 2026 — Jueves, 31 de diciembre de 2026
 Fecha de referencia [16/09/2026]
 [Consultar]
 
@@ -60,16 +58,16 @@ Guardia · 16:00 a 20:00 · Presencial
 | --- | --- | --- | --- | --- |
 | populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at the `tutor-schedule` path in `tests/screenshots/routes.ts`. | The `Vista semanal de guardias` list is visible. | The reference date panel, schedule context, period, and upcoming list. | None |
 | loading | Activate `Consultar` and hold the `/api/tutor/schedule` request. `tutor-schedule-screen.test.tsx` renders `state="loading"` in "exposes loading, empty, required-action, and error states". | A `status` named `Cargando horario` is visible, or `Cargando sección` on navigation. | The route skeleton on navigation; an in-place skeleton after `Consultar`, `Actualizar`, `Reintentar`, or `Volver a consultar`; focus moves to the page title. | None |
-| empty | The Tutor has no assignments in the seven days from the reference date. `tutor-schedule-screen.test.tsx` renders it in "keeps the reference date available when the period is empty". | `No hay guardias asignadas en el período actual.` is visible. | The reference date panel and schedule context stay visible; the period shows `No hay guardias asignadas en el período actual.` with `Seleccionar otra fecha o consultar nuevamente cuando el ciclo tenga asignaciones.` and `Actualizar`, and the upcoming list is omitted. When the cycle already ended and no date was requested, the period range is omitted. An empty reference date reads `No hay guardias asignadas para la fecha de referencia.` and an empty upcoming list reads `No hay guardias próximas en esta consulta.` | Select another `Fecha de referencia` and activate `Consultar`, or activate `Actualizar`. |
-| error | Open `/tutor/schedule?date=not-a-date`, or make the read of the schedule fail. `tutor-schedule-screen.test.tsx` renders it in "exposes loading, empty, required-action, and error states". | An alert reads `No se pudo cargar el horario`. | `No se pudo cargar el horario` with `No se pudo cargar el horario. Intentar nuevamente.` or the specific reason (`Revisar la fecha seleccionada antes de intentar nuevamente.`, `La fecha seleccionada no pertenece al ciclo administrativo vigente.`, `No se pudo resolver el horario especial para la fecha seleccionada.`), and `Reintentar`. | `Reintentar` reads the schedule again without the selected date. |
-| required-action | The linked Tutor has no membership in the open cycle. `tutor-schedule-screen.test.tsx` renders it in "exposes loading, empty, required-action, and error states". | The heading `Completar la pertenencia al ciclo` is visible. | `Volver a consultar`; no link. An unlinked account shows `Completar la vinculación de la cuenta` with `La cuenta todavía no está vinculada a un perfil de Tutor. Contactar a la administración de Tutorías para solicitar acceso.`; a Tutor without membership in the current cycle shows `Completar la pertenencia al ciclo` with `El perfil todavía no tiene una pertenencia configurada para el ciclo vigente.`; without an open cycle it shows `No hay un ciclo vigente` with `No hay un ciclo administrativo abierto para mostrar información personal.` | The administration resolves the prerequisite; `Volver a consultar` then reads again. |
+| empty | The Tutor has no assignments in the seven days from the reference date. `tutor-schedule-screen.test.tsx` renders it in "keeps the reference date available when the period is empty". | `No hay guardias asignadas en el período actual.` is visible. | The reference date panel and schedule context stay visible; the period shows `No hay guardias asignadas en el período actual.` with `Seleccionar otra fecha o consultar nuevamente cuando haya asignaciones.` and `Actualizar`, and the upcoming list is omitted. An empty reference date reads `No hay guardias asignadas para la fecha de referencia.` and an empty upcoming list reads `No hay guardias próximas en esta consulta.` | Select another `Fecha de referencia` and activate `Consultar`, or activate `Actualizar`. |
+| error | Open `/tutor/schedule?date=not-a-date`, or make the read of the schedule fail. `tutor-schedule-screen.test.tsx` renders it in "exposes loading, empty, required-action, and error states". | An alert reads `No se pudo cargar el horario`. | `No se pudo cargar el horario` with `No se pudo cargar el horario. Intentar nuevamente.` or the specific reason (`Revisar la fecha seleccionada antes de intentar nuevamente.`, `No se pudo resolver el horario especial para la fecha seleccionada.`), and `Reintentar`. | `Reintentar` reads the schedule again without the selected date. |
+| required-action | The Tutor account is not linked to a Tutor profile. `tutor-schedule-screen.test.tsx` renders it in "exposes loading, empty, required-action, and error states". | The heading `Completar la vinculación de la cuenta` is visible. | `Completar la vinculación de la cuenta` with `La cuenta todavía no está vinculada a un perfil de Tutor. Contactar a la administración de Tutorías para solicitar acceso.` and `Volver a consultar`; no link. An open administrative cycle or a cycle membership is never required. | The administration links the account; `Volver a consultar` then reads again. |
 
 ## Copy
 
 | Element | Copy |
 | --- | --- |
 | Title | Mi horario |
-| Description | Consultar las guardias asignadas del ciclo vigente. |
+| Description | Consultar las guardias asignadas a partir de una fecha de referencia. |
 | Primary action | None |
 | Date field | Fecha de referencia |
 | Query action | Consultar |

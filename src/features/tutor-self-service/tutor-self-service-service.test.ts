@@ -23,11 +23,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const cycle = {
-  startDate: "2027-01-01",
-  endDate: "2027-12-31",
-};
-
 function makePlan(
   overrides: Partial<{
     id: string;
@@ -129,61 +124,51 @@ describe("Tutor self-service read models", () => {
         weekEnd: "2027-04-11",
       }),
     ).toThrow();
+    expect(() =>
+      tutorSelfServiceScheduleQuerySchema.parse({ cycleId: "cycle" }),
+    ).toThrow();
+    expect(
+      tutorSelfServiceScheduleQuerySchema.parse({
+        weekStart: "2027-04-05",
+        weekEnd: "2027-04-11",
+      }),
+    ).toEqual({ weekStart: "2027-04-05", weekEnd: "2027-04-11" });
+    expect(() =>
+      tutorSelfServiceScheduleQuerySchema.parse({
+        weekStart: "2027-04-05",
+        weekEnd: "2027-04-12",
+      }),
+    ).toThrow();
     expect(tutorSelfServiceHoursQuerySchema.parse({})).toEqual({});
     expect(() => tutorSelfServiceHoursQuerySchema.parse({ tutorId: "x" })).toThrow();
   });
 
-  it("anchors and clips the default schedule window to the current cycle", () => {
-    expect(
-      resolveTutorSelfServiceScheduleWindow(
-        cycle,
-        {},
-        "2027-04-05",
-      ),
-    ).toEqual({
+  it("anchors the default schedule window to today and keeps a selected window without cycle bounds", () => {
+    expect(resolveTutorSelfServiceScheduleWindow({}, "2027-04-05")).toEqual({
       mode: "current",
       anchorDate: "2027-04-05",
       startDate: "2027-04-05",
       endDate: "2027-04-11",
     });
     expect(
-      resolveTutorSelfServiceScheduleWindow(
-        { startDate: "2027-04-28", endDate: "2027-05-02" },
-        {},
-        "2027-04-20",
-      ),
-    ).toMatchObject({
-      mode: "upcoming",
-      anchorDate: "2027-04-28",
-      startDate: "2027-04-28",
-      endDate: "2027-05-02",
-    });
-    expect(
-      resolveTutorSelfServiceScheduleWindow(cycle, {}, "2028-01-01"),
+      resolveTutorSelfServiceScheduleWindow({ date: "2027-12-29" }, "2027-12-01"),
     ).toEqual({
-      mode: "empty-upcoming",
-      anchorDate: null,
-      startDate: null,
-      endDate: null,
+      mode: "selected",
+      anchorDate: "2027-12-29",
+      startDate: "2027-12-29",
+      endDate: "2028-01-04",
     });
     expect(
       resolveTutorSelfServiceScheduleWindow(
-        cycle,
-        { date: "2027-12-29" },
-        "2027-12-01",
-      ),
-    ).toMatchObject({ startDate: "2027-12-29", endDate: "2027-12-31" });
-    expect(() =>
-      resolveTutorSelfServiceScheduleWindow(
-        cycle,
         { weekStart: "2026-12-28", weekEnd: "2027-01-03" },
         "2027-01-01",
       ),
-    ).toThrowError(
-      expect.objectContaining({
-        code: TUTOR_SELF_SERVICE_ERROR_CODES.dateOutsideCycle,
-      }),
-    );
+    ).toEqual({
+      mode: "selected",
+      anchorDate: "2026-12-28",
+      startDate: "2026-12-28",
+      endDate: "2027-01-03",
+    });
   });
 
   it("anchors the default Tutor schedule to the Argentina business date", () => {
@@ -192,7 +177,7 @@ describe("Tutor self-service read models", () => {
     );
 
     expect(today).toBe("2027-04-05");
-    expect(resolveTutorSelfServiceScheduleWindow(cycle, {}, today)).toEqual({
+    expect(resolveTutorSelfServiceScheduleWindow({}, today)).toEqual({
       mode: "current",
       anchorDate: "2027-04-05",
       startDate: "2027-04-05",

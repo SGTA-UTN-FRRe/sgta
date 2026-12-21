@@ -59,10 +59,10 @@ describe("Tutor service boundary", () => {
       updateTutor(
         asDatabase({ transaction }),
         "11111111-1111-4111-8111-111111111110",
-        { scholarshipReferenceId: null },
+        { cycleId: "22222222-2222-4222-8222-222222222222" },
       ),
     ).rejects.toMatchObject({
-      code: TUTOR_ERROR_CODES.cycleRequiredForMembershipChange,
+      code: TUTOR_ERROR_CODES.validationError,
     });
 
     await expect(

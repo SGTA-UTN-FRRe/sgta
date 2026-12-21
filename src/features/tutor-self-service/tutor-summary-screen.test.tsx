@@ -25,7 +25,12 @@ describe("TutorSummaryScreen", () => {
     expect(screen.getByText("Arquitectura de Computadoras")).toBeInTheDocument();
     expect(screen.getByText("Ingeniería en Sistemas de Información")).toBeInTheDocument();
     expect(screen.getByText("1 materia asignada")).toBeInTheDocument();
-    expect(screen.getByText("Beca de acompañamiento")).toBeInTheDocument();
+    const academic = screen.getByRole("region", { name: "Información académica" });
+    expect(within(academic).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Beca de acompañamiento",
+      "Beca de investigación",
+    ]);
+    expect(screen.queryByText(/ciclo/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /administr/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /registrar|editar|revertir/i })).not.toBeInTheDocument();
   });
@@ -37,6 +42,18 @@ describe("TutorSummaryScreen", () => {
     expect(screen.getByRole("status", { name: "Cargando sección" })).toBeInTheDocument();
 
     cleanup();
+    render(
+      <TutorSummaryScreen
+        data={{ ...tutorSelfServiceSummaryReady, scholarshipReferences: [] }}
+      />,
+    );
+    expect(
+      within(screen.getByRole("region", { name: "Información académica" })).getByText(
+        "Sin referencia registrada",
+      ),
+    ).toBeInTheDocument();
+
+    cleanup();
     render(<TutorSummaryScreen data={tutorSelfServiceSummaryEmpty} state="empty" />);
     expect(screen.getByRole("status")).toHaveTextContent(
       "Todavía no hay información de resumen",
@@ -45,12 +62,12 @@ describe("TutorSummaryScreen", () => {
     cleanup();
     render(<TutorSummaryScreen data={tutorSelfServiceRequiredAction} />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Completar la pertenencia al ciclo",
+      "Completar la vinculación de la cuenta",
     );
     expect(
       screen.getByRole("heading", {
         level: 2,
-        name: "Completar la pertenencia al ciclo",
+        name: "Completar la vinculación de la cuenta",
       }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();

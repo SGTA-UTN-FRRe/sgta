@@ -5,9 +5,9 @@ import { z } from "zod";
 
 import type { Database } from "@/db/client-core";
 import { getServerNow } from "@/config/clock";
+import { isInActivePeriodSql } from "@/db/active-period";
 import { formatTutorName } from "@/shared/tutor-name";
 import {
-  administrativeCycle,
   career,
   hourCategory,
   hourMovement,
@@ -16,11 +16,10 @@ import {
   schedulePlan,
   subject,
   tutor,
-  tutorCycleMembership,
+  tutorScholarshipReference,
   tutorSubject,
   user,
   type ActivityKind,
-  type AdministrativeCycleStatus,
   type HourMovementDirection,
   type RecordStatus,
   type ScheduleAssignmentKind,
@@ -59,7 +58,6 @@ export const TUTOR_SELF_SERVICE_ERROR_CODES = {
   queryFailed: "query_failed",
   ownerNotFound: "owner_not_found",
   ownerNotAllowed: "owner_not_allowed",
-  dateOutsideCycle: "date_outside_cycle",
   specialPlanOverlap: "special_plan_overlap",
 } as const;
 
@@ -88,14 +86,6 @@ export class TutorSelfServiceError extends Error {
   }
 }
 
-export type TutorSelfServiceCycle = {
-  id: string;
-  name: string;
-  startDate: string;
-  endDate: string;
-  status: AdministrativeCycleStatus;
-};
-
 export type TutorSelfServiceScholarshipReference = {
   id: string;
   type: string;
@@ -119,20 +109,11 @@ export type TutorSelfServiceTutor = {
   }>;
 };
 
-export type TutorSelfServiceCycleMembership = {
-  cycleId: string;
-  scholarshipReference: TutorSelfServiceScholarshipReference | null;
-};
-
-export type TutorSelfServiceRequiredActionReason =
-  | "ACCOUNT_NOT_LINKED"
-  | "OPEN_CYCLE_REQUIRED"
-  | "CYCLE_MEMBERSHIP_REQUIRED";
+export type TutorSelfServiceRequiredActionReason = "ACCOUNT_NOT_LINKED";
 
 export type TutorSelfServiceRequiredAction = {
   state: "required-action";
   reason: TutorSelfServiceRequiredActionReason;
-  cycle?: TutorSelfServiceCycle;
 };
 
 export type TutorSelfServicePlan = {
@@ -164,33 +145,21 @@ export type TutorSelfServiceScheduleDay = {
   assignments: TutorSelfServiceScheduleAssignment[];
 };
 
+export type TutorSelfServiceScheduleWindow = {
+  mode: "current" | "selected";
+  anchorDate: string;
+  startDate: string;
+  endDate: string;
+};
+
 export type TutorSelfServiceSchedule =
   | TutorSelfServiceRequiredAction
   | {
       state: "ready";
-      cycle: TutorSelfServiceCycle;
-      window: {
-        mode: "current" | "upcoming" | "selected";
-        anchorDate: string;
-        startDate: string;
-        endDate: string;
-      };
+      window: TutorSelfServiceScheduleWindow;
       effectivePlan: TutorSelfServicePlan | null;
       days: TutorSelfServiceScheduleDay[];
       nextDuty: TutorSelfServiceScheduleAssignment | null;
-    }
-  | {
-      state: "empty-upcoming";
-      cycle: TutorSelfServiceCycle;
-      window: {
-        mode: "empty-upcoming";
-        anchorDate: null;
-        startDate: null;
-        endDate: null;
-      };
-      effectivePlan: null;
-      days: TutorSelfServiceScheduleDay[];
-      nextDuty: null;
     };
 
 export type TutorSelfServiceMovement = {
@@ -216,7 +185,6 @@ export type TutorSelfServiceHours =
   | TutorSelfServiceRequiredAction
   | {
       state: "ready";
-      cycle: TutorSelfServiceCycle;
       balance: {
         signedBalanceMinutes: number;
         state: "current" | "owes";
@@ -229,9 +197,8 @@ export type TutorSelfServiceSummary =
   | TutorSelfServiceRequiredAction
   | {
       state: "ready";
-      cycle: TutorSelfServiceCycle;
       tutor: TutorSelfServiceTutor;
-      membership: TutorSelfServiceCycleMembership;
+      scholarshipReferences: TutorSelfServiceScholarshipReference[];
       balance: {
         signedBalanceMinutes: number;
         state: "current" | "owes";
@@ -245,8 +212,6 @@ export type TutorSelfServiceReadOptions = {
   today?: string;
   now?: Date;
 };
-
-type CycleRow = TutorSelfServiceCycle;
 
 type PlanRow = {
   id: string;
@@ -289,20 +254,10 @@ type MovementRow = {
 type OwnerScope = {
   state: "ready";
   tutorId: string;
-  cycle: TutorSelfServiceCycle;
   tutor: TutorSelfServiceTutor;
-  membership: TutorSelfServiceCycleMembership;
 };
 
 type OwnerResolution = OwnerScope | TutorSelfServiceRequiredAction;
-
-const cycleSelection = {
-  id: administrativeCycle.id,
-  name: administrativeCycle.name,
-  startDate: administrativeCycle.startDate,
-  endDate: administrativeCycle.endDate,
-  status: administrativeCycle.status,
-};
 
 const planSelection = {
   id: schedulePlan.id,
@@ -332,10 +287,6 @@ const movementSelection = {
 
 function toIso(value: Date) {
   return value.toISOString();
-}
-
-function toSafeCycle(row: CycleRow): TutorSelfServiceCycle {
-  return { ...row };
 }
 
 function toSafePlan(row: Pick<PlanRow, keyof PlanRow>): TutorSelfServicePlan {
@@ -434,63 +385,17 @@ async function runQuery<T>(operation: () => Promise<T>) {
   }
 }
 
-function isWithinCycle(date: string, cycle: Pick<CycleRow, "startDate" | "endDate">) {
-  return date >= cycle.startDate && date <= cycle.endDate;
-}
-
-export type TutorSelfServiceScheduleWindow =
-  | {
-      mode: "current" | "upcoming" | "selected";
-      anchorDate: string;
-      startDate: string;
-      endDate: string;
-    }
-  | {
-      mode: "empty-upcoming";
-      anchorDate: null;
-      startDate: null;
-      endDate: null;
-    };
-
 export function resolveTutorSelfServiceScheduleWindow(
-  cycle: Pick<CycleRow, "startDate" | "endDate">,
   input: TutorSelfServiceScheduleQuery,
   today: string,
 ): TutorSelfServiceScheduleWindow {
-  if (input.date === undefined && input.weekStart === undefined) {
-    if (today > cycle.endDate) {
-      return {
-        mode: "empty-upcoming",
-        anchorDate: null,
-        startDate: null,
-        endDate: null,
-      };
-    }
-
-    const anchorDate = today < cycle.startDate ? cycle.startDate : today;
-    return {
-      mode: today < cycle.startDate ? "upcoming" : "current",
-      anchorDate,
-      startDate: anchorDate,
-      endDate: minDate(addCalendarDays(anchorDate, 6), cycle.endDate),
-    };
-  }
-
-  const startDate = input.weekStart ?? input.date!;
-  const endDate = input.weekEnd ?? minDate(addCalendarDays(startDate, 6), cycle.endDate);
-
-  if (!isWithinCycle(startDate, cycle) || !isWithinCycle(endDate, cycle)) {
-    throw new TutorSelfServiceError(
-      TUTOR_SELF_SERVICE_ERROR_CODES.dateOutsideCycle,
-      "The requested Tutor schedule window must fall within the current cycle.",
-    );
-  }
+  const startDate = input.weekStart ?? input.date ?? today;
 
   return {
-    mode: "selected",
+    mode: input.date === undefined && input.weekStart === undefined ? "current" : "selected",
     anchorDate: startDate,
     startDate,
-    endDate,
+    endDate: input.weekEnd ?? addCalendarDays(startDate, 6),
   };
 }
 
@@ -520,10 +425,6 @@ export function selectTutorNextDuty<T extends TutorNextDutyCandidate>(
             (minuteOfDay === null || assignment.endMinutes > minuteOfDay)),
       ) ?? null
   );
-}
-
-function minDate(left: string, right: string) {
-  return left < right ? left : right;
 }
 
 export function selectTutorSelfServiceEffectivePlan(
@@ -615,49 +516,6 @@ async function resolveOwnerScope(
     };
   }
 
-  const [cycleRow] = await db
-    .select(cycleSelection)
-    .from(administrativeCycle)
-    .where(eq(administrativeCycle.status, "OPEN"))
-    .orderBy(desc(administrativeCycle.startDate), desc(administrativeCycle.id))
-    .limit(1);
-
-  if (cycleRow === undefined) {
-    return {
-      state: "required-action",
-      reason: "OPEN_CYCLE_REQUIRED",
-    };
-  }
-
-  const [membershipRow] = await db
-    .select({
-      scholarshipReferenceId: tutorCycleMembership.scholarshipReferenceId,
-      scholarshipType: scholarshipReference.type,
-      scholarshipKnownRequiredHours: scholarshipReference.knownRequiredHours,
-      scholarshipNotes: scholarshipReference.notes,
-      scholarshipStatus: scholarshipReference.status,
-    })
-    .from(tutorCycleMembership)
-    .leftJoin(
-      scholarshipReference,
-      eq(tutorCycleMembership.scholarshipReferenceId, scholarshipReference.id),
-    )
-    .where(
-      and(
-        eq(tutorCycleMembership.tutorId, tutorRow.id),
-        eq(tutorCycleMembership.cycleId, cycleRow.id),
-      ),
-    )
-    .limit(1);
-
-  if (membershipRow === undefined) {
-    return {
-      state: "required-action",
-      reason: "CYCLE_MEMBERSHIP_REQUIRED",
-      cycle: toSafeCycle(cycleRow),
-    };
-  }
-
   const subjectRows = await db
     .select({
       id: subject.id,
@@ -672,7 +530,6 @@ async function resolveOwnerScope(
   return {
     state: "ready" as const,
     tutorId: tutorRow.id,
-    cycle: toSafeCycle(cycleRow),
     tutor: {
       displayName: formatTutorName(tutorRow, "informal"),
       career: {
@@ -683,35 +540,40 @@ async function resolveOwnerScope(
       status: tutorRow.tutorStatus,
       subjects: subjectRows,
     },
-    membership: {
-      cycleId: cycleRow.id,
-      scholarshipReference:
-        membershipRow.scholarshipReferenceId === null ||
-        membershipRow.scholarshipType === null ||
-        membershipRow.scholarshipStatus === null
-          ? null
-          : {
-              id: membershipRow.scholarshipReferenceId,
-              type: membershipRow.scholarshipType,
-              knownRequiredHours: membershipRow.scholarshipKnownRequiredHours,
-              notes: membershipRow.scholarshipNotes,
-              status: membershipRow.scholarshipStatus,
-            },
-    },
   };
+}
+
+async function getScholarshipReferences(
+  db: SelectDatabase,
+  tutorId: string,
+): Promise<TutorSelfServiceScholarshipReference[]> {
+  return db
+    .select({
+      id: scholarshipReference.id,
+      type: scholarshipReference.type,
+      knownRequiredHours: scholarshipReference.knownRequiredHours,
+      notes: scholarshipReference.notes,
+      status: scholarshipReference.status,
+    })
+    .from(tutorScholarshipReference)
+    .innerJoin(
+      scholarshipReference,
+      eq(tutorScholarshipReference.scholarshipReferenceId, scholarshipReference.id),
+    )
+    .where(eq(tutorScholarshipReference.tutorId, tutorId))
+    .orderBy(asc(scholarshipReference.normalizedType), asc(scholarshipReference.id));
 }
 
 async function getSchedulePlans(
   db: SelectDatabase,
-  cycle: CycleRow,
-  window: Exclude<TutorSelfServiceScheduleWindow, { mode: "empty-upcoming" }>,
+  window: TutorSelfServiceScheduleWindow,
 ) {
   return db
     .select(planSelection)
     .from(schedulePlan)
     .where(
       and(
-        eq(schedulePlan.cycleId, cycle.id),
+        isInActivePeriodSql(schedulePlan.cycleId),
         eq(schedulePlan.status, "ACTIVE"),
         lte(schedulePlan.validFrom, window.endDate),
         gte(schedulePlan.validTo, window.startDate),
@@ -726,20 +588,8 @@ async function readScheduleForScope(
   input: TutorSelfServiceScheduleQuery,
   { date: today, minuteOfDay }: ReturnType<typeof parseToday>,
 ) {
-  const window = resolveTutorSelfServiceScheduleWindow(scope.cycle, input, today);
-
-  if (window.mode === "empty-upcoming") {
-    return {
-      state: "empty-upcoming" as const,
-      cycle: scope.cycle,
-      window,
-      effectivePlan: null,
-      days: [],
-      nextDuty: null,
-    };
-  }
-
-  const plans = await getSchedulePlans(db, scope.cycle, window);
+  const window = resolveTutorSelfServiceScheduleWindow(input, today);
+  const plans = await getSchedulePlans(db, window);
   const planIds = plans.map((plan) => plan.id);
   const assignments =
     planIds.length === 0
@@ -800,17 +650,10 @@ async function readScheduleForScope(
     assignmentsByDate.push(...dayAssignments);
   }
 
-  const nextReferenceDate =
-    today < scope.cycle.startDate ? scope.cycle.startDate : today;
-  const nextDuty = selectTutorNextDuty(
-    assignmentsByDate,
-    nextReferenceDate,
-    nextReferenceDate === today ? minuteOfDay : null,
-  );
+  const nextDuty = selectTutorNextDuty(assignmentsByDate, today, minuteOfDay);
 
   return {
     state: "ready" as const,
-    cycle: scope.cycle,
     window,
     effectivePlan: (() => {
       const plan = selectTutorSelfServiceEffectivePlan(plans, window.anchorDate);
@@ -831,7 +674,7 @@ async function readHoursForScope(
     .innerJoin(hourCategory, eq(hourMovement.categoryId, hourCategory.id))
     .where(
       and(
-        eq(hourMovement.cycleId, scope.cycle.id),
+        isInActivePeriodSql(hourMovement.cycleId),
         eq(hourMovement.tutorId, scope.tutorId),
       ),
     )
@@ -851,7 +694,7 @@ async function readHoursForScope(
           .from(hourMovement)
           .where(
             and(
-              eq(hourMovement.cycleId, scope.cycle.id),
+              isInActivePeriodSql(hourMovement.cycleId),
               eq(hourMovement.tutorId, scope.tutorId),
               inArray(hourMovement.reversalOfMovementId, originalMovementIds),
             ),
@@ -867,7 +710,6 @@ async function readHoursForScope(
 
   return {
     state: "ready",
-    cycle: scope.cycle,
     balance: calculateTutorSelfServiceBalance(rows),
     movements: rows.map((row) =>
       toSafeTutorMovement(row, reversalByOriginal.get(row.id) ?? null),
@@ -889,16 +731,16 @@ export async function getTutorSelfServiceSummary(
       return owner;
     }
 
-    const [schedule, hours] = await Promise.all([
+    const [schedule, hours, scholarshipReferences] = await Promise.all([
       readScheduleForScope(db, owner, {}, today),
       readHoursForScope(db, owner),
+      getScholarshipReferences(db, owner.tutorId),
     ]);
 
     return {
       state: "ready" as const,
-      cycle: owner.cycle,
       tutor: owner.tutor,
-      membership: owner.membership,
+      scholarshipReferences,
       balance: hours.balance,
       nextDuty: schedule.nextDuty,
     };

@@ -125,8 +125,8 @@ function HoursRequiredAction({
 function HoursEmpty({ onRetry }: { onRetry: () => void }) {
   return (
     <EmptyState
-      description="El saldo aparecerá cuando se registre el primer movimiento del ciclo vigente."
-      title="Todavía no hay movimientos registrados en este ciclo."
+      description="El saldo aparecerá cuando se registre el primer movimiento del período actual."
+      title="Todavía no hay movimientos registrados en el período actual."
       action={
         <Button onClick={onRetry} type="button" variant="outline">
           <RefreshCw aria-hidden="true" />
@@ -246,25 +246,12 @@ function HoursContent({ data }: { data: Extract<TutorSelfServiceHours, { state: 
     <>
       <Card>
         <section aria-labelledby="tutor-hours-balance">
-          <CardContent className="grid gap-4 p-3 md:grid-cols-2 md:p-4">
-            <div>
-              <h2 className="font-display text-xl font-semibold" id="tutor-hours-balance">
-                Saldo del ciclo
-              </h2>
-              <div className="mt-3">
-                <BalanceStatus balance={data.balance} />
-              </div>
-            </div>
-            <div className="min-w-0 border-t border-border pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-4">
-              <p className="text-xs font-semibold uppercase tracking-eyebrow text-muted-foreground">
-                Ciclo vigente
-              </p>
-              <p className="mt-1 text-sm font-semibold text-foreground">{data.cycle.name}</p>
-              <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-                <time dateTime={data.cycle.startDate}>{formatLongDate(data.cycle.startDate)}</time>
-                {" — "}
-                <time dateTime={data.cycle.endDate}>{formatLongDate(data.cycle.endDate)}</time>
-              </p>
+          <CardContent className="p-3 md:p-4">
+            <h2 className="font-display text-xl font-semibold" id="tutor-hours-balance">
+              Saldo actual
+            </h2>
+            <div className="mt-3">
+              <BalanceStatus balance={data.balance} />
             </div>
           </CardContent>
         </section>
@@ -279,7 +266,7 @@ function HoursContent({ data }: { data: Extract<TutorSelfServiceHours, { state: 
             </h2>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Movimientos del ciclo vigente, ordenados del más reciente al más antiguo.
+            Movimientos del período actual, ordenados del más reciente al más antiguo.
           </p>
         </div>
 
@@ -351,7 +338,7 @@ export function TutorHoursScreen({
   return (
     <div className="space-y-6 pb-10">
       <PageHeader
-        description="Saldo de horas y movimientos del ciclo."
+        description="Saldo de horas y movimientos del período actual."
         titleId="tutor-page-title"
         title="Mis horas"
       />

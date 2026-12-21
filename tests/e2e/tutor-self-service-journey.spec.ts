@@ -59,6 +59,10 @@ test.describe("authenticated Tutor self-service", () => {
         subjects: [{ name: "Algorithms" }],
       },
     });
+    expect(summary.scholarshipReferences).toEqual([
+      expect.objectContaining({ type: "Institutional Scholarship" }),
+    ]);
+    expect(summary).not.toHaveProperty("cycle");
     expect(summary.balance.signedBalanceMinutes).toBeGreaterThanOrEqual(30);
     expect(JSON.stringify(summary)).not.toContain("Grace");
     expect(JSON.stringify(summary)).not.toContain("Data Structures");
@@ -112,6 +116,15 @@ test.describe("authenticated Tutor self-service", () => {
     expect(JSON.stringify(hours)).not.toContain("actorId");
     expect(JSON.stringify(hours)).not.toMatch(/email|student/i);
 
+    for (const path of [
+      `/api/tutor/schedule?tutorId=${E2E_SECONDARY_TUTOR_ID}`,
+      "/api/tutor/hours?cycleId=11111111-1111-4111-8111-111111111111",
+      "/api/tutor/summary?tutorId=other",
+    ]) {
+      expect((await page.request.get(path)).status()).toBe(400);
+    }
+    expect((await page.request.post("/api/tutor/summary")).status()).toBe(405);
+
     expect((await page.request.get("/api/admin/tutors")).status()).toBe(403);
     expect(
       (
@@ -132,6 +145,8 @@ test.describe("authenticated Tutor self-service", () => {
       ).toBeVisible();
       await expect(page.getByText("Algorithms", { exact: true })).toBeVisible();
       await expect(page.getByText("30 min", { exact: true })).toBeVisible();
+      const academic = page.getByRole("region", { name: "Información académica" });
+      await expect(academic.getByText("Institutional Scholarship", { exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: "Tutores", exact: true })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Configuración", exact: true })).toHaveCount(0);
       await expect(
@@ -189,6 +204,7 @@ test.describe("authenticated Tutor self-service", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: "Mis horas" }),
       ).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: "Saldo actual" })).toBeVisible();
       await expect(page.getByText("Al día", { exact: true })).toBeVisible();
       const movementHistory = page.getByRole(
         viewport.width < 768 ? "list" : "table",

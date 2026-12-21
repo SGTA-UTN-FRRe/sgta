@@ -14,12 +14,13 @@ function expectUpcomingTutor() {
 }
 
 describe("AdminOverviewScreen", () => {
-  it("connects the cycle context, attention destinations, and upcoming duties", () => {
-    render(<AdminOverviewScreen data={data} />);
+  it("connects the date context, attention destinations, and upcoming duties", () => {
+    const { container } = render(<AdminOverviewScreen data={data} />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Inicio" })).toBeInTheDocument();
-    expect(screen.getByText(data.cycle.name)).toBeInTheDocument();
-    expect(screen.getByText(data.cycle.statusLabel)).toBeInTheDocument();
+    expect(screen.getByText("Miércoles, 16 de septiembre de 2026")).toBeInTheDocument();
+    expect(container.querySelector(`time[datetime="${data.currentDate}"]`)).not.toBeNull();
+    expect(screen.queryByText(/ciclo/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", { level: 2, name: "Necesita atención" }),
     ).toBeInTheDocument();
@@ -38,7 +39,7 @@ describe("AdminOverviewScreen", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       data.emptyAttentionLabel,
     );
-    expect(screen.getByText(/la operación del ciclo está al día/i)).toBeInTheDocument();
+    expect(screen.getByText(/la operación está al día/i)).toBeInTheDocument();
     expectUpcomingTutor();
   });
 
@@ -47,20 +48,6 @@ describe("AdminOverviewScreen", () => {
 
     expect(screen.getByRole("status", { name: "Cargando atención" })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Cargando guardias" })).toBeInTheDocument();
-  });
-
-  it("makes the required cycle prerequisite explicit", () => {
-    const requiredAction = adminStates.find((item) => item.state === "required-action");
-
-    render(<AdminOverviewScreen data={data} state="required-action" />);
-
-    expect(requiredAction).toBeDefined();
-    expect(screen.getByRole("status")).toHaveTextContent(requiredAction!.title);
-    expect(screen.getByRole("link", { name: /Configurar ciclo/i })).toHaveAttribute(
-      "href",
-      "/admin/settings",
-    );
-    expect(screen.queryByRole("heading", { name: "Hoy" })).not.toBeInTheDocument();
   });
 
   it("announces an attention error with a recovery destination", () => {

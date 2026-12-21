@@ -12,18 +12,14 @@ import {
 
 import type { Database } from "@/db/client-core";
 import { getServerNow } from "@/config/clock";
+import { isInActivePeriodSql } from "@/db/active-period";
 import { formatFormalTutorNameSql } from "@/db/tutor-name";
 import {
   hourMovement,
   scheduleAssignment,
   schedulePlan,
   tutor,
-  tutorCycleMembership,
 } from "@/db/schema";
-import {
-  getCurrentAdministrativeCycle,
-  type SafeAdministrativeCycle,
-} from "@/features/cycles/cycle-service";
 import {
   addCalendarDays,
   getArgentinaBusinessDate,
@@ -41,17 +37,11 @@ const upcomingDays = 7;
 
 type ReadyResult<T> = { status: "ready"; value: T } | { status: "error" };
 
-export type AdminOverviewReadModel =
-  | {
-      currentDate: string;
-      cycle: null;
-    }
-  | {
-      currentDate: string;
-      cycle: SafeAdministrativeCycle;
-      negativeBalances: ReadyResult<number>;
-      upcomingDuties: ReadyResult<DutyView[]>;
-    };
+export type AdminOverviewReadModel = {
+  currentDate: string;
+  negativeBalances: ReadyResult<number>;
+  upcomingDuties: ReadyResult<DutyView[]>;
+};
 
 type AssignmentRow = {
   id: string;
@@ -75,10 +65,7 @@ function settle<T>(result: PromiseSettledResult<T>): ReadyResult<T> {
     : { status: "error" };
 }
 
-async function getNegativeBalanceCount(
-  db: Database,
-  cycleId: string,
-): Promise<number> {
+async function getNegativeBalanceCount(db: Database): Promise<number> {
   const signedMinutes = signedHourMovementMinutesSql(
     hourMovement.direction,
     hourMovement.durationMinutes,
@@ -88,17 +75,10 @@ async function getNegativeBalanceCount(
     .select({ tutorId: tutor.id })
     .from(tutor)
     .innerJoin(
-      tutorCycleMembership,
-      and(
-        eq(tutorCycleMembership.tutorId, tutor.id),
-        eq(tutorCycleMembership.cycleId, cycleId),
-      ),
-    )
-    .leftJoin(
       hourMovement,
       and(
         eq(hourMovement.tutorId, tutor.id),
-        eq(hourMovement.cycleId, cycleId),
+        isInActivePeriodSql(hourMovement.cycleId),
       ),
     )
     .where(eq(tutor.status, "ACTIVE"))
@@ -135,17 +115,9 @@ function getDayLabel(date: string, today: string) {
 
 async function getUpcomingDuties(
   db: Database,
-  cycle: SafeAdministrativeCycle,
   today: string,
 ): Promise<DutyView[]> {
-  const firstDate = today > cycle.startDate ? today : cycle.startDate;
-  if (firstDate > cycle.endDate) {
-    return [];
-  }
-
-  const lastDateCandidate = addCalendarDays(firstDate, upcomingDays - 1);
-  const lastDate =
-    lastDateCandidate < cycle.endDate ? lastDateCandidate : cycle.endDate;
+  const lastDate = addCalendarDays(today, upcomingDays - 1);
   const planRows = await db
     .select({
       id: schedulePlan.id,
@@ -158,10 +130,10 @@ async function getUpcomingDuties(
     .from(schedulePlan)
     .where(
       and(
-        eq(schedulePlan.cycleId, cycle.id),
+        isInActivePeriodSql(schedulePlan.cycleId),
         eq(schedulePlan.status, "ACTIVE"),
         lte(schedulePlan.validFrom, lastDate),
-        gte(schedulePlan.validTo, firstDate),
+        gte(schedulePlan.validTo, today),
       ),
     );
 
@@ -195,7 +167,7 @@ async function getUpcomingDuties(
 
   const results: DutyView[] = [];
   for (
-    let date = firstDate;
+    let date = today;
     date <= lastDate;
     date = addCalendarDays(date, 1)
   ) {
@@ -230,20 +202,13 @@ export async function getAdminOverviewReadModel(
   now = getServerNow(),
 ): Promise<AdminOverviewReadModel> {
   const currentDate = getAdminOverviewCurrentDate(now);
-  const cycle = await getCurrentAdministrativeCycle(db);
-
-  if (cycle === null) {
-    return { currentDate, cycle: null };
-  }
-
   const results = await Promise.allSettled([
-    getNegativeBalanceCount(db, cycle.id),
-    getUpcomingDuties(db, cycle, currentDate),
+    getNegativeBalanceCount(db),
+    getUpcomingDuties(db, currentDate),
   ]);
 
   return {
     currentDate,
-    cycle,
     negativeBalances: settle(results[0]),
     upcomingDuties: settle(results[1]),
   };
