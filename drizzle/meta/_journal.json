@@ -120,6 +120,13 @@
       "when": 1791526377392,
       "tag": "0016_schedule-modality-enum",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797811116805,
+      "tag": "0017_optional-cycles-tutor-scholarships",
+      "breakpoints": true
     }
   ]
 }

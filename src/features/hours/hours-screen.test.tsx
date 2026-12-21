@@ -14,7 +14,6 @@ vi.stubGlobal("fetch", fetchMock);
 
 function workspaceResponse(overrides: Partial<typeof data> = {}) {
   return {
-    currentCycle: overrides.currentCycle ?? data.currentCycle,
     balances: overrides.balances ?? data.balances,
     eligibleTutors: overrides.eligibleTutors ?? data.eligibleTutors,
     categories: overrides.categories ?? data.categories,
@@ -202,7 +201,6 @@ describe("HoursScreen", () => {
       .mockResolvedValueOnce(
         Response.json(
           {
-            cycle: data.currentCycle,
             origin: recordedMovement.origin,
             movements: [recordedMovement],
           },
@@ -237,7 +235,6 @@ describe("HoursScreen", () => {
     );
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
       categoryId: data.categories[0].id,
-      cycleId: data.currentCycle.id,
       direction: "CREDIT",
       duration: { hours: 1, minutes: 30 },
       movementDate: "2026-08-01",
@@ -263,7 +260,7 @@ describe("HoursScreen", () => {
     const movement = data.history[0];
     fetchMock
       .mockResolvedValueOnce(
-        Response.json({ cycle: data.currentCycle, origin: movement.origin, movements: [movement] }, { status: 201 }),
+        Response.json({ origin: movement.origin, movements: [movement] }, { status: 201 }),
       )
       .mockResolvedValueOnce(Response.json(workspaceResponse()))
       .mockResolvedValueOnce(Response.json({ movements: [movement] }));
@@ -295,7 +292,6 @@ describe("HoursScreen", () => {
       .mockResolvedValueOnce(
         Response.json(
           {
-            cycle: data.currentCycle,
             origin: recordedMovement.origin,
             movements: [recordedMovement],
           },
@@ -369,7 +365,9 @@ describe("HoursScreen", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Benítez, Marina" })).not.toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(historyButton));
-    expect(fetchMock.mock.calls[0]?.[0]).toContain("/api/admin/hours/movements?cycleId=");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `/api/admin/hours/movements?tutorId=${data.balances[0].tutor.id}&limit=200`,
+    );
   });
 
   it("exposes loading, empty, search-empty, error, success, and required states", () => {

@@ -1,12 +1,6 @@
 import type { AdminOverviewScreenData } from "./admin-overview-types";
 
 export const adminOverviewScreenData = {
-  cycle: {
-    name: "2.º cuatrimestre 2026",
-    period: "Agosto — Noviembre 2026",
-    status: "open",
-    statusLabel: "Ciclo abierto",
-  },
   currentDate: "2026-09-16",
   attention: [
     {
@@ -45,5 +39,4 @@ export const adminOverviewScreenData = {
     },
   ],
   emptyAttentionLabel: "No hay acciones pendientes.",
-  requiredCycleAction: "Abrir un ciclo para comenzar a operar.",
 } satisfies AdminOverviewScreenData;

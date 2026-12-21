@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { requireRole } from "@/auth/authorization";
+import { getServerNow } from "@/config/clock";
 import { getDatabase } from "@/db/client";
 import {
-  HOUR_ERROR_CODES,
   getHourWorkspace,
-  HourServiceError,
   listHourMovements,
 } from "@/features/hours/hour-service";
 import { HoursScreen } from "@/features/hours/hours-screen";
 import { emptyHoursScreenData } from "@/features/hours/hours-screen-utils";
 import type { HoursStateDetail } from "@/features/hours/hours-screen-types";
+import { getArgentinaBusinessDate } from "@/shared/argentina-business-time";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,14 +19,6 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Horas | SGTA",
   description: emptyHoursScreenData.description,
-};
-
-const cycleRequiredState: HoursStateDetail = {
-  actionHref: "/admin/settings",
-  actionLabel: "Configurar ciclo",
-  description:
-    "Abrir un ciclo administrativo para consultar saldos y registrar movimientos.",
-  title: "Abrir un ciclo para consultar horas",
 };
 
 const categoriesRequiredState: HoursStateDetail = {
@@ -41,20 +33,9 @@ const tutorsRequiredState: HoursStateDetail = {
   actionHref: "/admin/tutors",
   actionLabel: "Revisar tutores",
   description:
-    "Se necesita al menos un tutor activo con pertenencia al ciclo vigente.",
+    "Se necesita al menos un tutor activo para registrar movimientos.",
   title: "No hay tutores elegibles",
 };
-
-function errorMessageFor(error: unknown) {
-  if (
-    error instanceof HourServiceError &&
-    error.code === HOUR_ERROR_CODES.openCycleRequired
-  ) {
-    return undefined;
-  }
-
-  return "Reintentar para volver a consultar los saldos.";
-}
 
 async function HoursWorkspace() {
   let data = emptyHoursScreenData;
@@ -65,14 +46,11 @@ async function HoursWorkspace() {
   try {
     const database = getDatabase();
     const workspace = await getHourWorkspace(database);
-    const history = await listHourMovements(database, {
-      cycleId: workspace.currentCycle.id,
-      limit: 200,
-    });
+    const history = await listHourMovements(database, { limit: 200 });
 
     data = {
       ...emptyHoursScreenData,
-      currentCycle: workspace.currentCycle,
+      defaultMovementDate: getArgentinaBusinessDate(getServerNow()),
       balances: workspace.balances,
       eligibleTutors: workspace.eligibleTutors,
       categories: workspace.categories,
@@ -86,17 +64,9 @@ async function HoursWorkspace() {
       state = "required-action";
       stateDetail = tutorsRequiredState;
     }
-  } catch (error) {
-    if (
-      error instanceof HourServiceError &&
-      error.code === HOUR_ERROR_CODES.openCycleRequired
-    ) {
-      state = "required-action";
-      stateDetail = cycleRequiredState;
-    } else {
-      state = "error";
-      initialErrorMessage = errorMessageFor(error);
-    }
+  } catch {
+    state = "error";
+    initialErrorMessage = "Reintentar para volver a consultar los saldos.";
   }
 
   return (

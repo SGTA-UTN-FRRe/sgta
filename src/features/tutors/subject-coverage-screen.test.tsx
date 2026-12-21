@@ -5,16 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SafeSubjectCoverageResult } from "./tutor-service";
 import { SubjectCoverageScreen } from "./subject-coverage-screen";
 
-const currentCycle = {
-  id: "33333333-3333-4333-8333-333333333333",
-  name: "Ciclo 2026",
-  startDate: "2026-01-01",
-  endDate: "2026-12-31",
-  status: "OPEN" as const,
-};
-
 const coverage: SafeSubjectCoverageResult = {
-  currentCycle,
   subjects: [
     {
       subject: {
@@ -87,7 +78,8 @@ describe("SubjectCoverageScreen", () => {
     }
     expect(screen.queryByText("Activo")).not.toBeInTheDocument();
     expect(screen.queryByText("Activa")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Ciclo 2026")).not.toHaveLength(0);
+    expect(screen.getByText("Solo tutores activos con asignación vigente.")).toBeInTheDocument();
+    expect(screen.queryByText("Ciclo vigente")).not.toBeInTheDocument();
     expect(screen.getByText(/No disponibles en esta vista/)).toBeInTheDocument();
     expect(screen.queryByText(/horas planificadas.*0/i)).not.toBeInTheDocument();
     const tutorNavigationLinks = screen.getAllByRole("link", { name: "Ver tutores" });
@@ -168,31 +160,16 @@ describe("SubjectCoverageScreen", () => {
     expect(window.location.hash).toBe("#coverage");
   });
 
-  it("renders the required cycle action without inventing coverage or hours", () => {
-    render(<SubjectCoverageScreen data={{ currentCycle: null, subjects: [] }} />);
-
-    expect(document.querySelector('[data-slot="subject-coverage-screen"]')).toHaveAttribute(
-      "data-state",
-      "required-action",
-    );
-    expect(screen.getByRole("link", { name: "Configurar ciclo" })).toHaveAttribute(
-      "href",
-      "/admin/settings",
-    );
-    expect(screen.queryByRole("button", { name: "Actualizar" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("ciclo abierto");
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.queryByText(/horas planificadas/i)).not.toBeInTheDocument();
-  });
-
   it("renders the empty state with navigation to the canonical tutor workflow", () => {
-    render(<SubjectCoverageScreen data={{ currentCycle, subjects: [] }} />);
+    render(<SubjectCoverageScreen data={{ subjects: [] }} />);
 
     expect(document.querySelector('[data-slot="subject-coverage-screen"]')).toHaveAttribute(
       "data-state",
       "empty",
     );
     expect(screen.getByRole("status")).toHaveTextContent("Todavía no hay cobertura");
+    expect(screen.getByRole("button", { name: "Actualizar" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Configurar/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Gestionar tutores" })).toHaveAttribute(
       "href",
       "/admin/tutors",

@@ -15,7 +15,7 @@ export type ActivityKind = NonNullable<SafeHourCategory["activityKind"]>;
 export type MovementDirection = "CREDIT" | "DEBIT";
 export type HourWorkspaceResponse = Pick<
   HoursScreenData,
-  "currentCycle" | "balances" | "eligibleTutors" | "categories"
+  "balances" | "eligibleTutors" | "categories"
 >;
 
 export const directionLabels = {
@@ -35,7 +35,7 @@ export const emptyHoursScreenData: HoursScreenData = {
   searchPlaceholder: "Buscar tutor",
   statusFilterLabel: "Estado",
   categoryFilterLabel: "Categoría",
-  currentCycle: null,
+  defaultMovementDate: "",
   balances: [],
   eligibleTutors: [],
   categories: [],
@@ -55,7 +55,7 @@ export const defaultStateDetails: Partial<Record<HoursScreenState, HoursStateDet
     title: "No se pudieron cargar las horas",
   },
   loading: {
-    description: "Preparando los saldos del ciclo actual.",
+    description: "Preparando los saldos del período actual.",
     title: "Cargando saldos",
   },
   "search-empty": {
@@ -65,28 +65,24 @@ export const defaultStateDetails: Partial<Record<HoursScreenState, HoursStateDet
   },
   "required-action": {
     actionHref: "/admin/settings",
-    actionLabel: "Configurar ciclo",
-    description: "El balance se calcula dentro de un ciclo administrativo abierto.",
-    title: "Abrir un ciclo para consultar horas",
+    actionLabel: "Configurar categorías",
+    description:
+      "Crear o activar una categoría de horas antes de registrar movimientos.",
+    title: "Configurar categorías de horas",
   },
 };
 
 const hoursErrorMessages: Record<string, string> = {
   activity_credit_required:
     "Las actividades y recuperaciones sólo pueden registrarse como crédito.",
-  cycle_not_open: "El ciclo actual ya no está abierto para registrar movimientos.",
   forbidden: "La cuenta no tiene permisos para registrar movimientos de horas.",
   inactive_category: "La categoría seleccionada ya no está activa.",
   inactive_tutor: "Uno de los tutores seleccionados ya no está activo.",
   invalid_request: "Revisar los datos del movimiento antes de intentar nuevamente.",
-  movement_date_outside_cycle:
-    "La fecha debe pertenecer al ciclo administrativo vigente.",
   no_active_categories: "No hay categorías activas disponibles para registrar movimientos.",
   no_eligible_tutors: "No hay tutores elegibles disponibles para registrar movimientos.",
-  open_cycle_required: "Abrir un ciclo administrativo antes de registrar movimientos.",
   recovery_category_required:
     "Seleccionar una categoría activa configurada para recuperación.",
-  tutor_not_in_cycle: "Uno de los tutores seleccionados no pertenece al ciclo vigente.",
   unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",
   internal_server_error:
     "No se pudo completar la operación. Intentar nuevamente.",
@@ -238,7 +234,7 @@ export function filterBalances(
 
   return balances.filter((balance) => {
     const searchText = normalizeSearchValue(
-      [balance.tutor.formalName, balance.tutor.careerName, balance.cycle.name].join(" "),
+      [balance.tutor.formalName, balance.tutor.careerName].join(" "),
     );
     const matchesSearch = !normalizedSearch || searchText.includes(normalizedSearch);
     const matchesStatus = status === "all" || balance.state === status;

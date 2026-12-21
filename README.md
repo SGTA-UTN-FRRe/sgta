@@ -9,7 +9,7 @@ See [Screenshots](#screenshots) for a preview.
 
 SGTA supports Admin workflows for tutors, academic relationships, cycles,
 schedules, and hour movements. Tutors get a protected, read-only view of
-their own current-cycle summary, schedule, and hours. Formal scholarship
+their own summary, schedule, and hours. Formal scholarship
 certification and full production operations are not part of the current runtime.
 
 **Status:** development is focused on simplifying and completing the
@@ -21,7 +21,7 @@ core operational workspace before expanding into new modules. See
 
 - **Admin operations:** manage Tutors and academic relationships, schedule plans, cycle settings, and hour movements.
 - **Tutor self-service:** view owner-scoped schedule, balance, and movement history.
-- **Operational visibility:** review current-cycle context, schedule coverage, hour balances, movements, and activities.
+- **Operational visibility:** review pending attention, schedule coverage, hour balances, movements, and activities.
 
 ## Screenshots
 
@@ -33,7 +33,7 @@ core operational workspace before expanding into new modules. See
 
 ![Hour balances by tutor, with status labels for tutors who are up to date or owe hours](docs/screenshots/hours.png)
 
-![Tutor summary with the signed-in tutor's balance, next duty, subjects, and current cycle](docs/screenshots/tutor-summary.png)
+![Tutor summary with the signed-in tutor's balance, next duty, subjects, career, and scholarship references](docs/screenshots/tutor-summary.png)
 
 Regenerate with `corepack pnpm screenshots` after a production build.
 

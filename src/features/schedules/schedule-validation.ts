@@ -40,7 +40,6 @@ const assignmentKindSchema = z.enum(["DUTY", "RECOVERY"]);
 
 export const createSchedulePlanInputSchema = z
   .object({
-    cycleId: scheduleIdentifierSchema,
     name: planNameSchema,
     kind: planKindSchema,
     validFrom: dateOnlySchema,
@@ -159,14 +158,13 @@ export const scheduleAssignmentStatusInputSchema = z
 
 export const effectiveScheduleInputSchema = z
   .object({
-    cycleId: scheduleIdentifierSchema,
     date: dateOnlySchema,
   })
   .strict();
 
 export const schedulePlanListInputSchema = z
   .object({
-    cycleId: scheduleIdentifierSchema,
+    cycleId: scheduleIdentifierSchema.optional(),
     status: recordStatusSchema.optional(),
   })
   .strict();
@@ -180,7 +178,6 @@ export const scheduleAssignmentListInputSchema = z
 
 export const scheduleWorkspaceInputSchema = z
   .object({
-    cycleId: scheduleIdentifierSchema.optional(),
     planId: scheduleIdentifierSchema.optional(),
     date: dateOnlySchema.optional(),
   })

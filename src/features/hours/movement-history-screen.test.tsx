@@ -2,14 +2,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hoursScreenData, hoursStateFixtures } from "./hours-screen.fixtures";
+import { closedCycle, hoursScreenData, hoursStateFixtures } from "./hours-screen.fixtures";
 import { MovementHistoryScreen } from "./movement-history-screen";
 
-const cycle = {
-  ...hoursScreenData.currentCycle,
-  createdAt: "2026-08-01T00:00:00.000Z",
-  updatedAt: "2026-08-01T00:00:00.000Z",
-};
 const data = hoursScreenData;
 const fetchMock = vi.fn();
 
@@ -18,9 +13,9 @@ vi.stubGlobal("fetch", fetchMock);
 function renderHistory(overrides: Partial<React.ComponentProps<typeof MovementHistoryScreen>> = {}) {
   return render(
     <MovementHistoryScreen
-      cycles={[cycle]}
+      closedCycles={[]}
       dataDescription="Consultar movimientos persistidos."
-      initialCycleId={cycle.id}
+      initialCycleId={null}
       initialMovements={data.history}
       {...overrides}
     />,
@@ -103,7 +98,7 @@ describe("MovementHistoryScreen", () => {
     expect(within(filteredList).queryByText("Funes, Lucía")).not.toBeInTheDocument();
   });
 
-  it("preserves category and tutor URL filters and clears them without changing the cycle", async () => {
+  it("preserves category and tutor URL filters and clears them without changing the period", async () => {
     const user = userEvent.setup();
     const movement = data.history[0];
     renderHistory({ initialTutorId: movement.tutor.id, initialCategoryId: movement.category.id });
@@ -116,7 +111,7 @@ describe("MovementHistoryScreen", () => {
     const rows = within(screen.getByRole("list", { name: "Historial de movimientos" })).getAllByRole("listitem");
     expect(rows.every((row) => row.textContent?.includes(movement.direction === "CREDIT" ? "Crédito" : "Débito"))).toBe(true);
     await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
-    expect(new URL(window.location.href).searchParams.toString()).toBe(`cycleId=${cycle.id}`);
+    expect(new URL(window.location.href).searchParams.toString()).toBe("");
     expect(within(screen.getByRole("list", { name: "Historial de movimientos" })).getAllByRole("listitem")).toHaveLength(data.history.length);
   });
 
@@ -179,19 +174,49 @@ describe("MovementHistoryScreen", () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
-  it("disables filters inside the Compact portal while a cycle is loading", async () => {
+  it("disables filters inside the Compact portal while a closed period is loading", async () => {
     const user = userEvent.setup();
-    const otherCycle = { ...cycle, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "2025", status: "CLOSED" as const };
     let finishRequest!: (response: Response) => void;
     fetchMock.mockReturnValue(new Promise<Response>((resolve) => { finishRequest = resolve; }));
-    renderHistory({ cycles: [cycle, otherCycle] });
+    renderHistory({ closedCycles: [closedCycle] });
     await user.click(screen.getByRole("button", { name: "Filtros" }));
     const filters = within(screen.getByRole("dialog", { name: "Filtros" }));
-    await user.selectOptions(filters.getByLabelText("Ciclo"), otherCycle.id);
+    await user.selectOptions(filters.getByLabelText("Período"), closedCycle.id);
     for (const control of filters.getAllByRole("combobox")) expect(control).toBeDisabled();
     finishRequest(Response.json({ movements: [] }));
-    await waitFor(() => expect(filters.getByLabelText("Ciclo")).toBeEnabled());
+    await waitFor(() => expect(filters.getByLabelText("Período")).toBeEnabled());
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `/api/admin/hours/movements?limit=200&cycleId=${closedCycle.id}`,
+    );
+    expect(new URL(window.location.href).searchParams.get("cycleId")).toBe(closedCycle.id);
+  });
+
+  it("offers the active period first and labels each closed period", () => {
+    renderHistory({ closedCycles: [closedCycle] });
+
+    const period = screen.getByLabelText("Período");
+    expect(period).toHaveValue("");
+    expect(within(period).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Período actual",
+      "1.º cuatrimestre 2026 (Cerrado)",
+    ]);
+    expect(screen.getAllByText(/Período actual · Administración/)).not.toHaveLength(0);
+  });
+
+  it("keeps closed-period movements readable without offering a reversal", () => {
+    renderHistory({
+      closedCycles: [closedCycle],
+      initialCycleId: closedCycle.id,
+      initialMovements: data.history.map((movement) => ({ ...movement, cycle: closedCycle })),
+    });
+
+    expect(screen.getByLabelText("Período")).toHaveValue(closedCycle.id);
+    expect(screen.queryByRole("button", { name: /Revertir movimiento de/ })).not.toBeInTheDocument();
+    expect(
+      screen.getAllByText("El período está cerrado; este movimiento permanece disponible sólo para consulta."),
+    ).not.toHaveLength(0);
+    expect(screen.getAllByText(/1\.º cuatrimestre 2026 · Cerrado/)).not.toHaveLength(0);
   });
 
   it("confirms a reversal and renders the unchanged original with its new linked row", async () => {
@@ -273,11 +298,8 @@ describe("MovementHistoryScreen", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("exposes loading, empty, error, and required-action states", () => {
+  it("exposes loading, empty, and error states without requiring a cycle", () => {
     const error = hoursStateFixtures.find((fixture) => fixture.state === "error")!;
-    const required = hoursStateFixtures.find(
-      (fixture) => fixture.state === "required-action",
-    )!;
     const loadingView = renderHistory({ initialState: "loading" });
 
     expect(screen.getByRole("status", { name: "Cargando movimientos" })).toBeInTheDocument();
@@ -285,13 +307,16 @@ describe("MovementHistoryScreen", () => {
     loadingView.unmount();
     const emptyView = renderHistory({ initialMovements: [] });
     expect(screen.getByRole("heading", { name: "Todavía no hay movimientos" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Los movimientos registrados en el período seleccionado aparecerán aquí."),
+    ).toBeInTheDocument();
 
     emptyView.unmount();
     const errorView = render(
       <MovementHistoryScreen
-        cycles={[cycle]}
+        closedCycles={[]}
         dataDescription="Consultar movimientos persistidos."
-        initialCycleId={cycle.id}
+        initialCycleId={null}
         initialErrorMessage="No se pudo cargar el historial."
         initialMovements={[]}
         initialState="error"
@@ -299,18 +324,6 @@ describe("MovementHistoryScreen", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar el historial.");
-
     errorView.unmount();
-    render(
-      <MovementHistoryScreen
-        cycles={[]}
-        dataDescription="Consultar movimientos persistidos."
-        initialCycleId={null}
-        initialMovements={[]}
-        initialState="required-action"
-        initialStateDetail={required}
-      />,
-    );
-    expect(screen.getByRole("status")).toHaveTextContent(required.title);
   });
 });

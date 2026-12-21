@@ -465,13 +465,37 @@ export const tutorCycleMembership = pgTable(
   ],
 );
 
+export const tutorScholarshipReference = pgTable(
+  "tutor_scholarship_reference",
+  {
+    tutorId: uuid("tutor_id")
+      .notNull()
+      .references(() => tutor.id, { onDelete: "restrict" }),
+    scholarshipReferenceId: uuid("scholarship_reference_id")
+      .notNull()
+      .references(() => scholarshipReference.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.tutorId, table.scholarshipReferenceId],
+      name: "tutor_scholarship_reference_pk",
+    }),
+    index("tutor_scholarship_reference_ref_idx").on(
+      table.scholarshipReferenceId,
+    ),
+  ],
+);
+
 export const schedulePlan = pgTable(
   "schedule_plan",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    cycleId: uuid("cycle_id")
-      .notNull()
-      .references(() => administrativeCycle.id, { onDelete: "restrict" }),
+    cycleId: uuid("cycle_id").references(() => administrativeCycle.id, {
+      onDelete: "restrict",
+    }),
     name: text("name").notNull(),
     kind: schedulePlanKindEnum("kind").notNull(),
     validFrom: date("valid_from", { mode: "string" }).notNull(),
@@ -497,6 +521,11 @@ export const schedulePlan = pgTable(
       .on(table.cycleId)
       .where(
         sql`${table.kind} = 'REGULAR' AND ${table.status} = 'ACTIVE'`,
+      ),
+    uniqueIndex("schedule_plan_active_regular_unscoped_unique")
+      .on(table.kind)
+      .where(
+        sql`${table.kind} = 'REGULAR' AND ${table.status} = 'ACTIVE' AND ${table.cycleId} IS NULL`,
       ),
     index("schedule_plan_cycle_status_idx").on(table.cycleId, table.status),
     index("schedule_plan_cycle_validity_idx").on(
@@ -600,9 +629,9 @@ export const activity = pgTable(
   "activity",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    cycleId: uuid("cycle_id")
-      .notNull()
-      .references(() => administrativeCycle.id, { onDelete: "restrict" }),
+    cycleId: uuid("cycle_id").references(() => administrativeCycle.id, {
+      onDelete: "restrict",
+    }),
     kind: activityKindEnum("kind").notNull(),
     activityDate: date("activity_date", { mode: "string" }).notNull(),
     durationMinutes: integer("duration_minutes").notNull(),
@@ -632,9 +661,9 @@ export const hourMovement = pgTable(
   "hour_movement",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    cycleId: uuid("cycle_id")
-      .notNull()
-      .references(() => administrativeCycle.id, { onDelete: "restrict" }),
+    cycleId: uuid("cycle_id").references(() => administrativeCycle.id, {
+      onDelete: "restrict",
+    }),
     tutorId: uuid("tutor_id")
       .notNull()
       .references(() => tutor.id, { onDelete: "restrict" }),
@@ -1079,6 +1108,7 @@ export const databaseSchema = {
   tutor,
   tutorSubject,
   tutorCycleMembership,
+  tutorScholarshipReference,
   schedulePlan,
   scheduleAssignment,
   hourCategory,
@@ -1115,6 +1145,10 @@ export type TutorSubject = typeof tutorSubject.$inferSelect;
 export type NewTutorSubject = typeof tutorSubject.$inferInsert;
 export type TutorCycleMembership = typeof tutorCycleMembership.$inferSelect;
 export type NewTutorCycleMembership = typeof tutorCycleMembership.$inferInsert;
+export type TutorScholarshipReference =
+  typeof tutorScholarshipReference.$inferSelect;
+export type NewTutorScholarshipReference =
+  typeof tutorScholarshipReference.$inferInsert;
 export type SchedulePlanKind = (typeof schedulePlanKindEnum.enumValues)[number];
 export type ScheduleAssignmentPattern =
   (typeof scheduleAssignmentPatternEnum.enumValues)[number];

@@ -3,7 +3,6 @@ import "server-only";
 import {
   and,
   asc,
-  desc,
   eq,
   gte,
   lte,
@@ -12,6 +11,7 @@ import {
 } from "drizzle-orm";
 import { z } from "zod";
 
+import { isInActivePeriodSql } from "@/db/active-period";
 import { recordAuditEvent } from "@/db/audit-core";
 import type { Database } from "@/db/client-core";
 import { formatFormalTutorNameSql, formatInformalTutorNameSql } from "@/db/tutor-name";
@@ -21,7 +21,6 @@ import {
   scheduleAssignment,
   schedulePlan,
   tutor,
-  tutorCycleMembership,
   user,
   type AdministrativeCycleStatus,
   type RecordStatus,
@@ -36,6 +35,8 @@ import {
 } from "@/shared/effective-schedule";
 import type { ScheduleModality } from "@/shared/schedule-modality";
 import { formatTutorName } from "@/shared/tutor-name";
+
+import { resolveDefaultOperationalDate } from "./schedule-date";
 
 import {
   assignmentWindowsOverlap,
@@ -63,19 +64,15 @@ export const SCHEDULE_ERROR_CODES = {
   transactionFailed: "transaction_failed",
   actorRequired: "actor_required",
   actorNotFound: "actor_not_found",
-  openCycleRequired: "open_cycle_required",
   cycleNotFound: "cycle_not_found",
   cycleNotOpen: "cycle_not_open",
-  dateOutsideCycle: "date_outside_cycle",
   planNotFound: "plan_not_found",
-  planValidityOutsideCycle: "plan_validity_outside_cycle",
   regularPlanConflict: "regular_plan_conflict",
   specialPlanOverlap: "special_plan_overlap",
   assignmentNotFound: "assignment_not_found",
   assignmentDateOutsidePlan: "assignment_date_outside_plan",
   tutorNotFound: "tutor_not_found",
   inactiveTutor: "inactive_tutor",
-  tutorNotInCycle: "tutor_not_in_cycle",
   assignmentConflict: "assignment_conflict",
   statusAlreadySet: "status_already_set",
 } as const;
@@ -121,17 +118,9 @@ export type ScheduleMutationContext = {
   ipAddress?: string | null;
 };
 
-export type SafeScheduleCycle = {
-  id: string;
-  name: string;
-  startDate: string;
-  endDate: string;
-  status: AdministrativeCycleStatus;
-};
-
 export type SafeSchedulePlan = {
   id: string;
-  cycleId: string;
+  cycleId: string | null;
   name: string;
   kind: SchedulePlanKind;
   validFrom: string;
@@ -178,7 +167,6 @@ export type SafeScheduleConflict = {
 };
 
 export type SafeScheduleWorkspace = {
-  currentCycle: SafeScheduleCycle;
   plans: SafeSchedulePlan[];
   selectedPlan: SafeSchedulePlan | null;
   assignments: SafeScheduleAssignment[];
@@ -207,7 +195,7 @@ type CycleRow = {
 
 type PlanRow = {
   id: string;
-  cycleId: string;
+  cycleId: string | null;
   name: string;
   kind: SchedulePlanKind;
   validFrom: string;
@@ -279,10 +267,6 @@ const assignmentSelection = {
 
 function toIso(value: Date) {
   return value.toISOString();
-}
-
-function toSafeCycle(row: CycleRow): SafeScheduleCycle {
-  return { ...row };
 }
 
 function toSafePlan(row: PlanRow): SafeSchedulePlan {
@@ -366,10 +350,9 @@ export function mapScheduleMutationError(error: unknown): ScheduleServiceError {
     if (constraintName.includes("schedule_plan_active_regular")) {
       return new ScheduleServiceError(
         SCHEDULE_ERROR_CODES.regularPlanConflict,
-        "An active regular plan already exists for this cycle.",
+        "An active regular plan already exists in the active period.",
       );
     }
-
   }
 
   if (code === "23503") {
@@ -528,16 +511,13 @@ async function requireCycle(
   return cycle;
 }
 
-async function requireOpenCycle(
+async function lockOpenCycle(
   db: MutationDatabase,
   cycleId: string,
-  lock = false,
 ): Promise<CycleRow> {
-  if (lock) {
-    await db.execute(
-      sql`SELECT id FROM "administrative_cycle" WHERE id = ${cycleId} FOR UPDATE`,
-    );
-  }
+  await db.execute(
+    sql`SELECT id FROM "administrative_cycle" WHERE id = ${cycleId} FOR UPDATE`,
+  );
 
   const cycle = await requireCycle(db, cycleId);
 
@@ -550,47 +530,6 @@ async function requireOpenCycle(
   }
 
   return cycle;
-}
-
-function assertDateWithinCycle(date: string, cycle: CycleRow) {
-  if (date < cycle.startDate || date > cycle.endDate) {
-    throw new ScheduleServiceError(
-      SCHEDULE_ERROR_CODES.dateOutsideCycle,
-      "The requested date must fall within the administrative cycle.",
-      {
-        details: {
-          date,
-          cycleStartDate: cycle.startDate,
-          cycleEndDate: cycle.endDate,
-        },
-      },
-    );
-  }
-}
-
-function assertPlanValidityWithinCycle(
-  validFrom: string,
-  validTo: string,
-  cycle: CycleRow,
-) {
-  if (
-    validFrom < cycle.startDate ||
-    validTo > cycle.endDate ||
-    validFrom > validTo
-  ) {
-    throw new ScheduleServiceError(
-      SCHEDULE_ERROR_CODES.planValidityOutsideCycle,
-      "The plan validity must be contained within the administrative cycle.",
-      {
-        details: {
-          validFrom,
-          validTo,
-          cycleStartDate: cycle.startDate,
-          cycleEndDate: cycle.endDate,
-        },
-      },
-    );
-  }
 }
 
 async function getPlan(
@@ -623,20 +562,46 @@ async function requirePlan(
   return plan;
 }
 
+// Every plan create, update, and status change takes this lock first, because a
+// plan without a cycle has no cycle row to serialize the active-period checks.
+async function lockSchedulePlanWrites(db: MutationDatabase) {
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtext('sgta.schedule-plans'))`,
+  );
+}
+
+// Lock order: the plan-writes advisory lock (when taken), the plan row, then its
+// cycle row. Plans of a closed cycle stay history and reject every write.
 async function requirePlanForWrite(
   db: MutationDatabase,
   planId: string,
-): Promise<{ plan: PlanRow; cycle: CycleRow }> {
-  const initialPlan = await requirePlan(db, planId);
-  const cycle = await requireOpenCycle(db, initialPlan.cycleId, true);
-  const plan = await requirePlan(db, planId);
+): Promise<PlanRow> {
+  const [plan] = await db
+    .select(planSelection)
+    .from(schedulePlan)
+    .where(eq(schedulePlan.id, planId))
+    .limit(1)
+    .for("update");
 
-  return { plan, cycle };
+  if (plan === undefined) {
+    throw new ScheduleServiceError(
+      SCHEDULE_ERROR_CODES.planNotFound,
+      "The schedule plan was not found.",
+      { details: { planId } },
+    );
+  }
+
+  if (plan.cycleId !== null) {
+    await lockOpenCycle(db, plan.cycleId);
+  }
+
+  return plan;
 }
+
+const activePlanScope = isInActivePeriodSql(schedulePlan.cycleId);
 
 async function findActiveSpecialOverlaps(
   db: SelectDatabase,
-  cycleId: string,
   validFrom: string,
   validTo: string,
   excludedPlanId?: string,
@@ -650,7 +615,7 @@ async function findActiveSpecialOverlaps(
     .from(schedulePlan)
     .where(
       and(
-        eq(schedulePlan.cycleId, cycleId),
+        activePlanScope,
         eq(schedulePlan.kind, "SPECIAL"),
         eq(schedulePlan.status, "ACTIVE"),
         lte(schedulePlan.validFrom, validTo),
@@ -665,7 +630,7 @@ async function findActiveSpecialOverlaps(
 
 async function assertPlanCanBeActive(
   db: SelectDatabase,
-  plan: Pick<PlanRow, "id" | "cycleId" | "kind" | "validFrom" | "validTo">,
+  plan: Pick<PlanRow, "id" | "kind" | "validFrom" | "validTo">,
 ) {
   if (plan.kind === "REGULAR") {
     const [activeRegular] = await db
@@ -673,7 +638,7 @@ async function assertPlanCanBeActive(
       .from(schedulePlan)
       .where(
         and(
-          eq(schedulePlan.cycleId, plan.cycleId),
+          activePlanScope,
           eq(schedulePlan.kind, "REGULAR"),
           eq(schedulePlan.status, "ACTIVE"),
           ne(schedulePlan.id, plan.id),
@@ -684,8 +649,8 @@ async function assertPlanCanBeActive(
     if (activeRegular !== undefined) {
       throw new ScheduleServiceError(
         SCHEDULE_ERROR_CODES.regularPlanConflict,
-        "An active regular plan already exists for this cycle.",
-        { details: { cycleId: plan.cycleId, planId: activeRegular.id } },
+        "An active regular plan already exists in the active period.",
+        { details: { planId: activeRegular.id } },
       );
     }
 
@@ -694,7 +659,6 @@ async function assertPlanCanBeActive(
 
   const overlaps = await findActiveSpecialOverlaps(
     db,
-    plan.cycleId,
     plan.validFrom,
     plan.validTo,
     plan.id,
@@ -706,7 +670,6 @@ async function assertPlanCanBeActive(
       "The special plan validity overlaps another active special plan.",
       {
         details: {
-          cycleId: plan.cycleId,
           planId: overlaps[0]!.id,
           conflictingPlanIds: overlaps.map((overlap) => overlap.id),
           validFrom: plan.validFrom,
@@ -717,11 +680,7 @@ async function assertPlanCanBeActive(
   }
 }
 
-async function requireEligibleTutor(
-  db: SelectDatabase,
-  tutorId: string,
-  cycleId: string,
-) {
+async function requireEligibleTutor(db: SelectDatabase, tutorId: string) {
   const [tutorRecord] = await db
     .select({ id: tutor.id, status: tutor.status })
     .from(tutor)
@@ -741,25 +700,6 @@ async function requireEligibleTutor(
       SCHEDULE_ERROR_CODES.inactiveTutor,
       "The selected tutor is inactive.",
       { details: { tutorId } },
-    );
-  }
-
-  const [membership] = await db
-    .select({ tutorId: tutorCycleMembership.tutorId })
-    .from(tutorCycleMembership)
-    .where(
-      and(
-        eq(tutorCycleMembership.tutorId, tutorId),
-        eq(tutorCycleMembership.cycleId, cycleId),
-      ),
-    )
-    .limit(1);
-
-  if (membership === undefined) {
-    throw new ScheduleServiceError(
-      SCHEDULE_ERROR_CODES.tutorNotInCycle,
-      "The tutor is not a member of this administrative cycle.",
-      { details: { tutorId, cycleId } },
     );
   }
 }
@@ -918,17 +858,13 @@ async function requireAssignment(
   return assignment;
 }
 
-async function findEffectivePlan(
-  db: SelectDatabase,
-  cycleId: string,
-  date: string,
-) {
+async function findEffectivePlan(db: SelectDatabase, date: string) {
   const candidatePlans = await db
     .select(planSelection)
     .from(schedulePlan)
     .where(
       and(
-        eq(schedulePlan.cycleId, cycleId),
+        activePlanScope,
         eq(schedulePlan.status, "ACTIVE"),
         lte(schedulePlan.validFrom, date),
         gte(schedulePlan.validTo, date),
@@ -944,7 +880,6 @@ async function findEffectivePlan(
         "More than one active special plan applies to the requested date.",
         {
           details: {
-            cycleId,
             date,
             conflictingPlanIds: [...error.conflictingPlanIds],
           },
@@ -954,19 +889,6 @@ async function findEffectivePlan(
 
     throw error;
   }
-}
-
-async function getOpenCycle(
-  db: SelectDatabase,
-): Promise<CycleRow | undefined> {
-  const [cycle] = await db
-    .select(cycleSelection)
-    .from(administrativeCycle)
-    .where(eq(administrativeCycle.status, "OPEN"))
-    .orderBy(desc(administrativeCycle.startDate), desc(administrativeCycle.id))
-    .limit(1);
-
-  return cycle;
 }
 
 function getSafeScheduleConflicts(
@@ -1024,7 +946,6 @@ function getSafeScheduleConflicts(
 
 async function listEligibleScheduleTutors(
   db: SelectDatabase,
-  cycleId: string,
 ): Promise<SafeScheduleTutor[]> {
   const rows = await db
     .select({
@@ -1038,13 +959,6 @@ async function listEligibleScheduleTutors(
     })
     .from(tutor)
     .innerJoin(career, eq(tutor.primaryCareerId, career.id))
-    .innerJoin(
-      tutorCycleMembership,
-      and(
-        eq(tutorCycleMembership.tutorId, tutor.id),
-        eq(tutorCycleMembership.cycleId, cycleId),
-      ),
-    )
     .where(eq(tutor.status, "ACTIVE"))
     .orderBy(asc(tutor.lastName), asc(tutor.firstName), asc(tutor.id));
 
@@ -1101,25 +1015,11 @@ export async function getScheduleWorkspace(
   return runQuery(async () => {
     await requireActor(db, context.actorId);
 
-    const cycle =
-      parsed.cycleId === undefined
-        ? await getOpenCycle(db)
-        : await requireOpenCycle(db, parsed.cycleId);
-
-    if (cycle === undefined) {
-      throw new ScheduleServiceError(
-        SCHEDULE_ERROR_CODES.openCycleRequired,
-        "An open administrative cycle is required for the schedule workspace.",
-      );
-    }
-
-    const requestedDate = parsed.date ?? cycle.startDate;
-    assertDateWithinCycle(requestedDate, cycle);
-
+    const requestedDate = parsed.date ?? resolveDefaultOperationalDate();
     const planRows = await db
       .select(planSelection)
       .from(schedulePlan)
-      .where(eq(schedulePlan.cycleId, cycle.id))
+      .where(activePlanScope)
       .orderBy(asc(schedulePlan.kind), asc(schedulePlan.validFrom), asc(schedulePlan.name));
     const plans = planRows.map(toSafePlan);
 
@@ -1131,12 +1031,12 @@ export async function getScheduleWorkspace(
     if (parsed.planId !== undefined && selectedPlanRow === undefined) {
       throw new ScheduleServiceError(
         SCHEDULE_ERROR_CODES.planNotFound,
-        "The schedule plan was not found in the selected cycle.",
-        { details: { planId: parsed.planId, cycleId: cycle.id } },
+        "The schedule plan was not found in the active period.",
+        { details: { planId: parsed.planId } },
       );
     }
 
-    const effectivePlanRow = await findEffectivePlan(db, cycle.id, requestedDate);
+    const effectivePlanRow = await findEffectivePlan(db, requestedDate);
     const fallbackPlanRow = planRows.find((plan) => plan.status === "ACTIVE") ?? planRows[0];
     const selectedPlanRowForResponse =
       selectedPlanRow ?? effectivePlanRow ?? fallbackPlanRow;
@@ -1164,11 +1064,10 @@ export async function getScheduleWorkspace(
           ).map(toSafeAssignment);
 
     return {
-      currentCycle: toSafeCycle(cycle),
       plans,
       selectedPlan,
       assignments,
-      eligibleTutors: await listEligibleScheduleTutors(db, cycle.id),
+      eligibleTutors: await listEligibleScheduleTutors(db),
       conflicts: getSafeScheduleConflicts(
         assignments,
         selectedPlanRowForResponse ?? null,
@@ -1188,9 +1087,15 @@ export async function listSchedulePlans(
   const parsed = parseServiceInput(schedulePlanListInputSchema, input);
 
   return runQuery(async () => {
-    await requireCycle(db, parsed.cycleId);
+    if (parsed.cycleId !== undefined) {
+      await requireCycle(db, parsed.cycleId);
+    }
 
-    const conditions = [eq(schedulePlan.cycleId, parsed.cycleId)];
+    const conditions = [
+      parsed.cycleId === undefined
+        ? activePlanScope
+        : eq(schedulePlan.cycleId, parsed.cycleId),
+    ];
     if (parsed.status !== undefined) {
       conditions.push(eq(schedulePlan.status, parsed.status));
     }
@@ -1223,13 +1128,11 @@ export async function createSchedulePlan(
   assertActorProvided(context.actorId);
 
   return runMutation(db, async (transaction) => {
+    await lockSchedulePlanWrites(transaction);
     const actor = await requireActor(transaction, context.actorId);
-    const cycle = await requireOpenCycle(transaction, parsed.cycleId, true);
-    assertPlanValidityWithinCycle(parsed.validFrom, parsed.validTo, cycle);
 
     const candidate = {
       id: "00000000-0000-4000-8000-000000000000",
-      cycleId: parsed.cycleId,
       kind: parsed.kind,
       validFrom: parsed.validFrom,
       validTo: parsed.validTo,
@@ -1242,7 +1145,7 @@ export async function createSchedulePlan(
     const [created] = await transaction
       .insert(schedulePlan)
       .values({
-        cycleId: parsed.cycleId,
+        cycleId: null,
         name: parsed.name,
         kind: parsed.kind,
         validFrom: parsed.validFrom,
@@ -1289,17 +1192,22 @@ export async function updateSchedulePlan(
   assertActorProvided(context.actorId);
 
   return runMutation(db, async (transaction) => {
+    await lockSchedulePlanWrites(transaction);
     const actor = await requireActor(transaction, context.actorId);
-    const { plan: existing, cycle } = await requirePlanForWrite(
-      transaction,
-      parsedPlanId,
-    );
+    const existing = await requirePlanForWrite(transaction, parsedPlanId);
     const validFrom = parsed.validFrom ?? existing.validFrom;
     const validTo = parsed.validTo ?? existing.validTo;
-    assertPlanValidityWithinCycle(validFrom, validTo, cycle);
+
+    if (validFrom > validTo) {
+      throw new ScheduleServiceError(
+        SCHEDULE_ERROR_CODES.validationError,
+        "The plan validity must end on or after its start.",
+        { details: { validFrom, validTo } },
+      );
+    }
+
     const candidate = {
       id: existing.id,
-      cycleId: existing.cycleId,
       kind: existing.kind,
       validFrom,
       validTo,
@@ -1363,8 +1271,9 @@ export async function transitionSchedulePlanStatus(
   assertActorProvided(context.actorId);
 
   return runMutation(db, async (transaction) => {
+    await lockSchedulePlanWrites(transaction);
     const actor = await requireActor(transaction, context.actorId);
-    const { plan: existing } = await requirePlanForWrite(transaction, parsedPlanId);
+    const existing = await requirePlanForWrite(transaction, parsedPlanId);
 
     if (existing.status === parsed.status) {
       throw new ScheduleServiceError(
@@ -1418,9 +1327,7 @@ export async function resolveEffectivePlan(
   const parsed = parseEffectiveScheduleInput(input);
 
   return runQuery(async () => {
-    const cycle = await requireCycle(db, parsed.cycleId);
-    assertDateWithinCycle(parsed.date, cycle);
-    const plan = await findEffectivePlan(db, parsed.cycleId, parsed.date);
+    const plan = await findEffectivePlan(db, parsed.date);
 
     return plan === undefined ? null : toSafePlan(plan);
   });
@@ -1467,8 +1374,8 @@ export async function createScheduleAssignment(
 
   return runMutation(db, async (transaction) => {
     const actor = await requireActor(transaction, context.actorId);
-    const { plan, cycle } = await requirePlanForWrite(transaction, parsed.planId);
-    await requireEligibleTutor(transaction, parsed.tutorId, cycle.id);
+    const plan = await requirePlanForWrite(transaction, parsed.planId);
+    await requireEligibleTutor(transaction, parsed.tutorId);
     assertAssignmentDateWithinPlan(parsed.assignmentDate ?? null, plan);
 
     const candidate = {
@@ -1540,12 +1447,9 @@ export async function updateScheduleAssignment(
   return runMutation(db, async (transaction) => {
     const actor = await requireActor(transaction, context.actorId);
     const existing = await requireAssignment(transaction, parsedAssignmentId);
-    const { plan, cycle } = await requirePlanForWrite(
-      transaction,
-      existing.planId,
-    );
+    const plan = await requirePlanForWrite(transaction, existing.planId);
     const tutorId = parsed.tutorId ?? existing.tutorId;
-    await requireEligibleTutor(transaction, tutorId, cycle.id);
+    await requireEligibleTutor(transaction, tutorId);
     assertAssignmentDateWithinPlan(parsed.assignmentDate ?? null, plan);
 
     const candidate = {
@@ -1630,10 +1534,7 @@ export async function transitionScheduleAssignmentStatus(
   return runMutation(db, async (transaction) => {
     const actor = await requireActor(transaction, context.actorId);
     const existing = await requireAssignment(transaction, parsedAssignmentId);
-    const { plan, cycle } = await requirePlanForWrite(
-      transaction,
-      existing.planId,
-    );
+    const plan = await requirePlanForWrite(transaction, existing.planId);
 
     if (existing.status === parsed.status) {
       throw new ScheduleServiceError(
@@ -1643,7 +1544,7 @@ export async function transitionScheduleAssignmentStatus(
       );
     }
 
-    await requireEligibleTutor(transaction, existing.tutorId, cycle.id);
+    await requireEligibleTutor(transaction, existing.tutorId);
     await assertNoAssignmentConflicts(
       transaction,
       plan,

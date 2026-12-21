@@ -4,21 +4,13 @@ import type {
   TutorSelfServiceSummary,
 } from "./tutor-self-service-service";
 
-export const tutorSelfServiceCycle = {
-  endDate: "2026-11-27",
-  id: "11111111-1111-4111-8111-111111111111",
-  name: "Segundo cuatrimestre 2026",
-  startDate: "2026-08-03",
-  status: "OPEN",
-} as const;
-
 const tutorSelfServicePlan = {
   id: "22222222-2222-4222-8222-222222222222",
   kind: "REGULAR",
   name: "Regular · Segundo cuatrimestre",
   status: "ACTIVE",
-  validFrom: tutorSelfServiceCycle.startDate,
-  validTo: tutorSelfServiceCycle.endDate,
+  validFrom: "2026-08-03",
+  validTo: "2026-11-27",
 } as const;
 
 const tutorSelfServiceAssignment = {
@@ -42,18 +34,23 @@ export const tutorSelfServiceSummaryReady: Extract<
     signedBalanceMinutes: -75,
     state: "owes",
   },
-  cycle: tutorSelfServiceCycle,
-  membership: {
-    cycleId: tutorSelfServiceCycle.id,
-    scholarshipReference: {
+  nextDuty: tutorSelfServiceAssignment,
+  scholarshipReferences: [
+    {
       id: "44444444-4444-4444-8444-444444444444",
       knownRequiredHours: 120,
       notes: null,
       status: "ACTIVE",
       type: "Beca de acompañamiento",
     },
-  },
-  nextDuty: tutorSelfServiceAssignment,
+    {
+      id: "99999999-9999-4999-8999-999999999999",
+      knownRequiredHours: null,
+      notes: null,
+      status: "ACTIVE",
+      type: "Beca de investigación",
+    },
+  ],
   state: "ready",
   tutor: {
     career: {
@@ -86,7 +83,7 @@ export const tutorSelfServiceSummaryEmpty: Extract<
 };
 
 export const tutorSelfServiceRequiredAction = {
-  reason: "CYCLE_MEMBERSHIP_REQUIRED",
+  reason: "ACCOUNT_NOT_LINKED",
   state: "required-action",
 } as const;
 
@@ -94,7 +91,6 @@ export const tutorSelfServiceScheduleReady: Extract<
   TutorSelfServiceSchedule,
   { state: "ready" }
 > = {
-  cycle: tutorSelfServiceCycle,
   days: [
     {
       assignments: [tutorSelfServiceAssignment],
@@ -147,7 +143,6 @@ export const tutorSelfServiceHoursReady: Extract<
     signedBalanceMinutes: 60,
     state: "current",
   },
-  cycle: tutorSelfServiceCycle,
   historyComplete: true,
   movements: [
     {

@@ -33,12 +33,9 @@ const conflictCodes: HourServiceErrorCode[] = [
   HOUR_ERROR_CODES.inactiveCategory,
   HOUR_ERROR_CODES.inactiveTutor,
   HOUR_ERROR_CODES.movementAlreadyReversed,
-  HOUR_ERROR_CODES.movementDateOutsideCycle,
-  HOUR_ERROR_CODES.openCycleRequired,
   HOUR_ERROR_CODES.recoveryCategoryRequired,
   HOUR_ERROR_CODES.reversalTargetInvalid,
   HOUR_ERROR_CODES.statusAlreadySet,
-  HOUR_ERROR_CODES.tutorNotInCycle,
   HOUR_ERROR_CODES.duplicateCategoryName,
 ];
 

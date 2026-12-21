@@ -17,12 +17,9 @@ const noStoreHeaders = { "Cache-Control": "no-store" };
 
 export const TUTOR_SELF_SERVICE_API_ERROR_CODES = {
   accountNotLinked: "account_not_linked",
-  cycleMembershipRequired: "cycle_membership_required",
-  dateOutsideCycle: "date_outside_cycle",
   internalServerError: "internal_server_error",
   invalidRequest: "invalid_request",
   methodNotAllowed: "method_not_allowed",
-  openCycleRequired: "open_cycle_required",
   specialPlanOverlap: "special_plan_overlap",
 } as const;
 
@@ -78,7 +75,6 @@ export function invalidTutorSelfServiceRequestResponse(error?: z.ZodError) {
 }
 
 const conflictCodes = new Set<TutorSelfServiceErrorCode>([
-  TUTOR_SELF_SERVICE_ERROR_CODES.dateOutsideCycle,
   TUTOR_SELF_SERVICE_ERROR_CODES.specialPlanOverlap,
 ]);
 
@@ -104,11 +100,9 @@ export function tutorSelfServiceErrorResponse(error: unknown) {
         ? TUTOR_SELF_SERVICE_API_ERROR_CODES.accountNotLinked
         : error.code === TUTOR_SELF_SERVICE_ERROR_CODES.validationError
           ? TUTOR_SELF_SERVICE_API_ERROR_CODES.invalidRequest
-          : error.code === TUTOR_SELF_SERVICE_ERROR_CODES.dateOutsideCycle
-            ? TUTOR_SELF_SERVICE_API_ERROR_CODES.dateOutsideCycle
-            : error.code === TUTOR_SELF_SERVICE_ERROR_CODES.specialPlanOverlap
-              ? TUTOR_SELF_SERVICE_API_ERROR_CODES.specialPlanOverlap
-              : error.code;
+          : error.code === TUTOR_SELF_SERVICE_ERROR_CODES.specialPlanOverlap
+            ? TUTOR_SELF_SERVICE_API_ERROR_CODES.specialPlanOverlap
+            : error.code;
     const status =
       error.code === TUTOR_SELF_SERVICE_ERROR_CODES.validationError
         ? 400

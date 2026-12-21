@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { CareerBadge, DataTable, StatusBadge } from "@/shared/components";
 import type { SafeTutorListItem } from "./tutor-service";
 import type { SheetMode } from "./tutor-presentation-types";
-import { cycleLabel, scholarshipLabel, stateVariants, statusLabel } from "./tutor-screen-utils";
+import { scholarshipLabel, stateVariants, statusLabel } from "./tutor-screen-utils";
 
 type OpenTutorSheet = (mode: Exclude<SheetMode, "add">, tutor: SafeTutorListItem, trigger: HTMLElement) => void;
 type RequestTutorStatus = (tutor: SafeTutorListItem, trigger: HTMLElement) => void;
@@ -23,7 +23,6 @@ function TutorIdentity({ tutor, onOpenSheet }: { tutor: SafeTutorListItem; onOpe
     </Button>
     {(tutor.lastName === null || tutor.institutionalIdentifier === null) &&
       <div className="mt-1"><StatusBadge label="Datos incompletos" variant="warning" /></div>}
-    <p className="mt-1 text-xs font-normal text-muted-foreground">{cycleLabel(tutor)}</p>
   </div>;
 }
 

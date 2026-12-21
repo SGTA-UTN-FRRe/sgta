@@ -8,43 +8,23 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const cycle = {
-  startDate: "2027-04-01",
-  endDate: "2027-04-30",
-};
-
 describe("resolveDefaultOperationalDate", () => {
-  it("clamps dates before the cycle to its start", () => {
+  it("uses today's Argentina date, including late evening", () => {
     expect(
-      resolveDefaultOperationalDate(
-        cycle,
-        new Date("2027-04-01T02:59:00.000Z"),
-      ),
-    ).toBe(cycle.startDate);
-  });
-
-  it("uses today's Argentina date inside the cycle, including late evening", () => {
-    expect(
-      resolveDefaultOperationalDate(
-        cycle,
-        new Date("2027-04-06T01:30:00.000Z"),
-      ),
+      resolveDefaultOperationalDate(new Date("2027-04-06T01:30:00.000Z")),
     ).toBe("2027-04-05");
   });
 
-  it("clamps dates after the cycle to its end", () => {
+  it("does not clamp dates to any administrative cycle", () => {
     expect(
-      resolveDefaultOperationalDate(
-        cycle,
-        new Date("2027-05-01T03:00:00.000Z"),
-      ),
-    ).toBe(cycle.endDate);
+      resolveDefaultOperationalDate(new Date("2030-01-15T15:00:00.000Z")),
+    ).toBe("2030-01-15");
   });
 
   it("uses the configured server instant when no date is supplied", () => {
     vi.stubEnv("NODE_ENV", "test");
     vi.stubEnv("SGTA_E2E_NOW", "2027-04-06T01:30:00.000Z");
 
-    expect(resolveDefaultOperationalDate(cycle)).toBe("2027-04-05");
+    expect(resolveDefaultOperationalDate()).toBe("2027-04-05");
   });
 });

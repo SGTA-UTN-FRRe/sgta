@@ -114,7 +114,7 @@ function SummaryRequiredAction({
 function SummaryEmpty({ onRetry }: { onRetry: () => void }) {
   return (
     <EmptyState
-      description="Todavía no hay materias ni guardias asignadas para mostrar en el ciclo vigente."
+      description="Todavía no hay materias ni guardias asignadas para mostrar."
       title="Todavía no hay información de resumen"
       action={
         <Button onClick={onRetry} type="button" variant="outline">
@@ -234,27 +234,13 @@ function SummaryContent({ data }: { data: Extract<TutorSelfServiceSummary, { sta
         </Card>
 
         <Card>
-          <section aria-labelledby="tutor-summary-cycle">
+          <section aria-labelledby="tutor-summary-academic">
             <CardContent className="p-3 md:p-4">
-              <h2 className="font-display text-xl font-semibold" id="tutor-summary-cycle">
-                Ciclo vigente
+              <h2 className="font-display text-xl font-semibold" id="tutor-summary-academic">
+                Información académica
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Contexto de la pertenencia actual.
-              </p>
               <dl className="mt-4 divide-y divide-border">
                 <div className="py-3 first:pt-0">
-                  <dt className="text-xs font-semibold uppercase tracking-eyebrow text-muted-foreground">
-                    Ciclo
-                  </dt>
-                  <dd className="mt-1">
-                    <p className="text-sm font-semibold text-foreground">{data.cycle.name}</p>
-                    <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-                      {formatLongDate(data.cycle.startDate)} — {formatLongDate(data.cycle.endDate)}
-                    </p>
-                  </dd>
-                </div>
-                <div className="py-3">
                   <dt className="text-xs font-semibold uppercase tracking-eyebrow text-muted-foreground">
                     Carrera
                   </dt>
@@ -264,10 +250,20 @@ function SummaryContent({ data }: { data: Extract<TutorSelfServiceSummary, { sta
                 </div>
                 <div className="py-3 last:pb-0">
                   <dt className="text-xs font-semibold uppercase tracking-eyebrow text-muted-foreground">
-                    Referencia de beca
+                    Referencias de beca
                   </dt>
                   <dd className="mt-1 text-sm font-semibold text-foreground">
-                    {data.membership.scholarshipReference?.type ?? "Sin referencia registrada"}
+                    {data.scholarshipReferences.length === 0 ? (
+                      "Sin referencia registrada"
+                    ) : (
+                      <ul className="space-y-1">
+                        {data.scholarshipReferences.map((reference) => (
+                          <li className="break-words" key={reference.id}>
+                            {reference.type}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </dd>
                 </div>
               </dl>
@@ -318,7 +314,7 @@ export function TutorSummaryScreen({
         description={
           data?.state === "ready"
             ? `Estado actual de ${data.tutor.displayName} y sus próximas guardias.`
-            : "Saldo, materias y próximas guardias del ciclo vigente."
+            : "Saldo, materias y próximas guardias."
         }
         titleId="tutor-page-title"
         title="Mi resumen"

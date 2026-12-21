@@ -44,8 +44,9 @@ database and sessions, then serves the built application with `next start`.
 Unit/component tests do not require PostgreSQL or Docker.
 
 E2E server and browser contexts use the fixed business instant
-`2026-12-01T15:00:00.000Z`, before the seeded 2027 cycle. Seeded authentication
-session expiry continues to use the real wall clock.
+`2027-01-04T15:00:00.000Z`, a Monday inside the seeded regular plan and before its
+seeded special plan, so default schedule and movement dates land on seeded data.
+Seeded authentication session expiry continues to use the real wall clock.
 
 Before starting fixtures or containers, the E2E server requires the production
 build marker at `.next/BUILD_ID`. The application receives only allowlisted host
@@ -102,12 +103,11 @@ intended change, run `corepack pnpm db:generate` and review the migration.
 
 The browser suite covers public login and protected-route redirects, responsive
 Admin pages and navigation, Tutor owner-scoped reads, schedule plan switching
-and assignment editing, hour movement registration/reversal, and
-cycle lifecycle. It runs with one worker because authenticated
-journeys share a mutable database. Accessibility scenarios scan supported Admin
-and Tutor layouts and representative states. In [`playwright.config.ts`](../playwright.config.ts),
-the `cycle-lifecycle` project depends on `chromium` and runs last because its
-mutations close the shared cycle used by other journeys.
+and assignment editing, and hour movement registration/reversal. It runs with one
+worker in the single `chromium` project of
+[`playwright.config.ts`](../playwright.config.ts) because authenticated journeys
+share a mutable database. Accessibility scenarios scan supported Admin and Tutor
+layouts and representative states.
 
 The E2E server creates its own PostgreSQL container, Better Auth sessions, and
 synthetic records. It does not use `TEST_DATABASE_URL` or production Google
@@ -129,7 +129,7 @@ Timeouts are shared budgets rather than per-test or per-wait overrides:
 | --- | --- |
 | `playwright.config.ts` | Test: 60 s; assertion: 15 s; action: 10 s; navigation: 30 s; web-server startup: 120 s; global run: 10 min. |
 | `playwright.screenshots.config.ts` | Review capture test: 120 s; other budgets come from `playwright.config.ts`. |
-| `vitest.config.ts` | Unit/component test: 15 s. |
+| `vitest.config.ts` | Unit/component test: 15 s; at most half the logical cores run test workers, so CPU-bound cold starts (jsdom, ESLint, `drizzle-kit`) stay within budget. |
 | `vitest.integration.config.ts` | Integration test: 60 s; hook: 120 s. |
 | `src/test/setup.ts` | Testing Library async utilities: 5 s. |
 

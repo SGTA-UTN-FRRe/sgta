@@ -5,7 +5,6 @@ import { makeSignature } from "better-auth/crypto";
 import {
   E2E_ADMIN_SESSION_TOKEN,
   E2E_AUTH_SECRET,
-  E2E_CYCLE_ID,
 } from "./e2e-test-data";
 import { activateWithKeyboard, expectAccessibleOverlay, focusWithKeyboard, selectWithKeyboard } from "./keyboard-helpers";
 import { addE2ESessionCookie } from "./session-cookie";
@@ -30,7 +29,7 @@ test.describe("authenticated Admin schedule planning", () => {
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(
-      `/admin/schedules?cycleId=${E2E_CYCLE_ID}&date=${scheduleDate}`,
+      `/admin/schedules?date=${scheduleDate}`,
     );
     await expect(
       page.getByRole("heading", { level: 1, name: "Horarios" }),
@@ -105,7 +104,7 @@ test.describe("authenticated Admin schedule planning", () => {
   test("keeps Compact assignment keyboard focus above the action footer", async ({ context, page }) => {
     await signInAdmin(context);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`/admin/schedules?cycleId=${E2E_CYCLE_ID}&date=${scheduleDate}`);
+    await page.goto(`/admin/schedules?date=${scheduleDate}`);
     await expectAccessibleOverlay(page, {
       trigger: page.getByRole("button", { name: "Agregar asignación", exact: true }),
       overlay: page.getByRole("dialog", { name: "Nueva asignación" }),

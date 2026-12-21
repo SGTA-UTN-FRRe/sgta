@@ -59,7 +59,7 @@ export function MovementDialog({ category, data, date, direction, durationHours,
     ? entry.activityKind === "RECOVERY" : entry.activityKind !== "RECOVERY");
   const durationTotal = parseDurationMinutes(durationHours, durationMinutes);
   const canUseDebit = selectedCategory?.activityKind === null || selectedCategory === undefined;
-  const canSubmit = Boolean(data.currentCycle?.id && category && date && selectedTutorIds.length > 0 && durationTotal > 0
+  const canSubmit = Boolean(category && date && selectedTutorIds.length > 0 && durationTotal > 0
     && (operation !== "RECOVERY" || selectedCategory?.activityKind === "RECOVERY"));
   const operationLabel = operation === "RECOVERY" ? "Reconocer recuperación" : "Registrar movimiento";
   const selectedOrigin = selectedCategory?.activityKind ? formatActivityKind(selectedCategory.activityKind) : "Carga manual";

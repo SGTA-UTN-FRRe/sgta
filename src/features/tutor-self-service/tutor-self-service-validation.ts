@@ -1,6 +1,10 @@
 import { z } from "zod";
 
 import { dateOnlySchema } from "@/features/schedules/schedule-validation";
+import { addCalendarDays } from "@/shared/argentina-business-time";
+
+/** The longest schedule window one read covers, in days. */
+const maxScheduleWindowDays = 7;
 
 export const applicationUserIdSchema = z.string().trim().min(1).max(255);
 
@@ -32,6 +36,18 @@ export const tutorSelfServiceScheduleQuerySchema = z
         code: "custom",
         path: ["weekEnd"],
         message: "weekEnd must be on or after weekStart",
+      });
+    }
+
+    if (
+      input.weekStart !== undefined &&
+      input.weekEnd !== undefined &&
+      input.weekEnd > addCalendarDays(input.weekStart, maxScheduleWindowDays - 1)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["weekEnd"],
+        message: `the week window must span at most ${maxScheduleWindowDays} days`,
       });
     }
 

@@ -34,13 +34,6 @@ const admin = {
 };
 
 const workspace = {
-  currentCycle: {
-    id: "11111111-1111-4111-8111-111111111111",
-    name: "Cycle 2027",
-    startDate: "2027-01-01",
-    endDate: "2027-12-31",
-    status: "OPEN" as const,
-  },
   balances: [],
   eligibleTutors: [
     {
@@ -129,20 +122,20 @@ describe("Admin hour workspace route", () => {
     });
   });
 
-  it("maps missing open-cycle state without exposing service details", async () => {
+  it("maps read failures without exposing service details", async () => {
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getHourWorkspace.mockRejectedValue(
       new HourServiceError(
-        HOUR_ERROR_CODES.openCycleRequired,
+        HOUR_ERROR_CODES.queryFailed,
         "private service detail",
       ),
     );
 
     const response = await GET();
 
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(500);
     await expect(response.json()).resolves.toEqual({
-      error: HOUR_ERROR_CODES.openCycleRequired,
+      error: "internal_server_error",
     });
   });
 });

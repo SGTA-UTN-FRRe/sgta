@@ -9,6 +9,8 @@ import {
   schedulePlan,
   tutor,
   tutorCycleMembership,
+  type RecordStatus,
+  type SchedulePlanKind,
 } from "@/db/schema";
 import { transitionTutorStatus } from "@/features/tutors/tutor-service";
 import {
@@ -19,8 +21,10 @@ import {
   listSchedulePlans,
   resolveEffectivePlan,
   SCHEDULE_ERROR_CODES,
+  transitionScheduleAssignmentStatus,
   transitionSchedulePlanStatus,
   updateScheduleAssignment,
+  updateSchedulePlan,
 } from "@/features/schedules/schedule-service";
 
 import { getRows, resetDatabase, seedIdentities } from "./fixtures";
@@ -32,42 +36,59 @@ beforeEach(async () => {
   await resetDatabase();
 });
 
+async function seedCareerAndTutor(firstName = "Ada", lastName = "Lovelace") {
+  const database = getIntegrationDatabase();
+  const [createdCareer] = await database
+    .insert(career)
+    .values({ name: "Computer Science", normalizedName: "computer science" })
+    .returning({ id: career.id });
+  const [createdTutor] = await database
+    .insert(tutor)
+    .values({ firstName, lastName, primaryCareerId: createdCareer!.id })
+    .returning({ id: tutor.id });
+
+  return { careerId: createdCareer!.id, tutorId: createdTutor!.id };
+}
+
+async function insertCycle(name: string, status: "OPEN" | "CLOSED") {
+  const [cycle] = await getIntegrationDatabase()
+    .insert(administrativeCycle)
+    .values({ name, startDate: "2026-01-01", endDate: "2027-12-31", status })
+    .returning({ id: administrativeCycle.id });
+
+  return cycle!.id;
+}
+
+// Plans linked to a cycle can no longer be created through the service; they
+// are the history an earlier release left behind.
+async function insertCyclePlan(
+  cycleId: string,
+  values: {
+    name: string;
+    kind: SchedulePlanKind;
+    validFrom: string;
+    validTo: string;
+    status?: RecordStatus;
+  },
+) {
+  const [plan] = await getIntegrationDatabase()
+    .insert(schedulePlan)
+    .values({ cycleId, status: "ACTIVE", ...values })
+    .returning({ id: schedulePlan.id });
+
+  return plan!.id;
+}
+
 describe("schedules integration", () => {
-  it("resolves effective plans and reads the schedule workspace without writes", async () => {
+  it("plans, assigns, and reads the workspace with no administrative cycle", async () => {
     const database = getIntegrationDatabase();
     const { admin } = await seedIdentities();
-    const [createdCareer] = await database
-      .insert(career)
-      .values({ name: "Computer Science", normalizedName: "computer science" })
-      .returning({ id: career.id });
-    const [createdCycle] = await database
-      .insert(administrativeCycle)
-      .values({
-        name: "Schedule Services 2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-        status: "OPEN",
-      })
-      .returning({ id: administrativeCycle.id });
-    const [createdTutor] = await database
-      .insert(tutor)
-      .values({
-        firstName: "Ada",
-        lastName: "Lovelace",
-        primaryCareerId: createdCareer!.id,
-      })
-      .returning({ id: tutor.id });
-
-    await database.insert(tutorCycleMembership).values({
-      tutorId: createdTutor!.id,
-      cycleId: createdCycle!.id,
-    });
-
+    const { tutorId } = await seedCareerAndTutor();
     const context = { actorId: admin.id };
+
     const regular = await createSchedulePlan(
       database,
       {
-        cycleId: createdCycle!.id,
         name: "Regular 2027",
         kind: "REGULAR",
         validFrom: "2027-01-01",
@@ -75,11 +96,12 @@ describe("schedules integration", () => {
       },
       context,
     );
+    expect(regular.cycleId).toBeNull();
     const regularAssignment = await createScheduleAssignment(
       database,
       {
         planId: regular.id,
-        tutorId: createdTutor!.id,
+        tutorId,
         pattern: "WEEKDAY",
         weekday: 1,
         startMinutes: 480,
@@ -92,7 +114,6 @@ describe("schedules integration", () => {
     const special = await createSchedulePlan(
       database,
       {
-        cycleId: createdCycle!.id,
         name: "Exam Week",
         kind: "SPECIAL",
         validFrom: "2027-03-08",
@@ -104,7 +125,7 @@ describe("schedules integration", () => {
       database,
       {
         planId: special.id,
-        tutorId: createdTutor!.id,
+        tutorId,
         pattern: "WEEKDAY",
         weekday: 1,
         startMinutes: 600,
@@ -116,17 +137,21 @@ describe("schedules integration", () => {
     );
 
     await expect(
-      resolveEffectivePlan(database, {
-        cycleId: createdCycle!.id,
-        date: "2027-03-01",
-      }),
+      database.select({ id: administrativeCycle.id }).from(administrativeCycle),
+    ).resolves.toEqual([]);
+    await expect(
+      database.select({ tutorId: tutorCycleMembership.tutorId }).from(tutorCycleMembership),
+    ).resolves.toEqual([]);
+
+    await expect(
+      resolveEffectivePlan(database, { date: "2027-03-01" }),
     ).resolves.toMatchObject({ id: regular.id, kind: "REGULAR" });
     await expect(
-      resolveEffectivePlan(database, {
-        cycleId: createdCycle!.id,
-        date: "2027-03-08",
-      }),
+      resolveEffectivePlan(database, { date: "2027-03-08" }),
     ).resolves.toMatchObject({ id: special.id, kind: "SPECIAL" });
+    await expect(
+      resolveEffectivePlan(database, { date: "2028-06-01" }),
+    ).resolves.toBeNull();
 
     const plansBeforeWorkspace = await database
       .select({ id: schedulePlan.id })
@@ -139,11 +164,15 @@ describe("schedules integration", () => {
       .from(auditEvent);
     const specialWorkspace = await getScheduleWorkspace(
       database,
-      { cycleId: createdCycle!.id, date: "2027-03-08" },
+      { date: "2027-03-08" },
       context,
     );
+    expect(specialWorkspace).not.toHaveProperty("currentCycle");
     expect(specialWorkspace.effective).toEqual({ date: "2027-03-08" });
     expect(specialWorkspace.selectedPlan).toMatchObject({ id: special.id, kind: "SPECIAL" });
+    expect(specialWorkspace.eligibleTutors).toEqual([
+      expect.objectContaining({ id: tutorId, status: "ACTIVE" }),
+    ]);
     expect(specialWorkspace.assignments).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: specialAssignment.id })]),
     );
@@ -165,7 +194,7 @@ describe("schedules integration", () => {
     );
     const fallbackWorkspace = await getScheduleWorkspace(
       database,
-      { cycleId: createdCycle!.id, date: "2027-03-08" },
+      { date: "2027-03-08" },
       context,
     );
     expect(fallbackWorkspace.selectedPlan).toMatchObject({
@@ -186,20 +215,28 @@ describe("schedules integration", () => {
       },
       context,
     );
-    const updatedWorkspace = await getScheduleWorkspace(
+    await updateSchedulePlan(
       database,
-      { cycleId: createdCycle!.id, date: "2027-03-01" },
+      regular.id,
+      { validTo: "2028-03-31" },
       context,
     );
+    const updatedWorkspace = await getScheduleWorkspace(
+      database,
+      { date: "2028-03-06" },
+      context,
+    );
+    expect(updatedWorkspace.selectedPlan).toMatchObject({
+      id: regular.id,
+      validTo: "2028-03-31",
+    });
     expect(updatedWorkspace.assignments).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: regularAssignment.id, startMinutes: 540, endMinutes: 660 }),
       ]),
     );
 
-    await expect(
-      listSchedulePlans(database, { cycleId: createdCycle!.id }),
-    ).resolves.toEqual(
+    await expect(listSchedulePlans(database, {})).resolves.toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: regular.id, status: "ACTIVE" }),
         expect.objectContaining({ id: special.id, status: "INACTIVE" }),
@@ -213,15 +250,20 @@ describe("schedules integration", () => {
       ]),
     );
 
-    const auditRows = getRows<{ action: string }>(
+    const auditRows = getRows<{ action: string; cycle_id: string | null }>(
       await database.execute(sql`
-        SELECT action
+        SELECT action, metadata ->> 'cycleId' AS cycle_id
         FROM "audit_event"
         WHERE entity_type IN ('schedule_plan', 'schedule_assignment')
       `),
     );
-    expect(auditRows.some((row) => row.action === "schedule_plan.created")).toBe(true);
     expect(auditRows.some((row) => row.action === "schedule_assignment.created")).toBe(true);
+    expect(
+      auditRows.filter((row) => row.action === "schedule_plan.created"),
+    ).toEqual([
+      { action: "schedule_plan.created", cycle_id: null },
+      { action: "schedule_plan.created", cycle_id: null },
+    ]);
   });
 
   it("returns the Tutor's career on assignments after the Tutor is deactivated", async () => {
@@ -231,15 +273,6 @@ describe("schedules integration", () => {
       .insert(career)
       .values({ name: "Chemical Engineering", normalizedName: "chemical engineering", color: "CYAN" })
       .returning({ id: career.id });
-    const [createdCycle] = await database
-      .insert(administrativeCycle)
-      .values({
-        name: "Schedule Careers 2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-        status: "OPEN",
-      })
-      .returning({ id: administrativeCycle.id });
     const [createdTutor] = await database
       .insert(tutor)
       .values({
@@ -248,16 +281,11 @@ describe("schedules integration", () => {
         primaryCareerId: createdCareer!.id,
       })
       .returning({ id: tutor.id });
-    await database.insert(tutorCycleMembership).values({
-      tutorId: createdTutor!.id,
-      cycleId: createdCycle!.id,
-    });
 
     const context = { actorId: admin.id };
     const plan = await createSchedulePlan(
       database,
       {
-        cycleId: createdCycle!.id,
         name: "Regular 2027",
         kind: "REGULAR",
         validFrom: "2027-01-01",
@@ -293,10 +321,11 @@ describe("schedules integration", () => {
     );
     const workspace = await getScheduleWorkspace(
       database,
-      { cycleId: createdCycle!.id, date: "2027-03-01" },
+      { date: "2027-03-01" },
       context,
     );
     expect(workspace.selectedPlan).toMatchObject({ id: plan.id });
+    expect(workspace.eligibleTutors).toEqual([]);
     expect(workspace.assignments).toEqual([
       expect.objectContaining({ id: assignment.id, ...careerFields }),
     ]);
@@ -305,58 +334,26 @@ describe("schedules integration", () => {
     ).resolves.toEqual([expect.objectContaining({ id: assignment.id, ...careerFields })]);
   });
 
-  it("serializes special-plan overlap and enforces assignment eligibility and conflicts", async () => {
+  it("enforces eligibility by Tutor status and assignment dates by plan validity only", async () => {
     const database = getIntegrationDatabase();
     const { admin } = await seedIdentities();
-    const [createdCareer] = await database
-      .insert(career)
-      .values({ name: "Computer Science", normalizedName: "computer science" })
-      .returning({ id: career.id });
-    const [createdCycle] = await database
-      .insert(administrativeCycle)
-      .values({
-        name: "Schedule Rules 2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-        status: "OPEN",
-      })
-      .returning({ id: administrativeCycle.id });
-    const [activeTutor] = await database
-      .insert(tutor)
-      .values({
-        firstName: "Grace",
-        lastName: "Hopper",
-        primaryCareerId: createdCareer!.id,
-      })
-      .returning({ id: tutor.id });
+    const { careerId, tutorId: activeTutorId } = await seedCareerAndTutor(
+      "Grace",
+      "Hopper",
+    );
     const [inactiveTutor] = await database
       .insert(tutor)
       .values({
         firstName: "Inactive",
         lastName: "Tutor",
-        primaryCareerId: createdCareer!.id,
+        primaryCareerId: careerId,
         status: "INACTIVE",
       })
       .returning({ id: tutor.id });
-    const [nonMemberTutor] = await database
-      .insert(tutor)
-      .values({
-        firstName: "No",
-        lastName: "Membership",
-        primaryCareerId: createdCareer!.id,
-      })
-      .returning({ id: tutor.id });
-
-    await database.insert(tutorCycleMembership).values([
-      { tutorId: activeTutor!.id, cycleId: createdCycle!.id },
-      { tutorId: inactiveTutor!.id, cycleId: createdCycle!.id },
-    ]);
-
     const context = { actorId: admin.id };
     const regular = await createSchedulePlan(
       database,
       {
-        cycleId: createdCycle!.id,
         name: "Regular 2027",
         kind: "REGULAR",
         validFrom: "2027-01-01",
@@ -368,7 +365,7 @@ describe("schedules integration", () => {
       database,
       {
         planId: regular.id,
-        tutorId: activeTutor!.id,
+        tutorId: activeTutorId,
         pattern: "WEEKDAY",
         weekday: 1,
         startMinutes: 480,
@@ -383,7 +380,7 @@ describe("schedules integration", () => {
         database,
         {
           planId: regular.id,
-          tutorId: activeTutor!.id,
+          tutorId: activeTutorId,
           pattern: "WEEKDAY",
           weekday: 1,
           startMinutes: 540,
@@ -416,22 +413,7 @@ describe("schedules integration", () => {
         database,
         {
           planId: regular.id,
-          tutorId: nonMemberTutor!.id,
-          pattern: "DATE",
-          assignmentDate: "2027-03-02",
-          startMinutes: 480,
-          endMinutes: 600,
-          kind: "DUTY",
-        },
-        context,
-      ),
-    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.tutorNotInCycle });
-    await expect(
-      createScheduleAssignment(
-        database,
-        {
-          planId: regular.id,
-          tutorId: activeTutor!.id,
+          tutorId: activeTutorId,
           pattern: "DATE",
           assignmentDate: "2028-01-01",
           startMinutes: 480,
@@ -443,42 +425,268 @@ describe("schedules integration", () => {
     ).rejects.toMatchObject({
       code: SCHEDULE_ERROR_CODES.assignmentDateOutsidePlan,
     });
+    await expect(
+      updateSchedulePlan(
+        database,
+        regular.id,
+        { validFrom: "2028-01-01" },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.validationError });
+  });
 
-    const overlapInput = {
-      cycleId: createdCycle!.id,
+  it("serializes competing cycle-free plan and assignment writes", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const { tutorId } = await seedCareerAndTutor();
+    const context = { actorId: admin.id };
+
+    const regularInput = {
+      name: "Regular",
+      kind: "REGULAR" as const,
+      validFrom: "2027-01-01",
+      validTo: "2027-12-31",
+    };
+    const regularResults = await Promise.allSettled([
+      createSchedulePlan(database, regularInput, context),
+      createSchedulePlan(database, { ...regularInput, name: "Regular concurrent" }, context),
+    ]);
+    expect(regularResults.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(regularResults.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: SCHEDULE_ERROR_CODES.regularPlanConflict },
+    });
+
+    const specialInput = {
       name: "Special overlap",
       kind: "SPECIAL" as const,
       validFrom: "2027-04-05",
       validTo: "2027-04-09",
     };
-    const concurrent = await Promise.allSettled([
-      createSchedulePlan(database, overlapInput, context),
+    const specialResults = await Promise.allSettled([
+      createSchedulePlan(database, specialInput, context),
       createSchedulePlan(
         database,
-        { ...overlapInput, name: "Special overlap concurrent" },
+        { ...specialInput, name: "Special overlap concurrent", validFrom: "2027-04-08" },
         context,
       ),
     ]);
-    expect(
-      concurrent.filter((result) => result.status === "fulfilled").length,
-    ).toBe(1);
-    const rejected = concurrent.find((result) => result.status === "rejected");
-    expect(rejected).toMatchObject({
-      status: "rejected",
+    expect(specialResults.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(specialResults.find((result) => result.status === "rejected")).toMatchObject({
       reason: { code: SCHEDULE_ERROR_CODES.specialPlanOverlap },
     });
 
-    await database
-      .update(administrativeCycle)
-      .set({ status: "CLOSED", updatedAt: new Date() })
-      .where(eq(administrativeCycle.id, createdCycle!.id));
-    await expect(
-      transitionSchedulePlanStatus(
+    const regular = regularResults.find((result) => result.status === "fulfilled")!.value;
+    const assignmentInput = {
+      planId: regular.id,
+      tutorId,
+      pattern: "WEEKDAY" as const,
+      weekday: 2,
+      startMinutes: 480,
+      endMinutes: 600,
+      kind: "DUTY" as const,
+    };
+    const assignmentResults = await Promise.allSettled([
+      createScheduleAssignment(database, assignmentInput, context),
+      createScheduleAssignment(
         database,
-        regular.id,
+        { ...assignmentInput, startMinutes: 540, endMinutes: 660 },
+        context,
+      ),
+    ]);
+    expect(assignmentResults.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(assignmentResults.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: SCHEDULE_ERROR_CODES.assignmentConflict },
+    });
+
+    const activePlans = await database
+      .select({ kind: schedulePlan.kind })
+      .from(schedulePlan)
+      .where(eq(schedulePlan.status, "ACTIVE"));
+    expect(activePlans.map((plan) => plan.kind).sort()).toEqual(["REGULAR", "SPECIAL"]);
+  });
+
+  it("treats open-cycle plans as active and rejects conflicts across both scopes", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    await seedCareerAndTutor();
+    const context = { actorId: admin.id };
+    const openCycleId = await insertCycle("Open 2027", "OPEN");
+    const openRegularId = await insertCyclePlan(openCycleId, {
+      name: "Open regular",
+      kind: "REGULAR",
+      validFrom: "2027-01-01",
+      validTo: "2027-12-31",
+    });
+    const openSpecialId = await insertCyclePlan(openCycleId, {
+      name: "Open special",
+      kind: "SPECIAL",
+      validFrom: "2027-05-03",
+      validTo: "2027-05-07",
+    });
+
+    await expect(
+      createSchedulePlan(
+        database,
+        { name: "Cycle-free regular", kind: "REGULAR", validFrom: "2027-01-01", validTo: "2027-12-31" },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.regularPlanConflict });
+    await expect(
+      createSchedulePlan(
+        database,
+        { name: "Cycle-free special", kind: "SPECIAL", validFrom: "2027-05-06", validTo: "2027-05-10" },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.specialPlanOverlap });
+
+    const workspace = await getScheduleWorkspace(database, { date: "2027-05-04" }, context);
+    expect(workspace.plans.map((plan) => plan.id).sort()).toEqual(
+      [openRegularId, openSpecialId].sort(),
+    );
+    expect(workspace.selectedPlan).toMatchObject({ id: openSpecialId, cycleId: openCycleId });
+
+    await expect(
+      updateSchedulePlan(database, openSpecialId, { name: "Open special renamed" }, context),
+    ).resolves.toMatchObject({ id: openSpecialId, cycleId: openCycleId, name: "Open special renamed" });
+  });
+
+  it("keeps closed-cycle plans out of the active scope and rejects every write to them", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const { tutorId } = await seedCareerAndTutor();
+    const context = { actorId: admin.id };
+    const closedCycleId = await insertCycle("Closed 2026", "CLOSED");
+    const closedRegularId = await insertCyclePlan(closedCycleId, {
+      name: "Closed regular",
+      kind: "REGULAR",
+      validFrom: "2027-01-01",
+      validTo: "2027-12-31",
+    });
+    const archivedClosedId = await insertCyclePlan(closedCycleId, {
+      name: "Closed archived special",
+      kind: "SPECIAL",
+      validFrom: "2027-02-01",
+      validTo: "2027-02-05",
+      status: "INACTIVE",
+    });
+    const [closedAssignment] = await database
+      .insert(scheduleAssignment)
+      .values({
+        planId: closedRegularId,
+        tutorId,
+        pattern: "WEEKDAY",
+        weekday: 1,
+        startMinutes: 480,
+        endMinutes: 600,
+        kind: "DUTY",
+        status: "ACTIVE",
+      })
+      .returning({ id: scheduleAssignment.id });
+
+    const cycleFreeRegular = await createSchedulePlan(
+      database,
+      { name: "Current regular", kind: "REGULAR", validFrom: "2027-01-01", validTo: "2027-12-31" },
+      context,
+    );
+    const workspace = await getScheduleWorkspace(database, { date: "2027-03-01" }, context);
+    expect(workspace.plans.map((plan) => plan.id)).toEqual([cycleFreeRegular.id]);
+    await expect(resolveEffectivePlan(database, { date: "2027-03-01" })).resolves.toMatchObject({
+      id: cycleFreeRegular.id,
+    });
+    await expect(
+      getScheduleWorkspace(database, { planId: closedRegularId }, context),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.planNotFound });
+
+    const planAuditBefore = await database.select({ id: auditEvent.id }).from(auditEvent);
+    await expect(
+      transitionSchedulePlanStatus(database, archivedClosedId, { status: "ACTIVE" }, context),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
+    await expect(
+      transitionSchedulePlanStatus(database, closedRegularId, { status: "INACTIVE" }, context),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
+    await expect(
+      updateSchedulePlan(database, closedRegularId, { name: "Edited history" }, context),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
+    await expect(
+      createScheduleAssignment(
+        database,
+        {
+          planId: closedRegularId,
+          tutorId,
+          pattern: "WEEKDAY",
+          weekday: 3,
+          startMinutes: 480,
+          endMinutes: 600,
+          kind: "DUTY",
+        },
+        context,
+      ),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
+    await expect(
+      transitionScheduleAssignmentStatus(
+        database,
+        closedAssignment!.id,
         { status: "INACTIVE" },
         context,
       ),
     ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
+    await expect(database.select({ id: auditEvent.id }).from(auditEvent)).resolves.toEqual(
+      planAuditBefore,
+    );
+
+    await expect(
+      listSchedulePlans(database, { cycleId: closedCycleId }),
+    ).resolves.toEqual([
+      expect.objectContaining({ id: closedRegularId, name: "Closed regular", status: "ACTIVE" }),
+      expect.objectContaining({ id: archivedClosedId, status: "INACTIVE" }),
+    ]);
+    await expect(
+      listScheduleAssignments(database, { planId: closedRegularId }),
+    ).resolves.toEqual([expect.objectContaining({ id: closedAssignment!.id, status: "ACTIVE" })]);
+  });
+
+  it("drops a cycle's plans from the active scope when it closes without touching cycle-free plans", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    await seedCareerAndTutor();
+    const context = { actorId: admin.id };
+    const openCycleId = await insertCycle("Open 2027", "OPEN");
+    const openSpecialId = await insertCyclePlan(openCycleId, {
+      name: "Open special",
+      kind: "SPECIAL",
+      validFrom: "2027-05-03",
+      validTo: "2027-05-07",
+    });
+    const cycleFreeRegular = await createSchedulePlan(
+      database,
+      { name: "Current regular", kind: "REGULAR", validFrom: "2027-01-01", validTo: "2027-12-31" },
+      context,
+    );
+
+    const beforeClose = await getScheduleWorkspace(database, { date: "2027-05-04" }, context);
+    expect(beforeClose.selectedPlan).toMatchObject({ id: openSpecialId });
+
+    await database
+      .update(administrativeCycle)
+      .set({ status: "CLOSED", updatedAt: new Date() })
+      .where(eq(administrativeCycle.id, openCycleId));
+
+    const afterClose = await getScheduleWorkspace(database, { date: "2027-05-04" }, context);
+    expect(afterClose.plans).toEqual([
+      expect.objectContaining({ ...cycleFreeRegular, updatedAt: expect.any(String) }),
+    ]);
+    expect(afterClose.selectedPlan).toMatchObject({ id: cycleFreeRegular.id });
+    await expect(
+      createSchedulePlan(
+        database,
+        { name: "Replacement special", kind: "SPECIAL", validFrom: "2027-05-03", validTo: "2027-05-07" },
+        context,
+      ),
+    ).resolves.toMatchObject({ cycleId: null, status: "ACTIVE" });
+    const [closedPlan] = await database
+      .select({ cycleId: schedulePlan.cycleId, status: schedulePlan.status })
+      .from(schedulePlan)
+      .where(eq(schedulePlan.id, openSpecialId));
+    expect(closedPlan).toEqual({ cycleId: openCycleId, status: "ACTIVE" });
   });
 });

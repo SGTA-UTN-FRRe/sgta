@@ -9,15 +9,16 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 ## Content order
 
 1. Page header below Horas, with a breadcrumb back to `Horas`.
-2. Filters: `Buscar` (`Buscar tutor, categoría o nota`), `Ciclo`, `Tutor`, `Categoría`, `Dirección`, `Origen`, and `Estado`, the result count, and `Limpiar filtros` while a search or filter other than the cycle is active. In Compact, every filter except `Buscar` moves into the shared `Filtros` sheet.
-3. Movement list, newest first: Tutor, date, and career; signed duration and direction; category and origin (`Carga manual` or the activity kind, with the activity date, duration, and recording Admin when present); note (`Sin nota` when absent); cycle with its status and the Admin actor; and a reversal status badge (`Confirmado`, `Revertido`, or `Reversión`) with the relationship.
+2. Filters: `Buscar` (`Buscar tutor, categoría o nota`), `Período`, `Tutor`, `Categoría`, `Dirección`, `Origen`, and `Estado`, the result count, and `Limpiar filtros` while a search or filter other than the period is active. In Compact, every filter except `Buscar` moves into the shared `Filtros` sheet.
+3. Movement list, newest first: Tutor, date, and career; signed duration and direction; category and origin (`Carga manual` or the activity kind, with the activity date, duration, and recording Admin when present); note (`Sin nota` when absent); period (`Período actual`, or the cycle name with its status) and the Admin actor under the column `Período y actor`; and a reversal status badge (`Confirmado`, `Revertido`, or `Reversión`) with the relationship.
 
 Filters:
 
-- `Ciclo`, `Tutor`, and `Categoría` are kept in the URL as `cycleId`, `tutorId`, and `categoryId`; search, `Dirección`, `Origen`, and `Estado` apply only to the current visit.
-- The view loads the newest 200 movements of the selected cycle. `Tutor` and `Categoría` options come from the loaded movements; a `tutorId` link to a Tutor without movements keeps the option `Tutor seleccionado`.
-- Search matches Tutor name, career, category, cycle, note, Admin actor, and origin.
-- Changing the cycle reloads the list and resets `Tutor` and `Categoría`. `Limpiar filtros` keeps the selected cycle and announces `Los filtros se limpiaron y el historial completo volvió a quedar visible.`
+- `Período` offers `Período actual` first, then each closed cycle as `<nombre> (Cerrado)`. The active period covers movements without a cycle and movements of a cycle that is still open; a closed period shows only that cycle's movements.
+- `Período`, `Tutor`, and `Categoría` are kept in the URL as `cycleId` (only for a closed period), `tutorId`, and `categoryId`; search, `Dirección`, `Origen`, and `Estado` apply only to the current visit.
+- The view loads the newest 200 movements of the selected period. `Tutor` and `Categoría` options come from the loaded movements; a `tutorId` link to a Tutor without movements keeps the option `Tutor seleccionado`.
+- Search matches Tutor name, career, category, period, note, Admin actor, and origin.
+- Changing the period reloads the list and resets `Tutor` and `Categoría`. `Limpiar filtros` keeps the selected period and announces `Los filtros se limpiaron y el historial completo volvió a quedar visible.`
 
 The career appears as text, not as a career badge, because the movement read model carries no career color.
 
@@ -25,20 +26,19 @@ Original and reversal rows stay visibly linked in every responsive layout: the o
 
 ## Responsive exceptions
 
-- Medium: note, cycle, and Admin actor move below the Tutor identity; the row action reads `Revertir`.
-- Compact: each movement becomes a structured row with Tutor, date, career, and the row action first, followed by labeled duration, category and origin, note, cycle and actor, and status fields; the original and reversal link stays visible. The row action reads `Revertir`.
+- Medium: note, period, and Admin actor move below the Tutor identity; the row action reads `Revertir`.
+- Compact: each movement becomes a structured row with Tutor, date, career, and the row action first, followed by labeled duration, category and origin, note, period and actor, and status fields; the original and reversal link stays visible. The row action reads `Revertir`.
 
 ## States
 
 | State ID | Setup or fixture | Ready when | Differs from System states | Recovery |
 | --- | --- | --- | --- | --- |
 | populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at the `movements` path in `tests/screenshots/routes.ts`. | The `Historial de movimientos` table is visible, or the list with that name in Compact. | Filters and the movement list. | None |
-| loading | Select another cycle and hold the movements request. `movement-history-screen.test.tsx` holds it in "disables filters inside the Compact portal while a cycle is loading". | A `status` named `Cargando movimientos` has `aria-busy="true"`. | A list skeleton that preserves the columns, labeled `Cargando movimientos`; the filters are disabled while a cycle loads. | None |
-| empty | The selected cycle has no movements and no filter is active. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, error, and required-action states". | `Todavía no hay movimientos` is visible. | `Todavía no hay movimientos` with `Los movimientos registrados en el ciclo seleccionado aparecerán aquí.` | Select another cycle, or register a movement in Horas. |
+| loading | Select a closed period and hold the movements request. `movement-history-screen.test.tsx` holds it in "disables filters inside the Compact portal while a closed period is loading". | A `status` named `Cargando movimientos` has `aria-busy="true"`. | A list skeleton that preserves the columns, labeled `Cargando movimientos`; the filters are disabled while a period loads. | None |
+| empty | The selected period has no movements and no filter is active. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, and error states without requiring a cycle". | `Todavía no hay movimientos` is visible. | `Todavía no hay movimientos` with `Los movimientos registrados en el período seleccionado aparecerán aquí.` | Select another period, or register a movement in Horas. |
 | search-empty | Apply a filter that matches no movement. `movement-history-screen.test.tsx` triggers it in "preserves a tutor deep link when that tutor has no movements". | `No encontramos movimientos` is visible. | `No encontramos movimientos` with `Probar con otro filtro o limpiar la búsqueda actual.` and `Limpiar filtros`. | `Limpiar filtros` restores the full list. |
-| error | The server read of cycles or movements fails. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, error, and required-action states". | An alert reads `No se pudo cargar el historial`. | A load failure shows `No se pudo cargar el historial` with `Reintentar para volver a consultar los movimientos.` and `Reintentar`. When reloading a cycle fails while movements are shown, the list stays and `No se pudo actualizar el historial` offers `Reintentar`. Reversal errors appear at the top of the confirmation as `No se registró la reversión.` followed by the reason (`No se pudo completar la operación. Intentar nuevamente.` when no specific reason applies) and keep the selected movement and confirmation context available for retry. | `Reintentar` reads again; after a failed reversal, confirm it again. |
+| error | The server read of periods or movements fails. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, and error states without requiring a cycle". | An alert reads `No se pudo cargar el historial`. | A load failure shows `No se pudo cargar el historial` with `Reintentar para volver a consultar los movimientos.` and `Reintentar`. When reloading a period fails while movements are shown, the list stays and `No se pudo actualizar el historial` offers `Reintentar`. Reversal errors appear at the top of the confirmation as `No se registró la reversión.` followed by the reason (`No se pudo completar la operación. Intentar nuevamente.` when no specific reason applies) and keep the selected movement and confirmation context available for retry. | `Reintentar` reads again; after a failed reversal, confirm it again. |
 | success | Confirm a reversal. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers selected meeting credit and reverses it from movement history". | A `status` reads `Reversión registrada`. | `Reversión registrada` with `El movimiento fue revertido. El original permanece visible y la compensación quedó registrada.`; the reversal and its link to the original appear immediately. | None |
-| required-action | No administrative cycle exists. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, error, and required-action states". | `Configurar un ciclo para consultar movimientos` is visible. | Without any administrative cycle, `Configurar un ciclo para consultar movimientos` with `Crear un ciclo administrativo para consultar y corregir movimientos de horas.` and `Configurar ciclo` replaces the list. Closed cycles stay selectable and readable: their movements offer no reversal and read `El ciclo está cerrado; este movimiento permanece disponible sólo para consulta.` | `Configurar ciclo` opens Configuración to create a cycle. |
 
 ## Copy
 
@@ -57,7 +57,7 @@ Original and reversal rows stay visibly linked in every responsive layout: the o
 
 ## Reversal
 
-- `Revertir movimiento` is available only for a confirmed movement in an open cycle.
+- `Revertir movimiento` is available only for a confirmed movement outside a closed cycle. Movements of a closed period stay readable, offer no reversal, and read `El período está cerrado; este movimiento permanece disponible sólo para consulta.`
 - The confirmation is a named modal titled `Revertir movimiento` with `Se agregará un movimiento opuesto y el original permanecerá visible como revertido.` It summarizes `Tutor`, `Movimiento` (date and category), `Saldo que compensa`, and `Origen`, and states `El saldo de horas se actualizará con la reversión. El movimiento original seguirá en el historial.`
 - While the reversal is submitting, confirmation and dismissal are disabled and other reversal actions cannot start.
 - Already reversed rows and reversal rows expose their relationship but offer no second reversal and no edit or delete control.

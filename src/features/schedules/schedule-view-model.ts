@@ -15,7 +15,6 @@ export type SchedulesScreenState =
   | "empty-plan"
   | "no-plan"
   | "error"
-  | "required-action"
   | "conflict";
 
 export type AssignmentView = SafeScheduleAssignment & {
@@ -85,21 +84,16 @@ const scheduleErrorMessages: Record<string, string> = {
     "La fecha de la asignación debe pertenecer a la vigencia del plan.",
   assignment_not_found:
     "La asignación ya no está disponible. Actualizar el horario e intentar nuevamente.",
-  cycle_not_open: "El ciclo seleccionado ya no está abierto.",
-  date_outside_cycle: "La fecha debe pertenecer al ciclo administrativo vigente.",
+  cycle_not_open: "El plan pertenece a un período cerrado y sólo puede consultarse.",
   inactive_tutor: "El tutor seleccionado ya no está activo.",
   internal_server_error: "No se pudo guardar el cambio. Intentar nuevamente.",
   invalid_request: "Revisar los datos ingresados antes de guardar.",
-  open_cycle_required: "Abrir un ciclo administrativo antes de gestionar horarios.",
   plan_not_found:
     "El plan ya no está disponible. Actualizar el horario e intentar nuevamente.",
-  plan_validity_outside_cycle:
-    "La vigencia del plan debe estar contenida en el ciclo administrativo.",
-  regular_plan_conflict: "Ya existe otro plan regular activo para este ciclo.",
+  regular_plan_conflict: "Ya existe otro plan regular activo.",
   special_plan_overlap:
     "La vigencia del plan especial se superpone con otro plan especial activo.",
   status_already_set: "El registro ya tiene el estado solicitado.",
-  tutor_not_in_cycle: "El tutor seleccionado no pertenece al ciclo vigente.",
   unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",
 };
 

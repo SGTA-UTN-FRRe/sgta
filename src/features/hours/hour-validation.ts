@@ -181,7 +181,6 @@ export const tutorIdsForHourMovementSchema = z
 
 export const recordBulkHourMovementInputSchema = z
   .object({
-    cycleId: hourIdSchema,
     tutorIds: tutorIdsForHourMovementSchema,
     categoryId: hourIdSchema,
     direction: hourMovementDirectionSchema,

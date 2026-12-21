@@ -33,13 +33,6 @@ const tutor = {
 const database = {};
 const schedule = {
   state: "ready" as const,
-  cycle: {
-    id: "11111111-1111-4111-8111-111111111111",
-    name: "Cycle 2027",
-    startDate: "2027-01-01",
-    endDate: "2027-12-31",
-    status: "OPEN" as const,
-  },
   window: {
     mode: "selected" as const,
     anchorDate: "2027-04-05",

@@ -28,29 +28,11 @@ function OverviewActionLink({ href, label, accessibleName }: { href: string; lab
   </Button>;
 }
 
-function CycleContext({ data, state }: { data: AdminOverviewScreenData; state: AdminOverviewState }) {
-  if (state === "loading") {
-    return <span aria-label="Cargando ciclo y fecha" className="flex flex-wrap items-center gap-2">
-      <span className="sr-only">Cargando ciclo y fecha</span>
-      <span aria-hidden="true" className="h-4 w-44 animate-pulse rounded-sm bg-muted" />
-      <span aria-hidden="true" className="h-4 w-32 animate-pulse rounded-sm bg-muted" />
-    </span>;
-  }
-  if (state === "required-action" || data.cycle === null) {
-    return <span className="flex flex-wrap items-center gap-2">
-      <StatusBadge label={state === "required-action" ? "Ciclo requerido" : "Ciclo no disponible"} variant={state === "required-action" ? "warning" : "danger"} />
-      <span>{state === "required-action" ? "No hay un ciclo abierto para operar." : "No se pudo consultar el ciclo administrativo vigente."}</span>
-    </span>;
-  }
-  const date = dateContextFormatter.format(new Date(`${data.currentDate}T00:00:00Z`));
-  return <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-    <span className="font-semibold text-foreground">{data.cycle.name}</span>
-    <span>{data.cycle.period}</span>
-    <span className="inline-flex items-center gap-1.5">
-      <CalendarDays aria-hidden="true" className="size-4" />
-      <time dateTime={data.currentDate}>{date.charAt(0).toUpperCase() + date.slice(1)}</time>
-    </span>
-    <StatusBadge label={data.cycle.statusLabel} variant={data.cycle.status === "open" ? "success" : "neutral"} />
+function DateContext({ currentDate }: { currentDate: string }) {
+  const date = dateContextFormatter.format(new Date(`${currentDate}T00:00:00Z`));
+  return <span className="inline-flex items-center gap-1.5">
+    <CalendarDays aria-hidden="true" className="size-4" />
+    <time dateTime={currentDate}>{date.charAt(0).toUpperCase() + date.slice(1)}</time>
   </span>;
 }
 
@@ -62,7 +44,7 @@ function FailureState({ failure }: { failure: OverviewFailure }) {
 function AttentionSection({ data, state }: AdminOverviewScreenProps & { state: AdminOverviewState }) {
   const stateData = adminOverviewStateCopy.find((item) => item.state === state);
   const empty = <EmptyState title={data.emptyAttentionLabel}
-    description="La operación del ciclo está al día. Las nuevas tareas aparecerán aquí cuando requieran seguimiento." />;
+    description="La operación está al día. Las nuevas tareas aparecerán aquí cuando requieran seguimiento." />;
   return <section aria-labelledby="attention-heading" className="space-y-4">
     <div className="space-y-1">
       <h2 id="attention-heading" className="font-display text-xl font-semibold">Necesita atención</h2>
@@ -73,9 +55,9 @@ function AttentionSection({ data, state }: AdminOverviewScreenProps & { state: A
       {["one", "two"].map((id) => <Skeleton key={id} className="h-24 w-full" />)}
     </div>}
     {state === "empty" && empty}
-    {(state === "error" || state === "required-action") && stateData && <SystemState
-      variant={state} title={stateData.title} description={stateData.description}
-      action={stateData.actionLabel && <OverviewActionLink href={state === "error" ? "/admin" : "/admin/settings"} label={stateData.actionLabel} />} />}
+    {state === "error" && stateData && <SystemState
+      variant="error" title={stateData.title} description={stateData.description}
+      action={stateData.actionLabel && <OverviewActionLink href="/admin" label={stateData.actionLabel} />} />}
     {state === "default" && <>
       {data.attention.length > 0 && <ul aria-label="Necesita atención" className="grid gap-3 md:grid-cols-2">
         {data.attention.map((item) => <li key={item.id}>
@@ -117,14 +99,14 @@ function UpcomingSection({ data, loading }: { data: AdminOverviewScreenData; loa
       ]}
       rowActions={(duty) => <OverviewActionLink href={`/admin/schedules?date=${duty.date}`} label="Ver horarios" accessibleName={`Ver horarios de ${duty.tutor}`} />}
       error={data.upcomingFailure && <FailureState failure={data.upcomingFailure} />}
-      empty={<EmptyState title="Sin guardias próximas" description="No hay guardias programadas para los próximos días del ciclo." />} />}
+      empty={<EmptyState title="Sin guardias próximas" description="No hay guardias programadas para los próximos siete días." />} />}
   </section>;
 }
 
 export function AdminOverviewScreen({ data, state = "default" }: AdminOverviewScreenProps) {
   return <div data-slot="admin-overview-screen" data-state={state} className="space-y-4 md:space-y-6">
-    <PageHeader title="Inicio" description={<CycleContext data={data} state={state} />} />
+    <PageHeader title="Inicio" description={<DateContext currentDate={data.currentDate} />} />
     <AttentionSection data={data} state={state} />
-    {state !== "required-action" && <UpcomingSection data={data} loading={state === "loading"} />}
+    <UpcomingSection data={data} loading={state === "loading"} />
   </div>;
 }

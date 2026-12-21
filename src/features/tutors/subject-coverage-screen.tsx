@@ -20,8 +20,7 @@ export type SubjectCoverageScreenState =
   | "loading"
   | "empty"
   | "search-empty"
-  | "error"
-  | "required-action";
+  | "error";
 
 export interface SubjectCoverageScreenProps {
   data: SafeSubjectCoverageResult;
@@ -103,10 +102,6 @@ function getDerivedState(
     return screenState;
   }
 
-  if (data.currentCycle === null) {
-    return "required-action" as const;
-  }
-
   if (data.subjects.length === 0) {
     return "empty" as const;
   }
@@ -114,21 +109,15 @@ function getDerivedState(
   return subjects.length === 0 ? ("search-empty" as const) : ("default" as const);
 }
 
-function CoverageContext({ cycleName }: { cycleName: string }) {
+function CoverageContext() {
   return (
-    <div className="mt-6 grid gap-3 rounded-md border border-border bg-muted/60 p-4 text-sm md:grid-cols-3">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-eyebrow text-muted-foreground">
-          Ciclo vigente
-        </p>
-        <p className="mt-1 font-semibold text-foreground">{cycleName}</p>
-      </div>
+    <div className="mt-6 grid gap-3 rounded-md border border-border bg-muted/60 p-4 text-sm md:grid-cols-2">
       <div>
         <p className="text-xs font-semibold uppercase tracking-eyebrow text-muted-foreground">
           Criterio de cobertura
         </p>
         <p className="mt-1 text-muted-foreground">
-          Solo tutores activos con asignación en el ciclo vigente.
+          Solo tutores activos con asignación vigente.
         </p>
       </div>
       <div>
@@ -149,8 +138,8 @@ export function SubjectCoverageScreen({
   state,
 }: SubjectCoverageScreenProps) {
   const [coverage, setCoverage] = useState(data);
-  const [screenState, setScreenState] = useState<SubjectCoverageScreenState>(() =>
-    state ?? (data.currentCycle === null ? "required-action" : "default"),
+  const [screenState, setScreenState] = useState<SubjectCoverageScreenState>(
+    state ?? "default",
   );
   const [loadError, setLoadError] = useState<string | null>(initialErrorMessage ?? null);
   const [search, setSearch] = useState(readInitialSearch);
@@ -180,7 +169,7 @@ export function SubjectCoverageScreen({
     try {
       const nextCoverage = await fetchCoverage();
       setCoverage(nextCoverage);
-      setScreenState(nextCoverage.currentCycle === null ? "required-action" : "default");
+      setScreenState("default");
     } catch {
       setLoadError(defaultErrorMessage);
       setScreenState("error");
@@ -188,7 +177,7 @@ export function SubjectCoverageScreen({
   }, []);
 
   const clearSearch = useCallback(() => setSearch(""), []);
-  const canRefresh = derivedState !== "error" && derivedState !== "required-action";
+  const canRefresh = derivedState !== "error";
   const headerAction = (
     <div className="flex flex-wrap items-center gap-2">
       <Link
@@ -231,23 +220,6 @@ export function SubjectCoverageScreen({
           headingLevel={2}
           title="No se pudo cargar la cobertura"
           variant="error"
-        />
-      )}
-
-      {derivedState === "required-action" && (
-        <SystemState
-          action={
-            <Link
-              className={buttonVariants({ size: "sm", variant: "outline" })}
-              href="/admin/settings"
-            >
-              Configurar ciclo
-            </Link>
-          }
-          description="Es necesario contar con un ciclo abierto para consultar la cobertura vigente."
-          headingLevel={2}
-          title="Abrir un ciclo para consultar la cobertura"
-          variant="required-action"
         />
       )}
 
@@ -297,9 +269,9 @@ export function SubjectCoverageScreen({
             </div>
           )}
 
-          {derivedState === "default" && coverage.currentCycle !== null && (
+          {derivedState === "default" && (
             <>
-              <CoverageContext cycleName={coverage.currentCycle.name} />
+              <CoverageContext />
               <p aria-live="polite" className="mt-4 text-sm text-muted-foreground">
                 Mostrando {filteredSubjects.length} {filteredSubjects.length === 1 ? "materia" : "materias"} con cobertura.
               </p>

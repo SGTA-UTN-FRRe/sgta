@@ -61,7 +61,6 @@ function requestWithBody(body: unknown, headers?: HeadersInit) {
 }
 
 const validBody = {
-  cycleId: ids.cycleId,
   tutorIds: [ids.tutorId],
   categoryId: ids.categoryId,
   direction: "CREDIT",
@@ -126,9 +125,13 @@ describe("Admin hour movement collection routes", () => {
     const invalidBody = await POST(
       requestWithBody({ ...validBody, unexpected: true }),
     );
+    const cycleBody = await POST(
+      requestWithBody({ ...validBody, cycleId: ids.cycleId }),
+    );
 
     expect(invalidQuery.status).toBe(400);
     expect(invalidBody.status).toBe(400);
+    expect(cycleBody.status).toBe(400);
     expect(mocks.listHourMovements).not.toHaveBeenCalled();
     expect(mocks.recordBulkHourMovement).not.toHaveBeenCalled();
   });
@@ -139,7 +142,6 @@ describe("Admin hour movement collection routes", () => {
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
     mocks.recordBulkHourMovement.mockResolvedValue({
-      cycle: { id: ids.cycleId },
       origin: null,
       movements: [movement],
     });
@@ -169,7 +171,6 @@ describe("Admin hour movement collection routes", () => {
   it("routes explicit recovery recognition through the recovery service", async () => {
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.recognizeRecovery.mockResolvedValue({
-      cycle: { id: ids.cycleId },
       origin: { kind: "RECOVERY" },
       movements: [movement],
     });

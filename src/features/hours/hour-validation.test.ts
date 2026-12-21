@@ -13,7 +13,6 @@ const tutorId = "33333333-3333-4333-8333-333333333333";
 describe("hour validation", () => {
   it("converts hour and minute parts to a positive minute duration", () => {
     const parsed = parseRecordBulkHourMovementInput({
-      cycleId,
       tutorIds: [tutorId],
       categoryId,
       direction: "CREDIT",
@@ -29,7 +28,6 @@ describe("hour validation", () => {
   it("rejects zero duration, duplicate tutors, invalid dates, and unknown fields", () => {
     expect(() =>
       recordBulkHourMovementInputSchema.parse({
-        cycleId,
         tutorIds: [tutorId, tutorId],
         categoryId,
         direction: "CREDIT",
@@ -37,6 +35,21 @@ describe("hour validation", () => {
         movementDate: "2027-02-30",
         unexpected: true,
       }),
+    ).toThrow();
+  });
+
+  it("records new movements without a cycle and rejects a supplied one", () => {
+    const movement = {
+      tutorIds: [tutorId],
+      categoryId,
+      direction: "CREDIT",
+      duration: { hours: 1, minutes: 0 },
+      movementDate: "2030-01-15",
+    } as const;
+
+    expect(parseRecordBulkHourMovementInput(movement).movementDate).toBe("2030-01-15");
+    expect(() =>
+      recordBulkHourMovementInputSchema.parse({ ...movement, cycleId }),
     ).toThrow();
   });
 

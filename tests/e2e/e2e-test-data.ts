@@ -13,8 +13,9 @@ export const E2E_UNLINKED_TUTOR_USER_ID = "e2e-unlinked-tutor-user";
 
 export const E2E_AUTH_SECRET = "e2e-only-secret-12345678901234567890";
 
-// This fixed instant precedes the seeded 2027 cycle.
-export const E2E_FIXED_NOW = "2026-12-01T15:00:00.000Z";
+// Monday 2027-01-04 in Argentina: inside the seeded regular plan and before the
+// special plan that starts on 2027-01-18, so default dates land on seeded duties.
+export const E2E_FIXED_NOW = "2027-01-04T15:00:00.000Z";
 
 export const E2E_CYCLE_ID = "11111111-1111-4111-8111-111111111111";
 export const E2E_CAREER_ID = "22222222-2222-4222-8222-222222222222";

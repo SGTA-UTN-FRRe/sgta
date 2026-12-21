@@ -79,14 +79,16 @@ test.describe("authenticated Admin tutor operations", () => {
     await dialog.getByRole("textbox", { name: "Apellido (opcional)", exact: true }).fill("Johnson");
     await selectWithKeyboard(page, dialog.getByLabel("Carrera"), { label: "Computer Science" });
     await setCheckboxWithKeyboard(page, dialog.getByRole("checkbox", { name: "Algorithms" }), true);
-    await selectWithKeyboard(page, dialog.getByLabel("Ciclo abierto"), { label: "2027" });
+    await expect(dialog.getByLabel(/Ciclo/)).toHaveCount(0);
+    await setCheckboxWithKeyboard(page, dialog.getByRole("checkbox", { name: "Institutional Scholarship" }), true);
+    await expect(dialog.getByText("1 referencia seleccionada")).toBeVisible();
     await activateWithKeyboard(page, dialog.getByRole("button", { name: "Agregar tutor" }));
 
     await expect(page.getByText("Cambios guardados", { exact: true })).toBeVisible();
     await expectReducedMotion(page.getByText("Cambios guardados", { exact: true }));
-    await expect(
-      page.getByRole("table").getByText("Johnson, Katherine"),
-    ).toBeVisible();
+    const createdRow = page.getByRole("table").getByRole("row", { name: /Johnson, Katherine/ });
+    await expect(createdRow).toBeVisible();
+    await expect(createdRow.getByText("Institutional Scholarship")).toBeVisible();
 
     for (const viewport of [
       { width: 390, height: 844, layout: "compact" },

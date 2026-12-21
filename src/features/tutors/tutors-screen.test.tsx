@@ -34,17 +34,7 @@ function detailFor(tutor: SafeTutorListItem = data.rows[0]): SafeTutorDetail {
     ...tutor,
     applicationAccount: null,
     subjects: tutor.id === data.rows[0].id ? catalogOptions.subjects : [],
-    memberships:
-      tutor.currentCycle === null
-        ? []
-        : [
-            {
-              cycle: tutor.currentCycle,
-              scholarshipReference: tutor.scholarshipReference,
-              createdAt: tutor.createdAt,
-              updatedAt: tutor.updatedAt,
-            },
-          ],
+    memberships: [],
   };
 }
 
@@ -74,20 +64,53 @@ describe("TutorsScreen", () => {
     await user.click(name);
     const dialog = await screen.findByRole("dialog", { name: `Detalle de ${detail.formalName}` });
     expect(within(dialog).getByRole("link", { name: `Ver movimientos de ${detail.formalName}` })).toHaveAttribute(
-      "href", `/admin/hours/movements?cycleId=${detail.currentCycle!.id}&tutorId=${detail.id}`,
+      "href", `/admin/hours/movements?tutorId=${detail.id}`,
     );
     expect(fetchMock).toHaveBeenCalledWith(`/api/admin/tutors/${detail.id}`, expect.anything());
     await user.keyboard("{Escape}");
     await waitFor(() => expect(name).toHaveFocus());
   });
 
-  it("omits the hours link when a tutor has no current cycle", async () => {
+  it("lists every scholarship reference and keeps an assigned inactive reference as history", async () => {
     const user = userEvent.setup();
-    const tutor = { ...data.rows[0], currentCycle: null };
-    fetchMock.mockResolvedValue(Response.json({ tutor: detailFor(tutor) }));
-    render(<TutorsScreen catalogOptions={catalogOptions} data={{ ...data, rows: [tutor] }} />);
-    await user.click(screen.getAllByRole("button", { name: tutor.formalName })[0]);
-    expect(within(await screen.findByRole("dialog")).queryByRole("link", { name: /Ver movimientos/ })).not.toBeInTheDocument();
+    const [tutoring, utn] = catalogOptions.scholarshipReferences;
+    const retired = {
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      type: "Beca histórica",
+      knownRequiredHours: null,
+      notes: null,
+      status: "INACTIVE" as const,
+    };
+    const detail = detailFor({ ...data.rows[0], scholarshipReferences: [retired, utn] });
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      Response.json({ tutor: init?.method === undefined ? detail : { ...detail, scholarshipReferences: [retired, tutoring] } }),
+    );
+    renderScreen();
+
+    expect(screen.getAllByText("Beca de tutoría, Beca UTN")).not.toHaveLength(0);
+    expect(screen.getAllByText("Sin referencia")).not.toHaveLength(0);
+
+    await user.click(screen.getAllByRole("button", { name: `Acciones para ${data.rows[0].formalName}` })[0]);
+    await user.click(screen.getByRole("menuitem", { name: "Editar" }));
+    const sheet = await screen.findByRole("dialog", { name: `Editar ${data.rows[0].formalName}` });
+    const retiredOption = await within(sheet).findByRole("checkbox", { name: retired.type });
+    expect(retiredOption).toBeChecked();
+    expect(retiredOption).toBeDisabled();
+    expect(within(sheet).getByText("Inactiva · se conserva como antecedente", { selector: "p" })).toBeInTheDocument();
+    expect(within(sheet).getByText("2 referencias seleccionadas")).toBeInTheDocument();
+
+    await user.click(within(sheet).getByRole("checkbox", { name: utn.type }));
+    await user.click(within(sheet).getByRole("checkbox", { name: tutoring.type }));
+    await user.click(within(sheet).getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/admin/tutors/${data.rows[0].id}`,
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({ scholarshipReferenceIds: [retired.id, tutoring.id] }),
+      }),
+    );
   });
 
   it("honors a tutor search link on arrival", async () => {
@@ -320,10 +343,10 @@ describe("TutorsScreen", () => {
       catalogOptions.careers[0].id,
     );
     await user.click(screen.getByRole("checkbox", { name: catalogOptions.subjects[0].name }));
-    await user.selectOptions(
-      screen.getByLabelText("Referencia de beca (opcional)"),
-      catalogOptions.scholarshipReferences[0].id,
-    );
+    expect(within(sheet).getByRole("heading", { name: "Referencias de beca (informativo)" })).toBeInTheDocument();
+    expect(within(sheet).queryByLabelText(/Ciclo/)).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("checkbox", { name: catalogOptions.scholarshipReferences[0].type }));
+    await user.click(within(sheet).getByRole("checkbox", { name: catalogOptions.scholarshipReferences[1].type }));
     await user.click(screen.getByRole("button", { name: "Agregar tutor" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -340,8 +363,7 @@ describe("TutorsScreen", () => {
           applicationEmail: null,
           primaryCareerId: catalogOptions.careers[0].id,
           subjectIds: [catalogOptions.subjects[0].id],
-          cycleId: catalogOptions.currentCycle?.id,
-          scholarshipReferenceId: catalogOptions.scholarshipReferences[0].id,
+          scholarshipReferenceIds: catalogOptions.scholarshipReferences.map((reference) => reference.id),
         }),
       }),
     );

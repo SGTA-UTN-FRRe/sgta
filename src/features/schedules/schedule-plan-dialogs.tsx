@@ -28,7 +28,6 @@ import { cn } from "@/shared/utils";
 
 import type {
   SafeScheduleAssignment,
-  SafeScheduleCycle,
   SafeSchedulePlan,
   SafeScheduleWorkspace,
 } from "./schedule-service";
@@ -52,18 +51,18 @@ function FormError({ message }: { message: string }) {
 }
 
 function PlanForm({
-  cycle,
+  defaultValidFrom,
   onCancel,
   onSave,
 }: {
-  cycle: SafeScheduleCycle;
+  defaultValidFrom: string;
   onCancel: () => void;
   onSave: (draft: PlanDraft) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<SafeSchedulePlan["kind"]>("SPECIAL");
-  const [validFrom, setValidFrom] = useState(cycle.startDate);
-  const [validTo, setValidTo] = useState(cycle.endDate);
+  const [validFrom, setValidFrom] = useState(defaultValidFrom);
+  const [validTo, setValidTo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -112,8 +111,6 @@ function PlanForm({
         <FormField id="schedule-plan-valid-from" label="Desde">
           <Input
             disabled={saving}
-            max={cycle.endDate}
-            min={cycle.startDate}
             onChange={(event) => setValidFrom(event.target.value)}
             required
             type="date"
@@ -123,8 +120,6 @@ function PlanForm({
         <FormField id="schedule-plan-valid-to" label="Hasta">
           <Input
             disabled={saving}
-            max={cycle.endDate}
-            min={cycle.startDate}
             onChange={(event) => setValidTo(event.target.value)}
             required
             type="date"
@@ -145,13 +140,13 @@ function PlanForm({
 }
 
 export function PlanEditorDialog({
-  cycle,
+  defaultValidFrom,
   onCloseAutoFocus,
   onOpenChange,
   onSave,
   open,
 }: {
-  cycle: SafeScheduleCycle;
+  defaultValidFrom: string;
   onCloseAutoFocus?: (event: Event) => void;
   onOpenChange: (open: boolean) => void;
   onSave: (draft: PlanDraft) => Promise<void>;
@@ -162,21 +157,19 @@ export function PlanEditorDialog({
       <DialogContent compactLayout="fullscreen" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader className="pr-10 text-left">
           <DialogTitle>Crear plan de horario</DialogTitle>
-          <DialogDescription>La vigencia debe pertenecer al ciclo {cycle.name}.</DialogDescription>
+          <DialogDescription>Definir el nombre, el tipo y la vigencia del plan.</DialogDescription>
         </DialogHeader>
-        <PlanForm cycle={cycle} onCancel={() => onOpenChange(false)} onSave={onSave} />
+        <PlanForm defaultValidFrom={defaultValidFrom} onCancel={() => onOpenChange(false)} onSave={onSave} />
       </DialogContent>
     </Dialog>
   );
 }
 
 function ArchivedPlanPreview({
-  cycleId,
   open,
   plan,
   workspaceAssignments,
 }: {
-  cycleId: string;
   open: boolean;
   plan: SafeSchedulePlan;
   workspaceAssignments: readonly SafeScheduleAssignment[];
@@ -196,7 +189,7 @@ function ArchivedPlanPreview({
 
     let active = true;
 
-    requestJson<SafeScheduleWorkspace>(`/api/admin/schedules?cycleId=${cycleId}&planId=${plan.id}`)
+    requestJson<SafeScheduleWorkspace>(`/api/admin/schedules?planId=${plan.id}`)
       .then((data) => data.assignments ?? [])
       .catch(() => [])
       .then((assignments) => {
@@ -208,7 +201,7 @@ function ArchivedPlanPreview({
     return () => {
       active = false;
     };
-  }, [cycleId, localAssignments.length, open, plan.id, remoteAssignments]);
+  }, [localAssignments.length, open, plan.id, remoteAssignments]);
 
   const assignments = (localAssignments.length > 0 ? localAssignments : remoteAssignments[plan.id] ?? [])
     .filter((assignment) => assignment.status === "ACTIVE")
@@ -237,7 +230,6 @@ function ArchivedPlanPreview({
 
 export function PlansArchiveSheet({
   archivedPlans,
-  cycle,
   error,
   isMutating,
   onCloseAutoFocus,
@@ -247,7 +239,6 @@ export function PlansArchiveSheet({
   workspaceAssignments,
 }: {
   archivedPlans: readonly SafeSchedulePlan[];
-  cycle: SafeScheduleCycle;
   error: string | null;
   isMutating: boolean;
   onCloseAutoFocus: (event: Event) => void;
@@ -267,7 +258,7 @@ export function PlansArchiveSheet({
           <p className="text-xs font-semibold uppercase tracking-eyebrow text-muted-foreground">Histórico</p>
           <SheetTitle>Archivo de planes</SheetTitle>
           <SheetDescription>
-            Planes archivados del ciclo {cycle.name}. Consultar sus asignaciones en modo solo lectura o reactivarlos.
+            Planes archivados del período actual. Consultar sus asignaciones en modo solo lectura o reactivarlos.
           </SheetDescription>
         </SheetHeader>
 
@@ -321,7 +312,6 @@ export function PlansArchiveSheet({
                 })}
               </ul>
               <ArchivedPlanPreview
-                cycleId={cycle.id}
                 open={open}
                 plan={selectedPlan}
                 workspaceAssignments={workspaceAssignments}

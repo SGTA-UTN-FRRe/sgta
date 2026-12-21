@@ -21,9 +21,12 @@ describe("TutorScheduleScreen", () => {
     );
 
     expect(screen.getByRole("heading", { level: 1, name: "Mi horario" })).toBeInTheDocument();
-    expect(screen.getByText("Consultar las guardias asignadas del ciclo vigente.")).toBeInTheDocument();
+    expect(screen.getByText("Consultar las guardias asignadas a partir de una fecha de referencia.")).toBeInTheDocument();
     expect(screen.getByLabelText("Contexto del horario")).toBeInTheDocument();
     expect(screen.getByLabelText("Fecha de referencia")).toHaveValue("2026-09-21");
+    expect(screen.getByLabelText("Fecha de referencia")).not.toHaveAttribute("min");
+    expect(screen.getByLabelText("Fecha de referencia")).not.toHaveAttribute("max");
+    expect(screen.queryByText(/ciclo/i)).not.toBeInTheDocument();
     expect(screen.getByText("Plan Regular")).toBeInTheDocument();
     expect(screen.getByText("16:00 a 18:00")).toBeInTheDocument();
     expect(screen.getByText("Presencial · Aula 204")).toBeInTheDocument();
@@ -90,6 +93,9 @@ describe("TutorScheduleScreen", () => {
     render(<TutorScheduleScreen data={tutorSelfServiceScheduleEmpty} state="empty" />);
 
     expect(screen.getByLabelText("Fecha de referencia")).toHaveValue("2026-09-21");
+    expect(screen.getByLabelText("Fecha de referencia")).not.toHaveAttribute("min");
+    expect(screen.getByLabelText("Fecha de referencia")).not.toHaveAttribute("max");
+    expect(screen.queryByText(/ciclo/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Consultar" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Actualizar" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Próximas guardias" })).not.toBeInTheDocument();
@@ -110,7 +116,7 @@ describe("TutorScheduleScreen", () => {
     cleanup();
     render(<TutorScheduleScreen data={tutorSelfServiceRequiredAction} />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Completar la pertenencia al ciclo",
+      "Completar la vinculación de la cuenta",
     );
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
 

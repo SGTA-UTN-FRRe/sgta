@@ -1,24 +1,12 @@
 export type AttentionTone = "warning" | "danger" | "info";
 
-export type AdminOverviewState =
-  | "default"
-  | "loading"
-  | "empty"
-  | "error"
-  | "required-action";
+export type AdminOverviewState = "default" | "loading" | "empty" | "error";
 
 export interface AdminOverviewStateCopy {
   state: Exclude<AdminOverviewState, "default">;
   title: string;
   description: string;
   actionLabel?: string;
-}
-
-export interface CycleSummary {
-  name: string;
-  period: string;
-  status: "open" | "closed";
-  statusLabel: string;
 }
 
 export interface AttentionItem {
@@ -48,12 +36,10 @@ export interface OverviewFailure {
 }
 
 export interface AdminOverviewScreenData {
-  cycle: CycleSummary | null;
   currentDate: string;
   attention: AttentionItem[];
   attentionFailures?: OverviewFailure[];
   upcomingFailure?: OverviewFailure | null;
   upcomingDuties: DutyView[];
   emptyAttentionLabel: string;
-  requiredCycleAction: string;
 }

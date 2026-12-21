@@ -14,6 +14,7 @@ import {
   subject,
   tutor,
   tutorCycleMembership,
+  tutorScholarshipReference,
   tutorSubject,
   user,
 } from "../../src/db/schema";
@@ -239,6 +240,11 @@ async function seedDatabase(database: Database) {
     { tutorId: E2E_INACTIVE_TUTOR_ID, cycleId: E2E_CYCLE_ID },
     { tutorId: E2E_SCHEDULE_TUTOR_ID, cycleId: E2E_CYCLE_ID },
   ]);
+
+  await database.insert(tutorScholarshipReference).values({
+    tutorId: E2E_PRIMARY_TUTOR_ID,
+    scholarshipReferenceId: "55555555-5555-4555-8555-555555555555",
+  });
 
   await database.insert(hourCategory).values([
     {

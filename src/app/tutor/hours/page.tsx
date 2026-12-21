@@ -14,7 +14,7 @@ import {
 
 export const metadata: Metadata = {
   title: "Mis horas | SGTA",
-  description: "Saldo y movimientos personales del ciclo vigente.",
+  description: "Saldo y movimientos personales del período actual.",
 };
 
 export const runtime = "nodejs";

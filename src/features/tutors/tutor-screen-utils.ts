@@ -29,10 +29,10 @@ export const tutorsStateFixtures: TutorStateFixture[] = [
   },
   {
     state: "required-action",
-    title: "Abrir un ciclo para gestionar tutores",
+    title: "Completar el catálogo académico",
     description:
-      "Es necesario contar con un ciclo abierto para incorporar tutores al período actual.",
-    actionLabel: "Configurar ciclo",
+      "Es necesario contar con al menos una carrera activa para gestionar tutores.",
+    actionLabel: "Configurar catálogo",
   },
 ];
 
@@ -70,16 +70,11 @@ const tutorErrorMessages: Record<string, string> = {
   unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",
   forbidden: "La cuenta no tiene permisos para administrar tutores.",
   invalid_request: "Revisar los datos ingresados antes de guardar.",
-  open_cycle_required: "Abrir un ciclo para incorporar un tutor al período actual.",
-  cycle_required_for_membership_change:
-    "Seleccionar el ciclo abierto para actualizar la beca del tutor.",
-  cycle_not_found: "No se encontró el ciclo seleccionado.",
-  cycle_not_open: "El ciclo seleccionado ya no está abierto.",
   tutor_not_found: "No se encontró el tutor solicitado. Actualizar la lista e intentar nuevamente.",
   career_not_found: "La carrera seleccionada ya no está disponible.",
   subject_not_found: "Una de las materias seleccionadas ya no está disponible.",
   scholarship_reference_not_found:
-    "La referencia de beca seleccionada ya no está disponible.",
+    "Una de las referencias de beca seleccionadas ya no está disponible.",
   duplicate_institutional_identifier:
     "El identificador institucional ya está asociado a otro tutor.",
   application_account_not_found:
@@ -93,7 +88,7 @@ const tutorErrorMessages: Record<string, string> = {
   inactive_career: "La carrera seleccionada está inactiva.",
   inactive_subject: "Una de las materias seleccionadas está inactiva.",
   inactive_scholarship_reference:
-    "La referencia de beca seleccionada está inactiva.",
+    "Una de las referencias de beca seleccionadas está inactiva.",
   catalog_conflict: "No se puede modificar esa relación porque conserva datos históricos.",
   status_already_set: "El tutor ya tiene ese estado.",
   internal_server_error: "No se pudo guardar el cambio. Intentar nuevamente.",
@@ -190,11 +185,9 @@ export function statusLabel(status: SafeTutorListItem["status"]) {
 }
 
 export function scholarshipLabel(tutor: SafeTutorListItem) {
-  return tutor.scholarshipReference?.type ?? "Sin referencia";
-}
-
-export function cycleLabel(tutor: SafeTutorListItem) {
-  return tutor.currentCycleLabel ?? "Sin ciclo abierto";
+  return tutor.scholarshipReferences.length === 0
+    ? "Sin referencia"
+    : tutor.scholarshipReferences.map((reference) => reference.type).join(", ");
 }
 
 export function matchesTutorFilters(
@@ -211,7 +204,7 @@ export function matchesTutorFilters(
     tutor.preferredDisplayName,
     tutor.institutionalIdentifier,
     tutor.primaryCareer.name,
-    tutor.scholarshipReference?.type,
+    ...tutor.scholarshipReferences.map((reference) => reference.type),
   ];
 
   return (
@@ -226,22 +219,7 @@ export function matchesTutorFilters(
 
 export function findStateData(
   state: TutorsScreenState,
-  requiredAction: "catalog" | "cycle",
 ): TutorStateFixture | undefined {
-  if (state === "default" || state === "success") {
-    return undefined;
-  }
-
-  if (state === "required-action" && requiredAction === "catalog") {
-    return {
-      state,
-      title: "Completar el catálogo académico",
-      description:
-        "Es necesario contar con al menos una carrera activa para gestionar tutores.",
-      actionLabel: "Configurar catálogo",
-    };
-  }
-
   return tutorsStateFixtures.find((stateData) => stateData.state === state);
 }
 

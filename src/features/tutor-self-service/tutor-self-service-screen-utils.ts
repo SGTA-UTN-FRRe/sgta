@@ -66,27 +66,19 @@ export function getPlanKindLabel(kind: "REGULAR" | "SPECIAL") {
   return kind === "REGULAR" ? "Regular" : "Especial";
 }
 
+const requiredActionCopy = {
+  ACCOUNT_NOT_LINKED: {
+    description:
+      "La cuenta todavía no está vinculada a un perfil de Tutor. Contactar a la administración de Tutorías para solicitar acceso.",
+    title: "Completar la vinculación de la cuenta",
+  },
+} satisfies Record<
+  TutorSelfServiceRequiredActionReason,
+  { description: string; title: string }
+>;
+
 export function getRequiredActionCopy(reason: TutorSelfServiceRequiredActionReason) {
-  switch (reason) {
-    case "ACCOUNT_NOT_LINKED":
-      return {
-        description:
-          "La cuenta todavía no está vinculada a un perfil de Tutor. Contactar a la administración de Tutorías para solicitar acceso.",
-        title: "Completar la vinculación de la cuenta",
-      };
-    case "OPEN_CYCLE_REQUIRED":
-      return {
-        description:
-          "No hay un ciclo administrativo abierto para mostrar información personal.",
-        title: "No hay un ciclo vigente",
-      };
-    case "CYCLE_MEMBERSHIP_REQUIRED":
-      return {
-        description:
-          "El perfil todavía no tiene una pertenencia configurada para el ciclo vigente.",
-        title: "Completar la pertenencia al ciclo",
-      };
-  }
+  return requiredActionCopy[reason];
 }
 
 /** Explains a specific reason; a code without one keeps the view's own message. */
@@ -94,14 +86,8 @@ export function getTutorSelfServiceErrorMessage(code: string, genericMessage: st
   const messages: Record<string, string> = {
     account_not_linked:
       "La cuenta todavía no está vinculada a un perfil de Tutor.",
-    cycle_membership_required:
-      "El perfil todavía no tiene una pertenencia configurada para el ciclo vigente.",
-    date_outside_cycle:
-      "La fecha seleccionada no pertenece al ciclo administrativo vigente.",
     forbidden: "La cuenta no tiene permisos para consultar esta información.",
     invalid_request: "Revisar la fecha seleccionada antes de intentar nuevamente.",
-    open_cycle_required:
-      "No hay un ciclo administrativo abierto para consultar esta información.",
     special_plan_overlap:
       "No se pudo resolver el horario especial para la fecha seleccionada.",
     unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",

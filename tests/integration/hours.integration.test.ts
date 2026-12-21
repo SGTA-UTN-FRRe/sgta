@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getAdminHours } from "@/app/api/admin/hours/route";
@@ -23,10 +23,6 @@ import {
   tutor,
   tutorCycleMembership,
 } from "@/db/schema";
-import {
-  closeAdministrativeCycle,
-  createAdministrativeCycle,
-} from "@/features/cycles/cycle-service";
 import {
   createHourCategory,
   getHourWorkspace,
@@ -68,22 +64,13 @@ beforeEach(async () => {
 });
 
 describe("hours integration", () => {
-  it("reconstructs hour balances and preserves activity, recovery, and reversal history", async () => {
+  it("reconstructs cycle-free hour balances and preserves activity, recovery, and reversal history", async () => {
     const database = getIntegrationDatabase();
     const { admin } = await seedIdentities();
     const [createdCareer] = await database
       .insert(career)
       .values({ name: "Systems Engineering", normalizedName: "systems engineering" })
       .returning({ id: career.id });
-    const [createdCycle] = await database
-      .insert(administrativeCycle)
-      .values({
-        name: "Hour Service Cycle 2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-        status: "OPEN",
-      })
-      .returning({ id: administrativeCycle.id });
     const domainTutors = await database
       .insert(tutor)
       .values([
@@ -108,13 +95,6 @@ describe("hours integration", () => {
         status: "INACTIVE",
       })
       .returning({ id: tutor.id });
-
-    await database.insert(tutorCycleMembership).values(
-      [...domainTutors, inactiveTutor!].map((domainTutor) => ({
-        tutorId: domainTutor.id,
-        cycleId: createdCycle!.id,
-      })),
-    );
 
     const meetingCategory = await createHourCategory(
       database,
@@ -143,8 +123,8 @@ describe("hours integration", () => {
     );
 
     const workspace = await getHourWorkspace(database);
+    expect(workspace).not.toHaveProperty("currentCycle");
     expect(workspace).toMatchObject({
-      currentCycle: { id: createdCycle!.id, status: "OPEN" },
       categories: expect.arrayContaining([
         expect.objectContaining({ id: meetingCategory.id, activityKind: "MEETING" }),
         expect.objectContaining({ id: recoveryCategory.id, activityKind: "RECOVERY" }),
@@ -161,8 +141,7 @@ describe("hours integration", () => {
     const bulk = await recordBulkHourMovement(
       database,
       {
-        cycleId: createdCycle!.id,
-        tutorIds: domainTutors.map((domainTutor) => domainTutor.id),
+                tutorIds: domainTutors.map((domainTutor) => domainTutor.id),
         categoryId: meetingCategory.id,
         direction: "CREDIT",
         duration: { hours: 1, minutes: 30 },
@@ -177,6 +156,11 @@ describe("hours integration", () => {
     );
 
     expect(bulk.movements).toHaveLength(2);
+    expect(bulk).not.toHaveProperty("cycle");
+    expect(bulk.movements.every((movement) => movement.cycle === null)).toBe(true);
+    await expect(
+      database.select({ cycleId: activity.cycleId }).from(activity),
+    ).resolves.toEqual([{ cycleId: null }]);
     expect(bulk.origin).toMatchObject({
       kind: "MEETING",
       durationMinutes: 90,
@@ -186,8 +170,7 @@ describe("hours integration", () => {
     const workshop = await recordBulkHourMovement(
       database,
       {
-        cycleId: createdCycle!.id,
-        tutorIds: [domainTutors[1]!.id],
+                tutorIds: [domainTutors[1]!.id],
         categoryId: workshopCategory.id,
         direction: "CREDIT",
         duration: { durationMinutes: 45 },
@@ -204,8 +187,7 @@ describe("hours integration", () => {
     const extraordinary = await recordBulkHourMovement(
       database,
       {
-        cycleId: createdCycle!.id,
-        tutorIds: [domainTutors[0]!.id],
+                tutorIds: [domainTutors[0]!.id],
         categoryId: extraordinaryCategory.id,
         direction: "CREDIT",
         duration: { durationMinutes: 20 },
@@ -222,8 +204,7 @@ describe("hours integration", () => {
     const recovery = await recognizeRecovery(
       database,
       {
-        cycleId: createdCycle!.id,
-        tutorIds: [domainTutors[0]!.id],
+                tutorIds: [domainTutors[0]!.id],
         categoryId: recoveryCategory.id,
         direction: "CREDIT",
         duration: { durationMinutes: 30 },
@@ -239,8 +220,7 @@ describe("hours integration", () => {
       recordBulkHourMovement(
         database,
         {
-          cycleId: createdCycle!.id,
-          tutorIds: [domainTutors[0]!.id],
+                    tutorIds: [domainTutors[0]!.id],
           categoryId: meetingCategory.id,
           direction: "CREDIT",
           duration: { durationMinutes: 15 },
@@ -258,7 +238,7 @@ describe("hours integration", () => {
         .where(
           and(
             eq(hourMovement.categoryId, meetingCategory.id),
-            eq(hourMovement.cycleId, createdCycle!.id),
+            isNull(hourMovement.cycleId),
             eq(hourMovement.note, "Rollback should not persist"),
           ),
         ),
@@ -313,6 +293,7 @@ describe("hours integration", () => {
       reversalMovementId: reversal.reversal.id,
     });
     expect(reversal.reversal).toMatchObject({
+      cycle: null,
       direction: "DEBIT",
       durationMinutes: 90,
       reversalOfMovementId: firstMovement.id,
@@ -371,7 +352,7 @@ describe("hours integration", () => {
       reverseHourMovement(database, reversal.reversal.id, { actorId: admin.id }),
     ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.reversalTargetInvalid });
 
-    const balances = await listHourBalances(database, createdCycle!.id);
+    const balances = await listHourBalances(database, { kind: "active" });
     expect(balances).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -393,10 +374,7 @@ describe("hours integration", () => {
       { status: "INACTIVE" },
       { actorId: admin.id, requestId: "category-inactive" },
     );
-    const history = await listHourMovements(database, {
-      cycleId: createdCycle!.id,
-      limit: 20,
-    });
+    const history = await listHourMovements(database, { limit: 20 });
     const meetingHistory = history.filter(
       (movement) => movement.category.id === meetingCategory.id,
     );
@@ -405,39 +383,25 @@ describe("hours integration", () => {
       true,
     );
 
-    await closeAdministrativeCycle(database, createdCycle!.id, {
-      actorId: admin.id,
-      requestId: "close-hours-cycle",
-    });
     await expect(
-      listHourBalances(database, createdCycle!.id, { activeOnly: true }),
-    ).resolves.toHaveLength(2);
+      database.select({ id: administrativeCycle.id }).from(administrativeCycle),
+    ).resolves.toEqual([]);
     await expect(
-      listHourMovements(database, {
-        cycleId: createdCycle!.id,
-        limit: 20,
-      }),
-    ).resolves.toHaveLength(6);
+      database.select({ tutorId: tutorCycleMembership.tutorId }).from(tutorCycleMembership),
+    ).resolves.toEqual([]);
     await expect(
       recordBulkHourMovement(
         database,
         {
-          cycleId: createdCycle!.id,
-          tutorIds: [domainTutors[0]!.id],
-          categoryId: recoveryCategory.id,
+          tutorIds: [inactiveTutor!.id],
+          categoryId: manualCategory.id,
           direction: "CREDIT",
           duration: { durationMinutes: 15 },
           movementDate: "2027-02-17",
         },
         { actorId: admin.id },
       ),
-    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotOpen });
-    await expect(
-      reverseHourMovement(database, workshop.movements[0]!.id, {
-        actorId: admin.id,
-        requestId: "closed-cycle-reversal",
-      }),
-    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotOpen });
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.inactiveTutor });
 
     const hourEvents = await listAuditEvents(database, 100);
     expect(
@@ -523,15 +487,6 @@ describe("hours integration", () => {
       .insert(career)
       .values({ name: "Route Systems", normalizedName: "route systems" })
       .returning({ id: career.id });
-    const createdCycle = await createAdministrativeCycle(
-      database,
-      {
-        name: "Route Hour Cycle 2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-      },
-      { actorId: admin.id },
-    );
     const [createdTutor] = await database
       .insert(tutor)
       .values({
@@ -540,11 +495,6 @@ describe("hours integration", () => {
         primaryCareerId: createdCareer!.id,
       })
       .returning({ id: tutor.id });
-
-    await database.insert(tutorCycleMembership).values({
-      tutorId: createdTutor!.id,
-      cycleId: createdCycle.id,
-    });
 
     const categoryResponse = await postAdminHourCategory(
       makeJsonRequest(
@@ -571,7 +521,6 @@ describe("hours integration", () => {
     const workspaceResponse = await getAdminHours();
     expect(workspaceResponse.status).toBe(200);
     await expect(workspaceResponse.json()).resolves.toMatchObject({
-      currentCycle: { id: createdCycle.id },
       eligibleTutors: [expect.objectContaining({ id: createdTutor!.id })],
       categories: [expect.objectContaining({ id: categoryBody.category.id })],
     });
@@ -581,26 +530,24 @@ describe("hours integration", () => {
         "http://localhost/api/admin/hours/movements",
         "POST",
         {
-          cycleId: createdCycle.id,
           tutorIds: [createdTutor!.id],
           categoryId: categoryBody.category.id,
           direction: "CREDIT",
           duration: { hours: 1, minutes: 0 },
-          movementDate: "2027-02-15",
+          movementDate: "2030-01-15",
           note: "Route-created meeting",
         },
       ),
     );
     expect(movementResponse.status).toBe(201);
     const movementBody = (await movementResponse.json()) as {
-      movements: Array<{ id: string }>;
+      movements: Array<{ id: string; cycle: null; movementDate: string }>;
     };
+    expect(movementBody.movements[0]).toMatchObject({ cycle: null, movementDate: "2030-01-15" });
     const movementId = movementBody.movements[0]!.id;
 
     const historyResponse = await getAdminHourMovements(
-      new Request(
-        `http://localhost/api/admin/hours/movements?cycleId=${createdCycle.id}`,
-      ),
+      new Request("http://localhost/api/admin/hours/movements"),
     );
     expect(historyResponse.status).toBe(200);
     await expect(historyResponse.json()).resolves.toMatchObject({
@@ -679,5 +626,143 @@ describe("hours integration", () => {
         status: 403,
       });
     }
+  });
+
+  it("keeps closed periods separate and read-only while open-cycle and cycle-free movements share the active period", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const context = { actorId: admin.id };
+    const [createdCareer] = await database
+      .insert(career)
+      .values({ name: "Period Systems", normalizedName: "period systems" })
+      .returning({ id: career.id });
+    const [periodTutor] = await database
+      .insert(tutor)
+      .values({ firstName: "Hedy", lastName: "Lamarr", primaryCareerId: createdCareer!.id })
+      .returning({ id: tutor.id });
+    const cycles = await database
+      .insert(administrativeCycle)
+      .values([
+        { name: "Closed 2026", startDate: "2026-03-01", endDate: "2026-07-31", status: "CLOSED" },
+        { name: "Open 2026", startDate: "2026-08-01", endDate: "2026-12-31", status: "OPEN" },
+      ])
+      .returning({ id: administrativeCycle.id, name: administrativeCycle.name });
+    const closedCycleId = cycles.find((cycle) => cycle.name === "Closed 2026")!.id;
+    const openCycleId = cycles.find((cycle) => cycle.name === "Open 2026")!.id;
+    await database.insert(tutorCycleMembership).values([
+      { tutorId: periodTutor!.id, cycleId: closedCycleId },
+      { tutorId: periodTutor!.id, cycleId: openCycleId },
+    ]);
+    const category = await createHourCategory(
+      database,
+      { name: "Period adjustment" },
+      context,
+    );
+    // Movements linked to a cycle are history an earlier release left behind.
+    const cycleMovements = await database
+      .insert(hourMovement)
+      .values([
+        {
+          cycleId: closedCycleId,
+          tutorId: periodTutor!.id,
+          categoryId: category.id,
+          direction: "CREDIT",
+          durationMinutes: 120,
+          movementDate: "2026-05-04",
+          note: "Closed period credit",
+          actorId: admin.id,
+        },
+        {
+          cycleId: openCycleId,
+          tutorId: periodTutor!.id,
+          categoryId: category.id,
+          direction: "CREDIT",
+          durationMinutes: 30,
+          movementDate: "2026-09-07",
+          note: "Open cycle credit",
+          actorId: admin.id,
+        },
+      ])
+      .returning({ id: hourMovement.id, note: hourMovement.note });
+    const closedMovementId = cycleMovements.find((row) => row.note === "Closed period credit")!.id;
+    const openMovementId = cycleMovements.find((row) => row.note === "Open cycle credit")!.id;
+
+    const recorded = await recordBulkHourMovement(
+      database,
+      {
+        tutorIds: [periodTutor!.id],
+        categoryId: category.id,
+        direction: "DEBIT",
+        duration: { durationMinutes: 10 },
+        movementDate: "2027-01-04",
+      },
+      context,
+    );
+    const cycleFreeMovementId = recorded.movements[0]!.id;
+    expect(recorded.movements[0]).toMatchObject({ cycle: null, signedDurationMinutes: -10 });
+
+    const activeHistory = await listHourMovements(database, {});
+    expect(activeHistory.map((movement) => movement.id).sort()).toEqual(
+      [openMovementId, cycleFreeMovementId].sort(),
+    );
+    expect(activeHistory.find((movement) => movement.id === openMovementId)?.cycle).toMatchObject({
+      id: openCycleId,
+      status: "OPEN",
+    });
+    await expect(listHourBalances(database, { kind: "active" })).resolves.toEqual([
+      expect.objectContaining({ tutor: expect.objectContaining({ id: periodTutor!.id }), signedBalanceMinutes: 20 }),
+    ]);
+    await expect(getHourWorkspace(database)).resolves.toMatchObject({
+      balances: [expect.objectContaining({ signedBalanceMinutes: 20 })],
+    });
+
+    await expect(listHourMovements(database, { cycleId: closedCycleId })).resolves.toEqual([
+      expect.objectContaining({
+        id: closedMovementId,
+        cycle: expect.objectContaining({ id: closedCycleId, status: "CLOSED" }),
+      }),
+    ]);
+    await expect(
+      listHourBalances(database, { kind: "cycle", cycleId: closedCycleId }),
+    ).resolves.toEqual([expect.objectContaining({ signedBalanceMinutes: 120 })]);
+
+    const movementCountBefore = (await database.select({ id: hourMovement.id }).from(hourMovement)).length;
+    await expect(
+      reverseHourMovement(database, closedMovementId, context),
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotOpen });
+    await expect(database.select({ id: hourMovement.id }).from(hourMovement)).resolves.toHaveLength(
+      movementCountBefore,
+    );
+
+    const cycleFreeReversal = await reverseHourMovement(database, cycleFreeMovementId, context);
+    expect(cycleFreeReversal.reversal).toMatchObject({ cycle: null, direction: "CREDIT" });
+    await expect(listHourBalances(database, { kind: "active" })).resolves.toEqual([
+      expect.objectContaining({ signedBalanceMinutes: 30 }),
+    ]);
+
+    await database
+      .update(administrativeCycle)
+      .set({ status: "CLOSED", updatedAt: new Date() })
+      .where(eq(administrativeCycle.id, openCycleId));
+
+    await expect(listHourMovements(database, {})).resolves.toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ id: openMovementId })]),
+    );
+    await expect(listHourMovements(database, {})).resolves.toHaveLength(2);
+    await expect(listHourBalances(database, { kind: "active" })).resolves.toEqual([
+      expect.objectContaining({ signedBalanceMinutes: 0, state: "current" }),
+    ]);
+    await expect(listHourMovements(database, { cycleId: openCycleId })).resolves.toEqual([
+      expect.objectContaining({
+        id: openMovementId,
+        cycle: expect.objectContaining({ status: "CLOSED" }),
+      }),
+    ]);
+    await expect(
+      reverseHourMovement(database, openMovementId, context),
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotOpen });
+    await expect(
+      listHourMovements(database, { cycleId: "99999999-9999-4999-8999-999999999999" }),
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotFound });
   });
 });

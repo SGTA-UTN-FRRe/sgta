@@ -13,11 +13,7 @@ import { ConfirmationDialog } from "@/shared/components/confirmation-dialog";
 
 function formValuesForTutor(
   tutor: SafeTutorListItem | SafeTutorDetail | undefined,
-  catalogOptions: TutorsCatalogOptions,
 ): TutorFormValues {
-  const currentCycle =
-    tutor === undefined ? catalogOptions.currentCycle : tutor.currentCycle;
-
   return {
     firstName: tutor?.firstName ?? "",
     lastName: tutor?.lastName ?? "",
@@ -32,8 +28,8 @@ function formValuesForTutor(
       "subjects" in (tutor ?? {})
         ? (tutor as SafeTutorDetail).subjects.map((subject) => subject.id)
         : [],
-    cycleId: currentCycle?.id ?? "",
-    scholarshipReferenceId: tutor?.scholarshipReference?.id ?? "",
+    scholarshipReferenceIds:
+      tutor?.scholarshipReferences.map((reference) => reference.id) ?? [],
   };
 }
 
@@ -72,16 +68,15 @@ export function TutorSheet({
 }) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [baseline, setBaseline] = useState<TutorFormValues>(() =>
-    formValuesForTutor(mode === "add" ? undefined : detail ?? tutor, catalogOptions),
+    formValuesForTutor(mode === "add" ? undefined : detail ?? tutor),
   );
   const formKey = open
     ? `${mode}:${tutor?.id ?? "new"}:${detail?.id ?? "pending"}`
     : "closed";
   const [form, setForm] = useState<TutorFormValues>(() =>
-    formValuesForTutor(mode === "add" ? undefined : detail ?? tutor, catalogOptions),
+    formValuesForTutor(mode === "add" ? undefined : detail ?? tutor),
   );
   const [subjectsChanged, setSubjectsChanged] = useState(false);
-  const [membershipChanged, setMembershipChanged] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
@@ -89,18 +84,14 @@ export function TutorSheet({
       return;
     }
 
-    const nextForm = formValuesForTutor(
-      mode === "add" ? undefined : detail ?? tutor,
-      catalogOptions,
-    );
+    const nextForm = formValuesForTutor(mode === "add" ? undefined : detail ?? tutor);
     // The form is reset when the selected tutor/detail changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setForm(nextForm);
     setBaseline(nextForm);
     setSubjectsChanged(false);
-    setMembershipChanged(false);
     setConfirmDiscard(false);
-  }, [catalogOptions, detail, formKey, mode, open, tutor]);
+  }, [detail, formKey, mode, open, tutor]);
 
   const isDirty = open && !formsEqual(form, baseline);
 
@@ -126,13 +117,12 @@ export function TutorSheet({
   const title = isAdd
     ? "Agregar tutor"
     : `${mode === "edit" ? "Editar" : "Detalle de"} ${record?.formalName ?? "tutor"}`;
-  const currentScholarship = detail?.scholarshipReference;
   const scholarshipOptions = [
     ...catalogOptions.scholarshipReferences,
-    ...(currentScholarship !== null && currentScholarship !== undefined &&
-    !catalogOptions.scholarshipReferences.some((option) => option.id === currentScholarship.id)
-      ? [currentScholarship]
-      : []),
+    ...(record?.scholarshipReferences.filter(
+      (reference) =>
+        !catalogOptions.scholarshipReferences.some((option) => option.id === reference.id),
+    ) ?? []),
   ];
   const subjectOptions = [
     ...catalogOptions.subjects.filter((subject) => subject.careerId === form.primaryCareerId),
@@ -170,6 +160,15 @@ export function TutorSheet({
     setSubjectsChanged(true);
   }
 
+  function toggleScholarshipReference(scholarshipReferenceId: string) {
+    setForm((previous) => ({
+      ...previous,
+      scholarshipReferenceIds: previous.scholarshipReferenceIds.includes(scholarshipReferenceId)
+        ? previous.scholarshipReferenceIds.filter((id) => id !== scholarshipReferenceId)
+        : [...previous.scholarshipReferenceIds, scholarshipReferenceId],
+    }));
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -192,10 +191,9 @@ export function TutorSheet({
 
     onSubmit(form, {
       changedFields,
-      membershipChanged:
-        membershipChanged ||
-        form.cycleId !== baseline.cycleId ||
-        form.scholarshipReferenceId !== baseline.scholarshipReferenceId,
+      scholarshipReferencesChanged:
+        [...form.scholarshipReferenceIds].sort().join(",") !==
+        [...baseline.scholarshipReferenceIds].sort().join(","),
       subjectsChanged: subjectsChanged || form.subjectIds.join(",") !== baseline.subjectIds.join(","),
     });
   }
@@ -241,14 +239,14 @@ export function TutorSheet({
 
             <TutorFormFields {...{ catalogOptions, detailLoading, detailUnavailable, fieldErrors, form,
               isAdd, isView, record, scholarshipOptions, subjectOptions, updateForm,
-              handleCareerChange, toggleSubject, setMembershipChanged }} />
+              handleCareerChange, toggleSubject, toggleScholarshipReference }} />
           </div>
 
           <div className="border-t border-border bg-card px-6 py-4">
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <Button onClick={attemptClose} type="button" variant="outline">Cerrar</Button>
-              {isView && record?.currentCycle && (
-                <ActionLink href={movementHistoryHref(record.currentCycle.id, record.id)} label="Ver movimientos" accessibleLabel={`Ver movimientos de ${record.formalName}`} />
+              {isView && record && (
+                <ActionLink href={movementHistoryHref(undefined, record.id)} label="Ver movimientos" accessibleLabel={`Ver movimientos de ${record.formalName}`} />
               )}
               {!isView && (
                 <Button

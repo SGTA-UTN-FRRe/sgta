@@ -37,7 +37,7 @@ export function MovementHistorySheet({
         <SheetHeader className="pr-16">
           <SheetTitle>{balance.tutor.formalName}</SheetTitle>
           <SheetDescription>
-            Movimientos del {balance.cycle.name}. El saldo se calcula a partir de los movimientos confirmados.
+            Movimientos del período actual. El saldo se calcula a partir de los movimientos confirmados.
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
@@ -70,7 +70,7 @@ export function MovementHistorySheet({
                 variant="error"
               />
             ) : entries.length === 0 ? (
-              <SystemState variant="empty" title="Todavía no hay movimientos" description="Todavía no hay movimientos para este tutor en el ciclo actual." />
+              <SystemState variant="empty" title="Todavía no hay movimientos" description="Todavía no hay movimientos para este tutor en el período actual." />
             ) : (
               <ol className="mt-4 space-y-3">
                 {entries.map((entry) => (
@@ -137,7 +137,7 @@ export function MovementHistorySheet({
           <Link
             className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-3")}
             aria-label={`Ver movimientos de ${balance.tutor.formalName}`}
-            href={movementHistoryHref(balance.cycle.id, balance.tutor.id)}
+            href={movementHistoryHref(undefined, balance.tutor.id)}
           >
             Ver movimientos
           </Link>
