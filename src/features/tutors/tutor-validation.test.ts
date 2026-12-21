@@ -26,13 +26,12 @@ describe("tutor validation boundary", () => {
         firstName: " Ada ",
         lastName: " Lovelace ",
         primaryCareerId: "11111111-1111-4111-8111-111111111111",
-        cycleId: "22222222-2222-4222-8222-222222222222",
       }),
     ).toMatchObject({
       firstName: "Ada",
       lastName: "Lovelace",
       subjectIds: [],
-      scholarshipReferenceId: null,
+      scholarshipReferenceIds: [],
     });
 
     expect(() =>
@@ -40,7 +39,6 @@ describe("tutor validation boundary", () => {
         firstName: "Ada",
         lastName: "Lovelace",
         primaryCareerId: "11111111-1111-4111-8111-111111111111",
-        cycleId: "22222222-2222-4222-8222-222222222222",
         unexpected: true,
       }),
     ).toThrow();
@@ -50,7 +48,6 @@ describe("tutor validation boundary", () => {
     const baseInput = {
       firstName: "Ada",
       primaryCareerId: "11111111-1111-4111-8111-111111111111",
-      cycleId: "22222222-2222-4222-8222-222222222222",
     };
 
     expect(parseCreateTutorInput({ ...baseInput, lastName: "   " }).lastName).toBeNull();
@@ -58,13 +55,49 @@ describe("tutor validation boundary", () => {
     expect(parseUpdateTutorInput({ lastName: "" })).toEqual({ lastName: null });
   });
 
-  it("rejects duplicate subject IDs and membership changes without an explicit cycle", () => {
+  it("accepts several scholarship references without a cycle", () => {
+    expect(
+      parseUpdateTutorInput({
+        scholarshipReferenceIds: [
+          "33333333-3333-4333-8333-333333333333",
+          "44444444-4444-4444-8444-444444444444",
+        ],
+      }),
+    ).toEqual({
+      scholarshipReferenceIds: [
+        "33333333-3333-4333-8333-333333333333",
+        "44444444-4444-4444-8444-444444444444",
+      ],
+    });
+    expect(parseUpdateTutorInput({ scholarshipReferenceIds: [] })).toEqual({
+      scholarshipReferenceIds: [],
+    });
+  });
+
+  it("rejects duplicate subject or scholarship IDs and membership changes without an explicit cycle", () => {
+    expect(() =>
+      parseUpdateTutorInput({
+        scholarshipReferenceIds: [
+          "33333333-3333-4333-8333-333333333333",
+          "33333333-3333-4333-8333-333333333333",
+        ],
+      }),
+    ).toThrow();
+
     expect(() =>
       parseCreateTutorInput({
         firstName: "Ada",
         lastName: "Lovelace",
         primaryCareerId: "00000000-0000-0000-0000-000000000001",
-        cycleId: "00000000-0000-0000-0000-000000000002",
+        scholarshipReferenceId: null,
+      }),
+    ).toThrow();
+
+    expect(() =>
+      parseCreateTutorInput({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        primaryCareerId: "00000000-0000-0000-0000-000000000001",
         subjectIds: [
           "33333333-3333-4333-8333-333333333333",
           "33333333-3333-4333-8333-333333333333",
@@ -85,7 +118,6 @@ describe("tutor validation boundary", () => {
         firstName: "Ada",
         lastName: "Lovelace",
         primaryCareerId: "11111111-1111-4111-8111-111111111111",
-        cycleId: "22222222-2222-4222-8222-222222222222",
         applicationEmail: "  Tutor.Account@Example.Test ",
       }).applicationEmail,
     ).toBe("tutor.account@example.test");

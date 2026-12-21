@@ -25,6 +25,7 @@ import {
   career,
   tutor,
   tutorCycleMembership,
+  tutorScholarshipReference,
   tutorSubject,
   user,
 } from "@/db/schema";
@@ -125,7 +126,7 @@ describe("tutors and academic catalogs integration", () => {
     expect(await database.select({ name: career.name, color: career.color }).from(career)).toEqual([{ name: "API Career", color: "CYAN" }]);
   });
 
-  it("runs tutor mutations transactionally and derives current coverage from canonical rows", async () => {
+  it("runs tutor mutations transactionally and derives coverage without any administrative cycle", async () => {
     const database = getIntegrationDatabase();
     const { admin } = await seedIdentities();
     const auditContext = { actorId: admin.id, requestId: "tutor-service-test" };
@@ -176,24 +177,17 @@ describe("tutors and academic catalogs integration", () => {
       knownRequiredHours: 144,
       notes: "Updated reference",
     });
-    const openCycle = await createAdministrativeCycle(
+    const researchScholarship = await createScholarshipReference(
       database,
-      {
-        name: "2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-      },
+      { type: "Research Scholarship" },
       auditContext,
     );
-    const [closedCycle] = await database
-      .insert(administrativeCycle)
-      .values({
-        name: "2026",
-        startDate: "2026-01-01",
-        endDate: "2026-12-31",
-        status: "CLOSED",
-      })
-      .returning({ id: administrativeCycle.id });
+    const departmentScholarship = await createScholarshipReference(
+      database,
+      { type: "Department Scholarship" },
+      auditContext,
+    );
+    await expect(database.select().from(administrativeCycle)).resolves.toEqual([]);
 
     const createdTutor = await createTutor(
       database,
@@ -204,11 +198,20 @@ describe("tutors and academic catalogs integration", () => {
         institutionalIdentifier: "LEG-001",
         primaryCareerId: createdCareer.id,
         subjectIds: [firstSubject.id],
-        cycleId: openCycle.id,
-        scholarshipReferenceId: scholarship.id,
+        scholarshipReferenceIds: [researchScholarship.id, scholarship.id],
       },
       auditContext,
     );
+
+    expect(createdTutor).toMatchObject({
+      formalName: "Lovelace, Ada",
+      scholarshipReferences: [
+        { id: scholarship.id, type: "Institutional Scholarship" },
+        { id: researchScholarship.id, type: "Research Scholarship" },
+      ],
+      subjects: [{ id: firstSubject.id, careerId: createdCareer.id }],
+      memberships: [],
+    });
 
     await expect(
       createTutor(
@@ -218,7 +221,6 @@ describe("tutors and academic catalogs integration", () => {
           lastName: "Hopper",
           institutionalIdentifier: " leg-001 ",
           primaryCareerId: createdCareer.id,
-          cycleId: openCycle.id,
         },
         auditContext,
       ),
@@ -226,44 +228,23 @@ describe("tutors and academic catalogs integration", () => {
       code: TUTOR_ERROR_CODES.duplicateInstitutionalIdentifier,
     });
 
-    await database.insert(tutorCycleMembership).values({
-      tutorId: createdTutor.id,
-      cycleId: closedCycle!.id,
-    });
-
-    expect(createdTutor).toMatchObject({
-      formalName: "Lovelace, Ada",
-      currentCycle: { id: openCycle.id, name: "2027", status: "OPEN" },
-      currentCycleLabel: "2027",
-      scholarshipReference: { id: scholarship.id, type: "Institutional Scholarship" },
-      subjects: [{ id: firstSubject.id, careerId: createdCareer.id }],
-      memberships: [{ cycle: { id: openCycle.id } }],
-    });
-
     const updatedTutor = await updateTutor(
       database,
       createdTutor.id,
       {
         subjectIds: [secondSubject.id],
-        cycleId: openCycle.id,
-        scholarshipReferenceId: null,
+        scholarshipReferenceIds: [researchScholarship.id, departmentScholarship.id],
       },
       auditContext,
     );
 
     expect(updatedTutor).toMatchObject({
-      scholarshipReference: null,
+      scholarshipReferences: [
+        { id: departmentScholarship.id },
+        { id: researchScholarship.id },
+      ],
       subjects: [{ id: secondSubject.id }],
     });
-    expect(updatedTutor.memberships.map((membership) => membership.cycle.id)).toEqual([
-      openCycle.id,
-      closedCycle!.id,
-    ]);
-    expect(
-      updatedTutor.memberships.find(
-        (membership) => membership.cycle.id === closedCycle!.id,
-      ),
-    ).toMatchObject({ cycle: { status: "CLOSED" }, scholarshipReference: null });
 
     await expect(
       createTutor(
@@ -273,7 +254,6 @@ describe("tutors and academic catalogs integration", () => {
           lastName: "Hopper",
           primaryCareerId: createdCareer.id,
           subjectIds: [secondarySubject.id],
-          cycleId: openCycle.id,
         },
         auditContext,
       ),
@@ -285,11 +265,11 @@ describe("tutors and academic catalogs integration", () => {
           firstName: "Katherine",
           lastName: "Johnson",
           primaryCareerId: createdCareer.id,
-          cycleId: closedCycle!.id,
+          scholarshipReferenceIds: ["00000000-0000-4000-8000-000000000000"],
         },
         auditContext,
       ),
-    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.cycleNotOpen });
+    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.scholarshipReferenceNotFound });
 
     const tutorList = await listTutors(database, {
       search: "ada",
@@ -302,12 +282,15 @@ describe("tutors and academic catalogs integration", () => {
       id: createdTutor.id,
       formalName: "Lovelace, Ada",
       subjectCount: 1,
-      currentCycleLabel: "2027",
+      scholarshipReferences: [
+        { type: "Department Scholarship" },
+        { type: "Research Scholarship" },
+      ],
     });
 
     const catalogOptions = await getActiveCatalogOptions(database);
+    expect(catalogOptions).not.toHaveProperty("currentCycle");
     expect(catalogOptions).toMatchObject({
-      currentCycle: { id: openCycle.id },
       careers: expect.arrayContaining([
         expect.objectContaining({ id: createdCareer.id, status: "ACTIVE" }),
       ]),
@@ -317,16 +300,14 @@ describe("tutors and academic catalogs integration", () => {
     });
 
     const activeCoverage = await listSubjectCoverage(database);
-    expect(activeCoverage).toMatchObject({
-      currentCycle: { id: openCycle.id },
+    expect(activeCoverage).toEqual({
       subjects: [
-        {
-          subject: { id: secondSubject.id, name: "Data Structures" },
-          tutors: [{ id: createdTutor.id, formalName: "Lovelace, Ada" }],
-        },
+        expect.objectContaining({
+          subject: expect.objectContaining({ id: secondSubject.id, name: "Data Structures" }),
+          tutors: [expect.objectContaining({ id: createdTutor.id, formalName: "Lovelace, Ada" })],
+        }),
       ],
     });
-    expect(activeCoverage).not.toHaveProperty("plannedHours");
     expect(activeCoverage.subjects[0]?.tutors[0]).not.toHaveProperty("plannedHours");
 
     const inactiveTutor = await transitionTutorStatus(
@@ -344,10 +325,7 @@ describe("tutors and academic catalogs integration", () => {
         auditContext,
       ),
     ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.statusAlreadySet });
-    await expect(listSubjectCoverage(database)).resolves.toMatchObject({
-      currentCycle: { id: openCycle.id },
-      subjects: [],
-    });
+    await expect(listSubjectCoverage(database)).resolves.toEqual({ subjects: [] });
 
     const reactivatedTutor = await transitionTutorStatus(
       database,
@@ -376,6 +354,7 @@ describe("tutors and academic catalogs integration", () => {
         .from(tutorSubject)
         .where(eq(tutorSubject.subjectId, secondSubject.id)),
     ).resolves.toEqual([{ subjectId: secondSubject.id }]);
+    await expect(listSubjectCoverage(database)).resolves.toEqual({ subjects: [] });
     await expect(
       createTutor(
         database,
@@ -384,7 +363,6 @@ describe("tutors and academic catalogs integration", () => {
           lastName: "Johnson",
           primaryCareerId: createdCareer.id,
           subjectIds: [secondSubject.id],
-          cycleId: openCycle.id,
         },
         auditContext,
       ),
@@ -433,8 +411,7 @@ describe("tutors and academic catalogs integration", () => {
           firstName: "Katherine",
           lastName: "Johnson",
           primaryCareerId: createdCareer.id,
-          cycleId: openCycle.id,
-          scholarshipReferenceId: scholarship.id,
+          scholarshipReferenceIds: [scholarship.id],
         },
         auditContext,
       ),
@@ -442,16 +419,43 @@ describe("tutors and academic catalogs integration", () => {
       code: TUTOR_ERROR_CODES.inactiveScholarshipReference,
     });
     await expect(
-      transitionScholarshipReferenceStatus(
+      updateTutor(
         database,
-        scholarship.id,
-        { status: "ACTIVE" },
+        createdTutor.id,
+        { scholarshipReferenceIds: [researchScholarship.id, scholarship.id] },
         auditContext,
       ),
-    ).resolves.toMatchObject({
-      id: scholarship.id,
-      status: "ACTIVE",
+    ).rejects.toMatchObject({
+      code: TUTOR_ERROR_CODES.inactiveScholarshipReference,
     });
+
+    await transitionScholarshipReferenceStatus(
+      database,
+      researchScholarship.id,
+      { status: "INACTIVE" },
+      auditContext,
+    );
+    const preservedTutor = await updateTutor(
+      database,
+      createdTutor.id,
+      {
+        firstName: "Augusta",
+        scholarshipReferenceIds: [researchScholarship.id],
+      },
+      auditContext,
+    );
+    expect(preservedTutor).toMatchObject({
+      firstName: "Augusta",
+      scholarshipReferences: [{ id: researchScholarship.id, status: "INACTIVE" }],
+    });
+    await expect(
+      updateTutor(
+        database,
+        createdTutor.id,
+        { scholarshipReferenceIds: [] },
+        auditContext,
+      ),
+    ).resolves.toMatchObject({ scholarshipReferences: [] });
 
     const tutorEvents = (await listAuditEvents(database, 100)).filter(
       (event) => event.entityId === createdTutor.id,
@@ -462,19 +466,29 @@ describe("tutors and academic catalogs integration", () => {
           actorId: admin.id,
           action: "tutor.created",
           entityType: "tutor",
-          metadata: expect.objectContaining({
+          metadata: {
+            status: "ACTIVE",
             primaryCareerId: createdCareer.id,
-            cycleId: openCycle.id,
             subjectIds: [firstSubject.id],
-          }),
+            scholarshipReferenceIds: [researchScholarship.id, scholarship.id],
+          },
+        }),
+        expect.objectContaining({
+          action: "tutor.updated",
+          metadata: {
+            changedFields: ["subjectIds", "scholarshipReferenceIds"],
+            addedSubjectIds: [secondSubject.id],
+            removedSubjectIds: [firstSubject.id],
+            addedScholarshipReferenceIds: [departmentScholarship.id],
+            removedScholarshipReferenceIds: [scholarship.id],
+          },
         }),
         expect.objectContaining({
           action: "tutor.updated",
           metadata: expect.objectContaining({
-            addedSubjectIds: [secondSubject.id],
-            removedSubjectIds: [firstSubject.id],
-            cycleId: openCycle.id,
-            scholarshipReferenceId: null,
+            changedFields: ["firstName", "scholarshipReferenceIds"],
+            addedScholarshipReferenceIds: [],
+            removedScholarshipReferenceIds: [departmentScholarship.id],
           }),
         }),
         expect.objectContaining({
@@ -485,12 +499,126 @@ describe("tutors and academic catalogs integration", () => {
     );
     expect(JSON.stringify(tutorEvents)).not.toContain("password");
     expect(JSON.stringify(tutorEvents)).not.toContain("token");
+    await expect(database.select().from(administrativeCycle)).resolves.toEqual([]);
+    await expect(database.select().from(tutorCycleMembership)).resolves.toEqual([]);
+  });
+
+  it("keeps cycle membership history beside cycle-free scholarship references", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const auditContext = { actorId: admin.id, requestId: "tutor-history-test" };
+    const careerRecord = await createCareer(database, { name: "History Engineering" }, auditContext);
+    const subjectRecord = await createSubject(
+      database,
+      { name: "History Algorithms", careerId: careerRecord.id },
+      auditContext,
+    );
+    const historicalScholarship = await createScholarshipReference(
+      database,
+      { type: "Historical Scholarship" },
+      auditContext,
+    );
+    const currentScholarship = await createScholarshipReference(
+      database,
+      { type: "Current Scholarship" },
+      auditContext,
+    );
+    const openCycle = await createAdministrativeCycle(
+      database,
+      { name: "2027", startDate: "2027-01-01", endDate: "2027-12-31" },
+      auditContext,
+    );
+    const [closedCycle] = await database
+      .insert(administrativeCycle)
+      .values({
+        name: "2026",
+        startDate: "2026-01-01",
+        endDate: "2026-12-31",
+        status: "CLOSED",
+      })
+      .returning({ id: administrativeCycle.id });
+
+    const bridgedTutor = await createTutor(
+      database,
+      {
+        firstName: "Ada",
+        lastName: "Lovelace",
+        primaryCareerId: careerRecord.id,
+        subjectIds: [subjectRecord.id],
+        cycleId: openCycle.id,
+        scholarshipReferenceId: historicalScholarship.id,
+      },
+      auditContext,
+    );
+    await database.insert(tutorCycleMembership).values({
+      tutorId: bridgedTutor.id,
+      cycleId: closedCycle!.id,
+    });
+    await expect(
+      createTutor(
+        database,
+        {
+          firstName: "Katherine",
+          lastName: "Johnson",
+          primaryCareerId: careerRecord.id,
+          cycleId: closedCycle!.id,
+        },
+        auditContext,
+      ),
+    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.cycleNotOpen });
+    await expect(
+      updateTutor(database, bridgedTutor.id, { scholarshipReferenceId: null }, auditContext),
+    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.cycleRequiredForMembershipChange });
+
+    const membershipsBefore = await database
+      .select()
+      .from(tutorCycleMembership)
+      .where(eq(tutorCycleMembership.tutorId, bridgedTutor.id));
+    const updatedTutor = await updateTutor(
+      database,
+      bridgedTutor.id,
+      { scholarshipReferenceIds: [currentScholarship.id] },
+      auditContext,
+    );
+
+    expect(updatedTutor).toMatchObject({
+      scholarshipReferences: [{ id: currentScholarship.id }],
+    });
+    expect(updatedTutor.memberships).toEqual([
+      expect.objectContaining({
+        cycle: expect.objectContaining({ id: openCycle.id, status: "OPEN" }),
+        scholarshipReference: expect.objectContaining({ id: historicalScholarship.id }),
+      }),
+      expect.objectContaining({
+        cycle: expect.objectContaining({ id: closedCycle!.id, status: "CLOSED" }),
+        scholarshipReference: null,
+      }),
+    ]);
+    await expect(
+      database
+        .select()
+        .from(tutorCycleMembership)
+        .where(eq(tutorCycleMembership.tutorId, bridgedTutor.id)),
+    ).resolves.toEqual(membershipsBefore);
+
+    const unassignedTutor = await createTutor(
+      database,
+      {
+        firstName: "Grace",
+        lastName: "Hopper",
+        primaryCareerId: careerRecord.id,
+        subjectIds: [subjectRecord.id],
+      },
+      auditContext,
+    );
+    const coverage = await listSubjectCoverage(database);
+    expect(coverage.subjects[0]?.tutors.map((coverageTutor) => coverageTutor.id)).toEqual([
+      unassignedTutor.id,
+      bridgedTutor.id,
+    ]);
 
     await closeAdministrativeCycle(database, openCycle.id, auditContext);
-    await expect(listSubjectCoverage(database)).resolves.toEqual({
-      currentCycle: null,
-      subjects: [],
-    });
+    await expect(listSubjectCoverage(database)).resolves.toEqual(coverage);
   });
 
   it("enforces one-to-one Tutor account ownership without deleting Tutor history", async () => {
@@ -511,13 +639,9 @@ describe("tutors and academic catalogs integration", () => {
       { name: "Account Ownership Engineering" },
       { actorId: admin.id },
     );
-    const cycle = await createAdministrativeCycle(
+    const scholarshipRecord = await createScholarshipReference(
       database,
-      {
-        name: "Account Ownership Cycle 2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-      },
+      { type: "Account Ownership Scholarship" },
       { actorId: admin.id },
     );
     const auditContext = { actorId: admin.id, requestId: "account-ownership-test" };
@@ -528,7 +652,7 @@ describe("tutors and academic catalogs integration", () => {
         firstName: "Ada",
         lastName: "Lovelace",
         primaryCareerId: careerRecord.id,
-        cycleId: cycle.id,
+        scholarshipReferenceIds: [scholarshipRecord.id],
         applicationEmail: ` ${tutorIdentity.email.toUpperCase()} `,
       },
       auditContext,
@@ -552,7 +676,6 @@ describe("tutors and academic catalogs integration", () => {
           firstName: "Grace",
           lastName: "Hopper",
           primaryCareerId: careerRecord.id,
-          cycleId: cycle.id,
           applicationEmail: tutorIdentity.email,
         },
         auditContext,
@@ -607,7 +730,7 @@ describe("tutors and academic catalogs integration", () => {
     await expect(getTutorDetail(database, linkedTutor.id)).resolves.toMatchObject({
       id: linkedTutor.id,
       applicationAccount: null,
-      memberships: [{ cycle: { id: cycle.id } }],
+      scholarshipReferences: [{ id: scholarshipRecord.id }],
     });
 
     authMocks.getSession.mockResolvedValue(null);
@@ -671,9 +794,9 @@ describe("tutors and academic catalogs integration", () => {
     ).resolves.toEqual([{ applicationUserId: null }]);
     await expect(
       database
-        .select({ tutorId: tutorCycleMembership.tutorId })
-        .from(tutorCycleMembership)
-        .where(eq(tutorCycleMembership.tutorId, linkedTutor.id)),
+        .select({ tutorId: tutorScholarshipReference.tutorId })
+        .from(tutorScholarshipReference)
+        .where(eq(tutorScholarshipReference.tutorId, linkedTutor.id)),
     ).resolves.toEqual([{ tutorId: linkedTutor.id }]);
 
     const accountEvents = (await listAuditEvents(database, 100)).filter(
@@ -712,15 +835,6 @@ describe("tutors and academic catalogs integration", () => {
       { name: "Computer Science" },
       { actorId: admin.id },
     );
-    const cycle = await createAdministrativeCycle(
-      database,
-      {
-        name: "2027",
-        startDate: "2027-01-01",
-        endDate: "2027-12-31",
-      },
-      { actorId: admin.id },
-    );
 
     await expect(
       createTutor(
@@ -730,7 +844,6 @@ describe("tutors and academic catalogs integration", () => {
           lastName: "Hopper",
           institutionalIdentifier: "LEG-ROLLBACK",
           primaryCareerId: careerRecord.id,
-          cycleId: cycle.id,
         },
         { actorId: admin.id, requestId: "x".repeat(256) },
       ),

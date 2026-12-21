@@ -28,7 +28,6 @@ const notFoundCodes: TutorServiceErrorCode[] = [
 
 const conflictCodes: TutorServiceErrorCode[] = [
   TUTOR_ERROR_CODES.cycleNotOpen,
-  TUTOR_ERROR_CODES.openCycleRequired,
   TUTOR_ERROR_CODES.duplicateInstitutionalIdentifier,
   TUTOR_ERROR_CODES.duplicateCareerName,
   TUTOR_ERROR_CODES.duplicateSubjectName,

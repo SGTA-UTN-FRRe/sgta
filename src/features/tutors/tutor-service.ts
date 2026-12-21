@@ -24,6 +24,7 @@ import {
   subject,
   tutor,
   tutorCycleMembership,
+  tutorScholarshipReference,
   tutorSubject,
   user,
   type RecordStatus,
@@ -45,6 +46,7 @@ import {
   parseUpdateScholarshipReferenceInput,
   parseUpdateSubjectInput,
   parseUpdateTutorInput,
+  CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE,
   type ParsedCreateCareerInput,
   type ParsedCreateScholarshipReferenceInput,
   type ParsedCreateSubjectInput,
@@ -67,7 +69,6 @@ export const TUTOR_ERROR_CODES = {
   scholarshipReferenceNotFound: "scholarship_reference_not_found",
   cycleNotFound: "cycle_not_found",
   cycleNotOpen: "cycle_not_open",
-  openCycleRequired: "open_cycle_required",
   cycleRequiredForMembershipChange: "cycle_required_for_membership_change",
   duplicateInstitutionalIdentifier: "duplicate_institutional_identifier",
   duplicateCareerName: "duplicate_career_name",
@@ -169,9 +170,7 @@ export type SafeTutorListItem = {
   preferredDisplayName: string | null;
   institutionalIdentifier: string | null;
   primaryCareer: SafeCareer;
-  currentCycle: SafeCycleContext | null;
-  currentCycleLabel: string | null;
-  scholarshipReference: SafeScholarshipReference | null;
+  scholarshipReferences: SafeScholarshipReference[];
   subjectCount: number;
   status: RecordStatus;
   createdAt: string;
@@ -198,7 +197,6 @@ export type SafeTutorCatalogOptions = {
   careers: SafeCareer[];
   subjects: SafeSubject[];
   scholarshipReferences: SafeScholarshipReference[];
-  currentCycle: SafeCycleContext | null;
 };
 
 export type SafeSubjectCoverageTutor = {
@@ -222,22 +220,13 @@ export type SafeSubjectCoverage = {
 };
 
 export type SafeSubjectCoverageResult = {
-  currentCycle: SafeCycleContext | null;
   subjects: SafeSubjectCoverage[];
 };
 
 type SelectDatabase = Pick<Database, "select">;
 type MutationDatabase = Pick<Database, "select" | "insert" | "update" | "delete">;
 
-type CycleRow = {
-  id: string;
-  name: string;
-  startDate: string;
-  endDate: string;
-  status: "OPEN" | "CLOSED";
-};
-
-type CurrentMembershipRow = {
+type MembershipRow = {
   tutorId: string;
   cycleId: string;
   cycleName: string;
@@ -249,9 +238,6 @@ type CurrentMembershipRow = {
   scholarshipKnownRequiredHours: number | null;
   scholarshipNotes: string | null;
   scholarshipStatus: RecordStatus | null;
-};
-
-type MembershipRow = CurrentMembershipRow & {
   createdAt: Date;
   updatedAt: Date;
 };
@@ -262,16 +248,6 @@ function cleanDisplayText(value: string) {
 
 function toIso(value: Date) {
   return value.toISOString();
-}
-
-function toSafeCycle(row: CycleRow): SafeCycleContext {
-  return {
-    id: row.id,
-    name: row.name,
-    startDate: row.startDate,
-    endDate: row.endDate,
-    status: row.status,
-  };
 }
 
 function toSafeCareer(row: {
@@ -363,20 +339,9 @@ function toSafeTutorListItem(
     createdAt: Date;
     updatedAt: Date;
   },
-  currentMembership: CurrentMembershipRow | undefined,
+  scholarshipReferences: SafeScholarshipReference[],
   subjectCount: number,
 ): SafeTutorListItem {
-  const currentCycle =
-    currentMembership === undefined
-      ? null
-      : {
-          id: currentMembership.cycleId,
-          name: currentMembership.cycleName,
-          startDate: currentMembership.cycleStartDate,
-          endDate: currentMembership.cycleEndDate,
-          status: currentMembership.cycleStatus,
-        };
-
   return {
     id: row.id,
     formalName: formatTutorName(row),
@@ -390,23 +355,7 @@ function toSafeTutorListItem(
       color: row.careerColor,
       status: row.careerStatus,
     },
-    currentCycle,
-    currentCycleLabel: currentCycle?.name ?? null,
-    scholarshipReference:
-      currentMembership === undefined ||
-      currentMembership.scholarshipReferenceId === null ||
-      currentMembership.scholarshipType === null ||
-      currentMembership.scholarshipKnownRequiredHours === undefined ||
-      currentMembership.scholarshipNotes === undefined ||
-      currentMembership.scholarshipStatus === null
-        ? null
-        : toSafeScholarshipReference({
-            id: currentMembership.scholarshipReferenceId,
-            type: currentMembership.scholarshipType,
-            knownRequiredHours: currentMembership.scholarshipKnownRequiredHours,
-            notes: currentMembership.scholarshipNotes,
-            status: currentMembership.scholarshipStatus,
-          }),
+    scholarshipReferences,
     subjectCount,
     status: row.status,
     createdAt: toIso(row.createdAt),
@@ -446,39 +395,17 @@ function createValidationError(
   });
 }
 
-function parseCreateTutorServiceInput(input: unknown): ParsedCreateTutorInput {
+function parseTutorServiceInput<T>(
+  parser: (input: unknown) => T,
+  input: unknown,
+): T {
   try {
-    return parseCreateTutorInput(input);
+    return parser(input);
   } catch (error) {
     if (
       error instanceof z.ZodError &&
       error.issues.some(
-        (issue) => issue.path[0] === "cycleId" && issue.code === "invalid_type",
-      )
-    ) {
-      throw createValidationError(
-        error,
-        TUTOR_ERROR_CODES.openCycleRequired,
-        "An open administrative cycle is required to create a Tutor.",
-      );
-    }
-
-    if (error instanceof z.ZodError) {
-      throw createValidationError(error);
-    }
-
-    throw error;
-  }
-}
-
-function parseUpdateTutorServiceInput(input: unknown): ParsedUpdateTutorInput {
-  try {
-    return parseUpdateTutorInput(input);
-  } catch (error) {
-    if (
-      error instanceof z.ZodError &&
-      error.issues.some(
-        (issue) => issue.message === "cycleId is required when changing scholarshipReferenceId",
+        (issue) => issue.message === CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE,
       )
     ) {
       throw createValidationError(
@@ -661,59 +588,42 @@ async function runQuery<T>(operation: () => Promise<T>) {
   }
 }
 
-async function getCurrentCycleContext(
-  db: SelectDatabase,
-): Promise<SafeCycleContext | null> {
-  const [row] = await db
-    .select({
-      id: administrativeCycle.id,
-      name: administrativeCycle.name,
-      startDate: administrativeCycle.startDate,
-      endDate: administrativeCycle.endDate,
-      status: administrativeCycle.status,
-    })
-    .from(administrativeCycle)
-    .where(eq(administrativeCycle.status, "OPEN"))
-    .limit(1);
-
-  return row === undefined ? null : toSafeCycle(row);
-}
-
-async function getCurrentMemberships(
+async function getTutorScholarshipReferences(
   db: SelectDatabase,
   tutorIds: string[],
-): Promise<CurrentMembershipRow[]> {
+): Promise<Map<string, SafeScholarshipReference[]>> {
   if (tutorIds.length === 0) {
-    return [];
+    return new Map();
   }
 
-  return db
+  const rows = await db
     .select({
-      tutorId: tutorCycleMembership.tutorId,
-      cycleId: administrativeCycle.id,
-      cycleName: administrativeCycle.name,
-      cycleStartDate: administrativeCycle.startDate,
-      cycleEndDate: administrativeCycle.endDate,
-      cycleStatus: administrativeCycle.status,
-      scholarshipReferenceId: scholarshipReference.id,
-      scholarshipType: scholarshipReference.type,
-      scholarshipKnownRequiredHours: scholarshipReference.knownRequiredHours,
-      scholarshipNotes: scholarshipReference.notes,
-      scholarshipStatus: scholarshipReference.status,
+      tutorId: tutorScholarshipReference.tutorId,
+      id: scholarshipReference.id,
+      type: scholarshipReference.type,
+      knownRequiredHours: scholarshipReference.knownRequiredHours,
+      notes: scholarshipReference.notes,
+      status: scholarshipReference.status,
     })
-    .from(tutorCycleMembership)
+    .from(tutorScholarshipReference)
     .innerJoin(
-      administrativeCycle,
-      and(
-        eq(tutorCycleMembership.cycleId, administrativeCycle.id),
-        eq(administrativeCycle.status, "OPEN"),
-      ),
-    )
-    .leftJoin(
       scholarshipReference,
-      eq(tutorCycleMembership.scholarshipReferenceId, scholarshipReference.id),
+      eq(tutorScholarshipReference.scholarshipReferenceId, scholarshipReference.id),
     )
-    .where(inArray(tutorCycleMembership.tutorId, tutorIds));
+    .where(inArray(tutorScholarshipReference.tutorId, tutorIds))
+    .orderBy(
+      asc(scholarshipReference.normalizedType),
+      asc(scholarshipReference.id),
+    );
+  const referencesByTutor = new Map<string, SafeScholarshipReference[]>();
+
+  for (const row of rows) {
+    const references = referencesByTutor.get(row.tutorId) ?? [];
+    references.push(toSafeScholarshipReference(row));
+    referencesByTutor.set(row.tutorId, references);
+  }
+
+  return referencesByTutor;
 }
 
 async function getSubjectCounts(
@@ -879,18 +789,15 @@ export async function listTutors(
       .offset(filters.offset);
 
     const tutorIds = rows.map((row) => row.id);
-    const [currentMemberships, subjectCounts] = await Promise.all([
-      getCurrentMemberships(db, tutorIds),
+    const [scholarshipReferencesByTutor, subjectCounts] = await Promise.all([
+      getTutorScholarshipReferences(db, tutorIds),
       getSubjectCounts(db, tutorIds),
     ]);
-    const membershipByTutor = new Map(
-      currentMemberships.map((membership) => [membership.tutorId, membership]),
-    );
 
     return rows.map((row) =>
       toSafeTutorListItem(
         row,
-        membershipByTutor.get(row.id),
+        scholarshipReferencesByTutor.get(row.id) ?? [],
         subjectCounts.get(row.id) ?? 0,
       ),
     );
@@ -915,12 +822,13 @@ export async function getTutorDetail(
 
     const subjectRows = await getTutorSubjectRecords(db, parsedTutorId);
     const membershipRows = await getTutorMembershipRecords(db, parsedTutorId);
-    const currentMembership = membershipRows.find(
-      (membership) => membership.cycleStatus === "OPEN",
+    const scholarshipReferencesByTutor = await getTutorScholarshipReferences(
+      db,
+      [parsedTutorId],
     );
     const listItem = toSafeTutorListItem(
       row,
-      currentMembership,
+      scholarshipReferencesByTutor.get(parsedTutorId) ?? [],
       subjectRows.length,
     );
 
@@ -1027,15 +935,13 @@ export async function getActiveCatalogOptions(
   db: SelectDatabase,
 ): Promise<SafeTutorCatalogOptions> {
   return runQuery(async () => {
-    const [careers, subjects, scholarshipReferences, currentCycle] =
-      await Promise.all([
-        listCareers(db, "ACTIVE"),
-        listSubjects(db, "ACTIVE", { activeCareerOnly: true }),
-        listScholarshipReferences(db, "ACTIVE"),
-        getCurrentCycleContext(db),
-      ]);
+    const [careers, subjects, scholarshipReferences] = await Promise.all([
+      listCareers(db, "ACTIVE"),
+      listSubjects(db, "ACTIVE", { activeCareerOnly: true }),
+      listScholarshipReferences(db, "ACTIVE"),
+    ]);
 
-    return { careers, subjects, scholarshipReferences, currentCycle };
+    return { careers, subjects, scholarshipReferences };
   });
 }
 
@@ -1045,12 +951,6 @@ export async function listSubjectCoverage(
   db: SelectDatabase,
 ): Promise<SafeSubjectCoverageResult> {
   return runQuery(async () => {
-    const currentCycle = await getCurrentCycleContext(db);
-
-    if (currentCycle === null) {
-      return { currentCycle: null, subjects: [] };
-    }
-
     const rows = await db
       .select({
         subjectId: subject.id,
@@ -1071,13 +971,6 @@ export async function listSubjectCoverage(
       .innerJoin(subject, eq(tutorSubject.subjectId, subject.id))
       .innerJoin(career, eq(subject.careerId, career.id))
       .innerJoin(tutor, eq(tutorSubject.tutorId, tutor.id))
-      .innerJoin(
-        tutorCycleMembership,
-        and(
-          eq(tutorCycleMembership.tutorId, tutor.id),
-          eq(tutorCycleMembership.cycleId, currentCycle.id),
-        ),
-      )
       .where(
         and(
           eq(subject.status, "ACTIVE"),
@@ -1131,10 +1024,7 @@ export async function listSubjectCoverage(
       }
     }
 
-    return {
-      currentCycle,
-      subjects: [...grouped.values()],
-    };
+    return { subjects: [...grouped.values()] };
   });
 }
 
@@ -1356,6 +1246,90 @@ async function syncTutorSubjects(
   return { addedSubjectIds, removedSubjectIds };
 }
 
+async function requireActiveScholarshipReferences(
+  db: MutationDatabase,
+  scholarshipReferenceIds: string[],
+) {
+  if (scholarshipReferenceIds.length === 0) {
+    return;
+  }
+
+  const rows = await db
+    .select({ id: scholarshipReference.id, status: scholarshipReference.status })
+    .from(scholarshipReference)
+    .where(inArray(scholarshipReference.id, scholarshipReferenceIds));
+  const statusById = new Map(rows.map((row) => [row.id, row.status]));
+
+  for (const scholarshipReferenceId of scholarshipReferenceIds) {
+    const status = statusById.get(scholarshipReferenceId);
+
+    if (status === undefined) {
+      throw new TutorServiceError(
+        TUTOR_ERROR_CODES.scholarshipReferenceNotFound,
+        "A selected scholarship reference was not found.",
+        { details: { scholarshipReferenceId } },
+      );
+    }
+
+    if (status !== "ACTIVE") {
+      throw new TutorServiceError(
+        TUTOR_ERROR_CODES.inactiveScholarshipReference,
+        "A selected scholarship reference is inactive.",
+        { details: { scholarshipReferenceId } },
+      );
+    }
+  }
+}
+
+// Only newly added references must be active; an assigned reference that became
+// inactive stays on the Tutor as history while the caller keeps it selected.
+async function syncTutorScholarshipReferences(
+  db: MutationDatabase,
+  tutorId: string,
+  scholarshipReferenceIds: string[],
+) {
+  const existingRows = await db
+    .select({ scholarshipReferenceId: tutorScholarshipReference.scholarshipReferenceId })
+    .from(tutorScholarshipReference)
+    .where(eq(tutorScholarshipReference.tutorId, tutorId));
+  const existingIds = existingRows.map((row) => row.scholarshipReferenceId);
+  const requestedIds = new Set(scholarshipReferenceIds);
+  const existingIdSet = new Set(existingIds);
+  const removedScholarshipReferenceIds = existingIds.filter(
+    (id) => !requestedIds.has(id),
+  );
+  const addedScholarshipReferenceIds = scholarshipReferenceIds.filter(
+    (id) => !existingIdSet.has(id),
+  );
+
+  await requireActiveScholarshipReferences(db, addedScholarshipReferenceIds);
+
+  if (removedScholarshipReferenceIds.length > 0) {
+    await db
+      .delete(tutorScholarshipReference)
+      .where(
+        and(
+          eq(tutorScholarshipReference.tutorId, tutorId),
+          inArray(
+            tutorScholarshipReference.scholarshipReferenceId,
+            removedScholarshipReferenceIds,
+          ),
+        ),
+      );
+  }
+
+  if (addedScholarshipReferenceIds.length > 0) {
+    await db.insert(tutorScholarshipReference).values(
+      addedScholarshipReferenceIds.map((scholarshipReferenceId) => ({
+        tutorId,
+        scholarshipReferenceId,
+      })),
+    );
+  }
+
+  return { addedScholarshipReferenceIds, removedScholarshipReferenceIds };
+}
+
 function normalizedNullableIdentifier(value: string | null | undefined) {
   return value === null || value === undefined
     ? null
@@ -1519,7 +1493,7 @@ export async function createTutor(
   input: unknown,
   context: TutorMutationContext = {},
 ): Promise<SafeTutorDetail> {
-  const parsed = parseCreateTutorServiceInput(input);
+  const parsed = parseTutorServiceInput(parseCreateTutorInput, input);
 
   return runMutation(db, async (transaction) => {
     const applicationAccount =
@@ -1533,11 +1507,18 @@ export async function createTutor(
       parsed.subjectIds,
       parsed.primaryCareerId,
     );
-    await requireOpenCycle(transaction, parsed.cycleId);
-    await requireActiveScholarshipReference(
+    await requireActiveScholarshipReferences(
       transaction,
-      parsed.scholarshipReferenceId,
+      parsed.scholarshipReferenceIds,
     );
+
+    if (parsed.cycleId !== undefined) {
+      await requireOpenCycle(transaction, parsed.cycleId);
+      await requireActiveScholarshipReference(
+        transaction,
+        parsed.scholarshipReferenceId ?? null,
+      );
+    }
 
     const [created] = await transaction
       .insert(tutor)
@@ -1578,11 +1559,22 @@ export async function createTutor(
       );
     }
 
-    await transaction.insert(tutorCycleMembership).values({
-      tutorId: created.id,
-      cycleId: parsed.cycleId,
-      scholarshipReferenceId: parsed.scholarshipReferenceId,
-    });
+    if (parsed.scholarshipReferenceIds.length > 0) {
+      await transaction.insert(tutorScholarshipReference).values(
+        parsed.scholarshipReferenceIds.map((scholarshipReferenceId) => ({
+          tutorId: created.id,
+          scholarshipReferenceId,
+        })),
+      );
+    }
+
+    if (parsed.cycleId !== undefined) {
+      await transaction.insert(tutorCycleMembership).values({
+        tutorId: created.id,
+        cycleId: parsed.cycleId,
+        scholarshipReferenceId: parsed.scholarshipReferenceId ?? null,
+      });
+    }
 
     await recordAuditEvent(transaction, {
       actorId: context.actorId ?? null,
@@ -1593,8 +1585,13 @@ export async function createTutor(
         status: "ACTIVE",
         primaryCareerId: parsed.primaryCareerId,
         subjectIds: parsed.subjectIds,
-        cycleId: parsed.cycleId,
-        scholarshipReferenceId: parsed.scholarshipReferenceId,
+        scholarshipReferenceIds: parsed.scholarshipReferenceIds,
+        ...(parsed.cycleId !== undefined
+          ? {
+              cycleId: parsed.cycleId,
+              scholarshipReferenceId: parsed.scholarshipReferenceId ?? null,
+            }
+          : {}),
       },
       requestId: context.requestId ?? null,
       ipAddress: context.ipAddress ?? null,
@@ -1620,7 +1617,7 @@ export async function updateTutor(
   context: TutorMutationContext = {},
 ): Promise<SafeTutorDetail> {
   const parsedTutorId = parseTutorId(tutorId);
-  const parsed = parseUpdateTutorServiceInput(input);
+  const parsed = parseTutorServiceInput(parseUpdateTutorInput, input);
 
   if (
     Object.keys(parsed).length === 1 &&
@@ -1757,6 +1754,24 @@ export async function updateTutor(
       }
     }
 
+    let scholarshipReferenceChanges = {
+      addedScholarshipReferenceIds: [] as string[],
+      removedScholarshipReferenceIds: [] as string[],
+    };
+    if (parsed.scholarshipReferenceIds !== undefined) {
+      scholarshipReferenceChanges = await syncTutorScholarshipReferences(
+        transaction,
+        parsedTutorId,
+        parsed.scholarshipReferenceIds,
+      );
+      if (
+        scholarshipReferenceChanges.addedScholarshipReferenceIds.length > 0 ||
+        scholarshipReferenceChanges.removedScholarshipReferenceIds.length > 0
+      ) {
+        changedFields.push("scholarshipReferenceIds");
+      }
+    }
+
     let membershipChanged = false;
     let currentMembership = undefined;
     if (parsed.cycleId !== undefined) {
@@ -1811,6 +1826,7 @@ export async function updateTutor(
         changedFields,
         addedSubjectIds: subjectChanges.addedSubjectIds,
         removedSubjectIds: subjectChanges.removedSubjectIds,
+        ...scholarshipReferenceChanges,
         ...(membershipChanged
           ? {
               cycleId: parsed.cycleId ?? currentMembership?.cycleId ?? null,

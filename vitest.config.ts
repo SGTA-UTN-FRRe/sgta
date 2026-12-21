@@ -14,6 +14,9 @@ export default defineConfig({
   test: {
     // Budget is set once here; tests must not override it.
     testTimeout: 15_000,
+    // jsdom workers and the drizzle-kit and ESLint cold starts are CPU-bound; one worker
+    // per logical core oversubscribes the CPU and pushes them past their budgets.
+    maxWorkers: "50%",
     environment: "jsdom",
     globals: true,
     exclude: ["tests/e2e/**/*.spec.ts", "tests/integration/**", "node_modules/**"],

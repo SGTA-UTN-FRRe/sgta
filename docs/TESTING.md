@@ -129,7 +129,7 @@ Timeouts are shared budgets rather than per-test or per-wait overrides:
 | --- | --- |
 | `playwright.config.ts` | Test: 60 s; assertion: 15 s; action: 10 s; navigation: 30 s; web-server startup: 120 s; global run: 10 min. |
 | `playwright.screenshots.config.ts` | Review capture test: 120 s; other budgets come from `playwright.config.ts`. |
-| `vitest.config.ts` | Unit/component test: 15 s. |
+| `vitest.config.ts` | Unit/component test: 15 s; at most half the logical cores run test workers, so CPU-bound cold starts (jsdom, ESLint, `drizzle-kit`) stay within budget. |
 | `vitest.integration.config.ts` | Integration test: 60 s; hook: 120 s. |
 | `src/test/setup.ts` | Testing Library async utilities: 5 s. |
 

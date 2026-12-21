@@ -19,12 +19,11 @@ export type TutorFormValues = {
   applicationEmail: string;
   primaryCareerId: string;
   subjectIds: string[];
-  cycleId: string;
-  scholarshipReferenceId: string;
+  scholarshipReferenceIds: string[];
 };
 
 export type TutorFormSubmitOptions = {
   changedFields: string[];
   subjectsChanged: boolean;
-  membershipChanged: boolean;
+  scholarshipReferencesChanged: boolean;
 };

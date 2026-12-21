@@ -10,11 +10,11 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 
 1. Page header with `Agregar tutor`.
 2. Search and filters: `Buscar tutor`, `Carrera`, `Estado`, the shared result count (`<n> resultado` or `<n> resultados`), and `Limpiar filtros` while any filter is active. In Compact only the search stays inline; `Carrera` and `Estado` move to the `Filtros` sheet.
-3. Tutor list: Tutor, Carrera (career badge), Beca, Materias (the count of assigned subjects), Estado, and row actions. The Tutor cell shows the formal name as the control that opens the detail sheet, `Datos incompletos` when applicable, and the cycle membership line.
+3. Tutor list: Tutor, Carrera (career badge), Beca, Materias (the count of assigned subjects), Estado, and row actions. The Tutor cell shows the formal name as the control that opens the detail sheet and `Datos incompletos` when applicable. `Beca` lists the Tutor's scholarship reference types separated by commas, ordered alphabetically, or `Sin referencia` when there is none.
 4. Selected Tutor detail or edit sheet.
 5. Link `Ver materias` to the derived [Materias](subjects.md) subview, below the list.
 
-Tutor data: id, first name, optional last name, optional preferred display name, optional institutional identifier, primary career, status, subject assignments, cycle membership, scholarship reference when available, and the optional provisioned Tutor account email for Admin-only account ownership management. Account identifiers and session or provider details never appear in Tutor-facing views.
+Tutor data: id, first name, optional last name, optional preferred display name, optional institutional identifier, primary career, status, subject assignments, zero or more informational scholarship references, read-only historical cycle memberships, and the optional provisioned Tutor account email for Admin-only account ownership management. Account identifiers and session or provider details never appear in Tutor-facing views.
 
 Name formatting:
 
@@ -47,11 +47,11 @@ Gestionar perfiles, carrera, materias y estado.
 | --- | --- | --- | --- | --- |
 | populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at `/admin/tutors` with the Admin session. | The `Lista de tutores` table is visible, or the list with that name in Compact. | Search, filters, and the Tutor list. | None |
 | loading | Change the search or a filter and hold the `/api/admin/tutors` request. No existing fixture. | A `status` named `Cargando registros` has `aria-busy="true"`. | A list skeleton that preserves the columns; the header action is disabled. | None |
-| empty | An open cycle and an active career, with no Tutors and no active filter. `tutors-screen.test.tsx` renders `state="empty"` in "exposes the empty, search-empty, error, success, and required states". | `Todavía no hay tutores` is visible. | `Todavía no hay tutores` with `Agregar el primer tutor para comenzar a organizar la cobertura.` and `Agregar tutor`. | `Agregar tutor` creates the first Tutor. |
+| empty | An active career, with no Tutors and no active filter. `tutors-screen.test.tsx` renders `state="empty"` in "exposes the empty, search-empty, error, success, and required states". | `Todavía no hay tutores` is visible. | `Todavía no hay tutores` with `Agregar el primer tutor para comenzar a organizar la cobertura.` and `Agregar tutor`. | `Agregar tutor` creates the first Tutor. |
 | search-empty | Enter a search or filter that matches no Tutor. `tutors-screen.test.tsx` renders `state="search-empty"` in "exposes the empty, search-empty, error, success, and required states". | `No encontramos tutores` is visible. | `No encontramos tutores` with `Probar con otro nombre o limpiar los filtros.` and `Limpiar filtros`. | `Limpiar filtros` restores the full list. |
 | error | The `/api/admin/tutors` request fails after a search or filter change. `tutors-screen.test.tsx` renders `state="error"` in "exposes the empty, search-empty, error, success, and required states". | An alert reads `No se pudo cargar la lista`. | A load failure shows the system error state `No se pudo cargar la lista` with `Reintentar`; a save or status failure shows a form banner or a message inside the confirmation dialog and preserves the input. | `Reintentar` reads the list again; after a failed save or status change, submit it again. |
 | success | Save a Tutor or change its status. `tests/e2e/admin-tutor-journey.spec.ts` does it in "creates a tutor and reads derived Materias coverage". | A `status` reads `Cambios guardados`. | An inline `Cambios guardados` notice with the concise confirmation. | None |
-| required-action | No administrative cycle is open. `tutors-screen.test.tsx` renders it in "exposes the empty, search-empty, error, success, and required states". | `Abrir un ciclo para gestionar tutores` is visible. | Without an open cycle, `Abrir un ciclo para gestionar tutores` with `Configurar ciclo`; without an active career, `Completar el catálogo académico` with `Configurar catálogo`. Both link to Configuración. | `Configurar ciclo` or `Configurar catálogo` opens Configuración. |
+| required-action | No career is active. `tutors-screen.test.tsx` renders it in "exposes the empty, search-empty, error, success, and required states". | `Completar el catálogo académico` is visible. | `Completar el catálogo académico` with `Es necesario contar con al menos una carrera activa para gestionar tutores.` and `Configurar catálogo`, which links to Configuración. No administrative cycle is required. | `Configurar catálogo` opens Configuración. |
 
 ## Copy
 
@@ -65,18 +65,20 @@ Gestionar perfiles, carrera, materias y estado.
 | Deactivate action | Desactivar tutor |
 | Reactivate action | Reactivar |
 | Movement link | `Ver movimientos` |
+| Scholarship section | `Referencias de beca (informativo)`, `Seleccionar las referencias de beca asociadas al tutor.`, `<n> referencia seleccionada` or `<n> referencias seleccionadas`, `No hay referencias de beca activas.` |
+| No scholarship | Sin referencia |
 | Unsaved changes | `¿Cerrar la ficha?`, `Hay cambios sin guardar.`, `Cerrar`, `Cancelar` |
 | Error | Form banner with field errors; system error state for loads |
 | Success | `El tutor se agregó correctamente.`, `Los datos del tutor se actualizaron correctamente.`, `El tutor se desactivó y sus antecedentes se conservaron.`, `El tutor se reactivó correctamente.` |
 
 ## Interaction: Add or edit a Tutor
 
-A right side sheet, full height in Compact, titled `Agregar tutor`, `Editar <Tutor>`, or `Detalle de <Tutor>`, with an icon close control named `Cerrar panel de tutor` and a footer holding `Cerrar` and the submit action: `Agregar tutor`, or `Guardar cambios`, which stays disabled until the form changes. The detail mode is read-only and offers `Ver movimientos` when the Tutor belongs to the open cycle. The sheet has these sections:
+A right side sheet, full height in Compact, titled `Agregar tutor`, `Editar <Tutor>`, or `Detalle de <Tutor>`, with an icon close control named `Cerrar panel de tutor` and a footer holding `Cerrar` and the submit action: `Agregar tutor`, or `Guardar cambios`, which stays disabled until the form changes. The detail mode is read-only and always offers `Ver movimientos`, which opens `/admin/hours/movements?tutorId=<id>`. The sheet has these sections:
 
 1. Identidad: `Nombre` (required), `Apellido (opcional)`, `Nombre preferido (opcional)`, `Identificador institucional (opcional)`.
 2. Contexto académico: `Carrera` (required) with its career badge. Changing the career clears the selected subjects.
 3. Materias: the subjects of the selected career as checkboxes, each before its label, with a selection count. Inactive subjects stay visible, disabled, marked `Inactiva · se conserva como antecedente`.
-4. Ciclo y beca: `Ciclo abierto` and `Referencia de beca (opcional)`; inactive references stay visible and disabled.
+4. Referencias de beca (informativo): the active scholarship references as checkboxes, each before its label, with a selection count; zero, one, or several may be selected. A reference already assigned to the Tutor that became inactive stays visible, checked, and disabled, marked `Inactiva · se conserva como antecedente`. The section records reference data only and makes no compliance or certification claim.
 5. Cuenta de acceso: `Correo de la cuenta habilitada (opcional)`.
 6. Estado: the current status badge; a new Tutor is created active and later changes use the row actions.
 Account linking:
@@ -90,7 +92,8 @@ Validation:
 
 - First name and career are required; surname is optional and a blank surname is stored as absent.
 - A duplicate institutional identifier is prevented when present.
-- Duplicate subject assignments are prevented.
+- Duplicate subject assignments and duplicate scholarship references are prevented.
+- A newly selected scholarship reference must be active; an assigned reference that became inactive is preserved while it stays selected.
 
 Success closes the sheet, updates the list, and shows concise feedback. A server error shows a form banner and inline field errors and preserves valid input. Unsaved changes require confirmation before dismissing the sheet by the close control, `Cerrar`, or Escape; the confirmation is the shared alert dialog with the copy above and returns focus to the sheet's close control. Reloading or leaving the site with unsaved changes asks for the browser's confirmation.
 

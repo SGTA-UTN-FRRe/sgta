@@ -38,11 +38,8 @@ describe("Admin Subject coverage route", () => {
     expect(mocks.listSubjectCoverage).not.toHaveBeenCalled();
   });
 
-  it("returns derived coverage and its current-cycle context", async () => {
-    const coverage = {
-      currentCycle: null,
-      subjects: [],
-    };
+  it("returns derived coverage", async () => {
+    const coverage = { subjects: [] };
     mocks.requireApiRole.mockResolvedValue({
       id: "admin-1",
       name: "Admin",

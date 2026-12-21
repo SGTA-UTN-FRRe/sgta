@@ -112,24 +112,41 @@ export const subjectIdsSchema = z
     addDuplicateIssues(values, "subject IDs must be unique", context);
   });
 
+export const scholarshipReferenceIdsSchema = z
+  .array(tutorIdSchema)
+  .max(50)
+  .superRefine((values, context) => {
+    addDuplicateIssues(values, "scholarship reference IDs must be unique", context);
+  });
+
 export const tutorSubjectAssignmentsSchema = z
   .object({
     subjectIds: subjectIdsSchema,
   })
   .strict();
 
-export const currentCycleMembershipSchema = z
-  .object({
-    cycleId: tutorIdSchema,
-    scholarshipReferenceId: tutorIdSchema.nullable().optional().default(null),
-  })
-  .strict();
-
 export const subjectAssignmentInputSchema = tutorSubjectAssignmentsSchema;
-export const currentCycleMembershipInputSchema = currentCycleMembershipSchema;
 
 export const recordStatusSchema = z.enum(["ACTIVE", "INACTIVE"]);
 export const tutorListStatusSchema = z.enum(["ALL", "ACTIVE", "INACTIVE"]);
+
+export const CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE =
+  "cycleId is required when changing scholarshipReferenceId";
+
+// Transitional: `cycleId` and `scholarshipReferenceId` still write cycle membership
+// history for callers that pass them, until no other feature reads that table.
+function requireCycleForMembershipScholarship(
+  input: { cycleId?: string; scholarshipReferenceId?: string | null },
+  context: z.RefinementCtx,
+) {
+  if (input.scholarshipReferenceId !== undefined && input.cycleId === undefined) {
+    context.addIssue({
+      code: "custom",
+      path: ["cycleId"],
+      message: CYCLE_REQUIRED_FOR_MEMBERSHIP_MESSAGE,
+    });
+  }
+}
 
 export const createTutorInputSchema = z
   .object({
@@ -140,10 +157,12 @@ export const createTutorInputSchema = z
     applicationEmail: optionalNullableEmail,
     primaryCareerId: tutorIdSchema,
     subjectIds: subjectIdsSchema.default([]),
-    cycleId: tutorIdSchema,
-    scholarshipReferenceId: tutorIdSchema.nullable().optional().default(null),
+    scholarshipReferenceIds: scholarshipReferenceIdsSchema.default([]),
+    cycleId: tutorIdSchema.optional(),
+    scholarshipReferenceId: tutorIdSchema.nullable().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(requireCycleForMembershipScholarship);
 
 export const updateTutorInputSchema = z
   .object({
@@ -154,6 +173,7 @@ export const updateTutorInputSchema = z
     applicationEmail: optionalNullableEmail,
     primaryCareerId: tutorIdSchema.optional(),
     subjectIds: subjectIdsSchema.optional(),
+    scholarshipReferenceIds: scholarshipReferenceIdsSchema.optional(),
     cycleId: tutorIdSchema.optional(),
     scholarshipReferenceId: tutorIdSchema.nullable().optional(),
   })
@@ -167,16 +187,7 @@ export const updateTutorInputSchema = z
       });
     }
 
-    if (
-      input.scholarshipReferenceId !== undefined &&
-      input.cycleId === undefined
-    ) {
-      context.addIssue({
-        code: "custom",
-        path: ["cycleId"],
-        message: "cycleId is required when changing scholarshipReferenceId",
-      });
-    }
+    requireCycleForMembershipScholarship(input, context);
   });
 
 export const tutorApplicationAccountInputSchema = z

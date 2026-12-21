@@ -20,7 +20,6 @@ export interface TutorsScreenProps {
   data: TutorsScreenData;
   catalogOptions?: TutorsCatalogOptions;
   initialSearch?: string;
-  requiredAction?: "catalog" | "cycle";
   state?: TutorsScreenState;
 }
 
@@ -80,7 +79,6 @@ export function TutorsScreen({
   catalogOptions,
   data,
   initialSearch,
-  requiredAction = "cycle",
   state = "default",
 }: TutorsScreenProps) {
   const [search, setSearch] = useState(() => initialSearch ?? readInitialFilter("search"));
@@ -111,7 +109,6 @@ export function TutorsScreen({
     careers: [],
     subjects: [],
     scholarshipReferences: [],
-    currentCycle: null,
   } satisfies TutorsCatalogOptions;
 
   const careers = activeCatalogOptions.careers;
@@ -281,8 +278,7 @@ export function TutorsScreen({
               ...basePayload,
               primaryCareerId: values.primaryCareerId,
               subjectIds: values.subjectIds,
-              cycleId: values.cycleId,
-              scholarshipReferenceId: values.scholarshipReferenceId || null,
+              scholarshipReferenceIds: values.scholarshipReferenceIds,
             }
           : {
               ...Object.fromEntries(
@@ -292,11 +288,8 @@ export function TutorsScreen({
                 ? { primaryCareerId: values.primaryCareerId }
                 : {}),
               ...(options.subjectsChanged ? { subjectIds: values.subjectIds } : {}),
-              ...(options.membershipChanged
-                ? {
-                    cycleId: values.cycleId,
-                    scholarshipReferenceId: values.scholarshipReferenceId || null,
-                  }
+              ...(options.scholarshipReferencesChanged
+                ? { scholarshipReferenceIds: values.scholarshipReferenceIds }
                 : {}),
             };
 
@@ -411,10 +404,10 @@ export function TutorsScreen({
           description: getTutorErrorMessage(listError, "Reintentar para volver a consultar los tutores."),
           actionLabel: "Reintentar",
         }
-      : findStateData(derivedState, requiredAction);
+      : findStateData(derivedState);
   const headerAction =
     derivedState === "required-action" ? (
-      <ActionLink href="/admin/settings" label={stateData?.actionLabel ?? "Configurar ciclo"} />
+      <ActionLink href="/admin/settings" label={stateData?.actionLabel ?? "Configurar catálogo"} />
     ) : (
       <Button
         disabled={derivedState === "loading"}
@@ -464,7 +457,7 @@ export function TutorsScreen({
         {derivedState === "required-action" && stateData && (
           <SystemState
             className="mt-4"
-            action={<ActionLink href="/admin/settings" label={stateData.actionLabel ?? "Configurar ciclo"} />}
+            action={<ActionLink href="/admin/settings" label={stateData.actionLabel ?? "Configurar catálogo"} />}
             description={stateData.description}
             title={stateData.title}
             variant="required-action"

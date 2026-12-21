@@ -1,12 +1,20 @@
 import { formatTutorName } from "@/shared/tutor-name";
 import type { TutorsCatalogOptions, TutorsScreenData } from "./tutor-screen-types";
 
-const cycle = {
-  id: "33333333-3333-4333-8333-333333333333",
-  name: "Ciclo 2026",
-  startDate: "2026-01-01",
-  endDate: "2026-12-31",
-  status: "OPEN" as const,
+const utnScholarship = {
+  id: "77777777-7777-4777-8777-777777777777",
+  type: "Beca UTN",
+  knownRequiredHours: null,
+  notes: null,
+  status: "ACTIVE" as const,
+};
+
+const tutoringScholarship = {
+  id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  type: "Beca de tutoría",
+  knownRequiredHours: 120,
+  notes: null,
+  status: "ACTIVE" as const,
 };
 
 const systemsCareer = {
@@ -44,8 +52,7 @@ function createTutor(
     };
     status: "ACTIVE" | "INACTIVE";
     subjectCount: number;
-    scholarship?: string;
-    cycleLabel?: string | null;
+    scholarshipReferences?: (typeof utnScholarship | typeof tutoringScholarship)[];
   },
 ) {
   return {
@@ -56,18 +63,7 @@ function createTutor(
     preferredDisplayName: null,
     institutionalIdentifier: input.institutionalIdentifier,
     primaryCareer: input.career,
-    currentCycle: input.cycleLabel === null ? null : cycle,
-    currentCycleLabel: input.cycleLabel === undefined ? cycle.name : input.cycleLabel,
-    scholarshipReference:
-      input.scholarship === undefined
-        ? null
-        : {
-            id: "77777777-7777-4777-8777-777777777777",
-            type: input.scholarship,
-            knownRequiredHours: null,
-            notes: null,
-            status: "ACTIVE" as const,
-          },
+    scholarshipReferences: input.scholarshipReferences ?? [],
     subjectCount: input.subjectCount,
     status: input.status,
     createdAt: "2026-09-17T00:00:00.000Z",
@@ -89,7 +85,7 @@ export const tutorsScreenData = {
       career: systemsCareer,
       status: "ACTIVE",
       subjectCount: 4,
-      scholarship: "Beca UTN",
+      scholarshipReferences: [tutoringScholarship, utnScholarship],
     }),
     createTutor({
       id: "88888888-8888-4888-8888-888888888888",
@@ -99,7 +95,7 @@ export const tutorsScreenData = {
       career: mechanicsCareer,
       status: "ACTIVE",
       subjectCount: 3,
-      scholarship: "Beca de tutoría",
+      scholarshipReferences: [tutoringScholarship],
     }),
     createTutor({
       id: "99999999-9999-4999-8999-999999999999",
@@ -109,7 +105,6 @@ export const tutorsScreenData = {
       career: chemistryCareer,
       status: "ACTIVE",
       subjectCount: 2,
-      cycleLabel: null,
     }),
     createTutor({
       id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -119,8 +114,7 @@ export const tutorsScreenData = {
       career: systemsCareer,
       status: "INACTIVE",
       subjectCount: 0,
-      scholarship: "Beca UTN",
-      cycleLabel: null,
+      scholarshipReferences: [utnScholarship],
     }),
   ],
   emptyTitle: "Todavía no hay tutores",
@@ -138,16 +132,7 @@ export const tutorsCatalogOptions = {
       status: "ACTIVE" as const,
     },
   ],
-  scholarshipReferences: [
-    {
-      id: "77777777-7777-4777-8777-777777777777",
-      type: "Beca UTN",
-      knownRequiredHours: null,
-      notes: null,
-      status: "ACTIVE" as const,
-    },
-  ],
-  currentCycle: cycle,
+  scholarshipReferences: [tutoringScholarship, utnScholarship],
 } satisfies TutorsCatalogOptions;
 
 export const tutorsStateFixtures = [
@@ -176,9 +161,9 @@ export const tutorsStateFixtures = [
   },
   {
     state: "required-action",
-    title: "Abrir un ciclo para gestionar tutores",
+    title: "Completar el catálogo académico",
     description:
-      "Es necesario contar con un ciclo abierto para incorporar tutores al período actual.",
-    actionLabel: "Configurar ciclo",
+      "Es necesario contar con al menos una carrera activa para gestionar tutores.",
+    actionLabel: "Configurar catálogo",
   },
 ] as const;

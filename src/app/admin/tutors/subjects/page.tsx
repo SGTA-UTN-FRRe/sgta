@@ -14,10 +14,7 @@ export const metadata: Metadata = {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const emptyCoverage: SafeSubjectCoverageResult = {
-  currentCycle: null,
-  subjects: [],
-};
+const emptyCoverage: SafeSubjectCoverageResult = { subjects: [] };
 
 export default async function AdminTutorSubjectsPage() {
   await requireRole("ADMIN");

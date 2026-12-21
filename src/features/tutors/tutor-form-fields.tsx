@@ -21,12 +21,12 @@ interface TutorFormFieldsProps {
   updateForm: <K extends keyof TutorFormValues>(field: K, value: TutorFormValues[K]) => void;
   handleCareerChange: (value: string) => void;
   toggleSubject: (id: string) => void;
-  setMembershipChanged: (changed: boolean) => void;
+  toggleScholarshipReference: (id: string) => void;
 }
 
 export function TutorFormFields({ catalogOptions, detailLoading, detailUnavailable, fieldErrors,
   form, isAdd, isView, record, scholarshipOptions, subjectOptions, updateForm,
-  handleCareerChange, toggleSubject, setMembershipChanged }: TutorFormFieldsProps) {
+  handleCareerChange, toggleSubject, toggleScholarshipReference }: TutorFormFieldsProps) {
   const selectedCareer = catalogOptions.careers.find((career) => career.id === form.primaryCareerId);
   return <>
   <section aria-labelledby="tutor-identity-heading">
@@ -124,49 +124,34 @@ export function TutorFormFields({ catalogOptions, detailLoading, detailUnavailab
     <p className="mt-2 text-xs text-muted-foreground">{form.subjectIds.length} {form.subjectIds.length === 1 ? "materia seleccionada" : "materias seleccionadas"}</p>
   </section>
 
-  <section aria-labelledby="tutor-cycle-heading">
-    <h3 className="font-display text-xl font-semibold text-foreground" id="tutor-cycle-heading">Ciclo y beca</h3>
-    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-      <FormField id="tutor-cycle" label="Ciclo abierto" error={fieldErrors.cycleId}>
-        <NativeSelect
-          disabled={
-            isView ||
-            detailLoading ||
-            detailUnavailable ||
-            catalogOptions.currentCycle === null
-          }
-          id="tutor-cycle"
-          onChange={(event) => {
-            setMembershipChanged(true);
-            updateForm("cycleId", event.target.value);
-          }}
-          value={form.cycleId}
-        >
-          <NativeSelectOption value="">Seleccionar ciclo abierto</NativeSelectOption>
-          {catalogOptions.currentCycle !== null && (
-            <NativeSelectOption value={catalogOptions.currentCycle.id}>{catalogOptions.currentCycle.name}</NativeSelectOption>
-          )}
-        </NativeSelect>
-      </FormField>
-      <FormField id="tutor-scholarship" label="Referencia de beca (opcional)" error={fieldErrors.scholarshipReferenceId}>
-        <NativeSelect
-          disabled={isView || detailLoading || detailUnavailable}
-          id="tutor-scholarship"
-          onChange={(event) => {
-            setMembershipChanged(true);
-            updateForm("scholarshipReferenceId", event.target.value);
-          }}
-          value={form.scholarshipReferenceId}
-        >
-          <NativeSelectOption value="">Sin referencia</NativeSelectOption>
-          {scholarshipOptions.map((reference) => (
-            <NativeSelectOption disabled={reference.status === "INACTIVE"} key={reference.id} value={reference.id}>
-              {reference.type}{reference.status === "INACTIVE" ? " · inactiva" : ""}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </FormField>
+  <section aria-labelledby="tutor-scholarships-heading">
+    <h3 className="font-display text-xl font-semibold text-foreground" id="tutor-scholarships-heading">Referencias de beca (informativo)</h3>
+    <p className="mt-2 text-sm leading-6 text-muted-foreground">
+      Seleccionar las referencias de beca asociadas al tutor.
+    </p>
+    {fieldErrors.scholarshipReferenceIds && <p id="tutor-scholarships-error" role="alert" className="text-sm text-destructive">{fieldErrors.scholarshipReferenceIds}</p>}
+    <div className="mt-4 space-y-3">
+      {scholarshipOptions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No hay referencias de beca activas.</p>
+      ) : (
+        scholarshipOptions.map((reference) => {
+          const inactive = reference.status === "INACTIVE";
+
+          return (
+            <FormField inline key={reference.id} id={`tutor-scholarship-${reference.id}`} label={reference.type} description={inactive ? "Inactiva · se conserva como antecedente" : undefined}>
+              <Checkbox
+                checked={form.scholarshipReferenceIds.includes(reference.id)}
+                disabled={isView || detailLoading || detailUnavailable || inactive}
+                onCheckedChange={() => toggleScholarshipReference(reference.id)}
+                aria-describedby={fieldErrors.scholarshipReferenceIds ? "tutor-scholarships-error" : undefined}
+                aria-invalid={Boolean(fieldErrors.scholarshipReferenceIds)}
+              />
+            </FormField>
+          );
+        })
+      )}
     </div>
+    <p className="mt-2 text-xs text-muted-foreground">{form.scholarshipReferenceIds.length} {form.scholarshipReferenceIds.length === 1 ? "referencia seleccionada" : "referencias seleccionadas"}</p>
   </section>
 
   <section aria-labelledby="tutor-account-heading">

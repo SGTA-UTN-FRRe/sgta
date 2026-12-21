@@ -45,12 +45,7 @@ export default async function AdminTutorsPage({ searchParams }: {
     listTutors(database),
     getActiveCatalogOptions(database),
   ]);
-  const requiredAction =
-    catalogOptions.currentCycle === null
-      ? "cycle"
-      : catalogOptions.careers.length === 0
-        ? "catalog"
-        : undefined;
+  const missingActiveCareer = catalogOptions.careers.length === 0;
 
   return (
     <TutorsScreen
@@ -58,8 +53,7 @@ export default async function AdminTutorsPage({ searchParams }: {
       catalogOptions={catalogOptions}
       data={toScreenData(tutors)}
       initialSearch={initialSearch}
-      requiredAction={requiredAction}
-      state={requiredAction === undefined ? "default" : "required-action"}
+      state={missingActiveCareer ? "required-action" : "default"}
     />
   );
 }

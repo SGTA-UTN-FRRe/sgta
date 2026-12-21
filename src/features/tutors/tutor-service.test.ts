@@ -20,7 +20,6 @@ const validTutorInput = {
   firstName: "Ada",
   lastName: "Lovelace",
   primaryCareerId: "11111111-1111-4111-8111-111111111111",
-  cycleId: "22222222-2222-4222-8222-222222222222",
   subjectIds: [],
 };
 
@@ -68,11 +67,13 @@ describe("Tutor service boundary", () => {
 
     await expect(
       createTutor(asDatabase({ transaction }), {
-        firstName: "Ada",
-        lastName: "Lovelace",
-        primaryCareerId: validTutorInput.primaryCareerId,
+        ...validTutorInput,
+        scholarshipReferenceIds: [
+          "33333333-3333-4333-8333-333333333333",
+          "33333333-3333-4333-8333-333333333333",
+        ],
       }),
-    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.openCycleRequired });
+    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.validationError });
 
     await expect(
       transitionTutorStatus(
