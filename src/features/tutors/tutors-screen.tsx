@@ -13,8 +13,11 @@ import { TutorList, ActionLink } from "./tutor-table";
 import { FilterToolbar } from "./tutor-filters";
 import { TutorSheet } from "./tutor-sheet";
 import { StatusConfirmation } from "./tutor-status-dialog";
+import { ScholarshipCatalogSheet } from "./catalog-sheets";
 export { tutorsStateFixtures } from "./tutor-screen-utils";
 export type { TutorsCatalogOptions, TutorsScreenData, TutorsScreenState } from "./tutor-screen-types";
+
+const careerCatalogHref = "/admin/tutors/subjects?manage=careers";
 
 export interface TutorsScreenProps {
   data: TutorsScreenData;
@@ -101,15 +104,15 @@ export function TutorsScreen({
   const [statusError, setStatusError] = useState<TutorRequestError | null>(null);
   const [statusSaving, setStatusSaving] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [scholarshipCatalogOpen, setScholarshipCatalogOpen] = useState(false);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const scholarshipTriggerRef = useRef<HTMLElement | null>(null);
   const hasRequestedListRef = useRef(false);
   const detailRequestIdRef = useRef(0);
 
-  const activeCatalogOptions = catalogOptions ?? {
-    careers: [],
-    subjects: [],
-    scholarshipReferences: [],
-  } satisfies TutorsCatalogOptions;
+  const [activeCatalogOptions, setActiveCatalogOptions] = useState<TutorsCatalogOptions>(
+    () => catalogOptions ?? { careers: [], subjects: [], scholarshipReferences: [] },
+  );
 
   const careers = activeCatalogOptions.careers;
   const hasActiveFilters = Boolean(search.trim() || careerId || status !== "all");
@@ -407,7 +410,7 @@ export function TutorsScreen({
       : findStateData(derivedState);
   const headerAction =
     derivedState === "required-action" ? (
-      <ActionLink href="/admin/settings" label={stateData?.actionLabel ?? "Configurar catálogo"} />
+      <ActionLink href={careerCatalogHref} label={stateData?.actionLabel ?? "Configurar carreras"} />
     ) : (
       <Button
         disabled={derivedState === "loading"}
@@ -426,7 +429,24 @@ export function TutorsScreen({
         data-slot="tutors-screen"
         data-state={derivedState}
       >
-        <PageHeader action={headerAction} description={data.description} title="Tutores" />
+        <PageHeader
+          action={headerAction}
+          description={data.description}
+          secondaryActions={
+            <Button
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                scholarshipTriggerRef.current = event.currentTarget;
+                setScholarshipCatalogOpen(true);
+              }}
+              type="button"
+              variant="outline"
+            >
+              Referencias de beca
+            </Button>
+          }
+          title="Tutores"
+        />
 
         {screenState === "success" && (
           <InlineStateNotice
@@ -457,7 +477,7 @@ export function TutorsScreen({
         {derivedState === "required-action" && stateData && (
           <SystemState
             className="mt-4"
-            action={<ActionLink href="/admin/settings" label={stateData.actionLabel ?? "Configurar catálogo"} />}
+            action={<ActionLink href={careerCatalogHref} label={stateData.actionLabel ?? "Configurar carreras"} />}
             description={stateData.description}
             title={stateData.title}
             variant="required-action"
@@ -541,6 +561,18 @@ export function TutorsScreen({
         saving={sheetSaving}
         sheetError={sheetError}
         tutor={sheet?.tutor}
+      />
+
+      <ScholarshipCatalogSheet
+        onChange={(references) =>
+          setActiveCatalogOptions((current) => ({
+            ...current,
+            scholarshipReferences: references.filter((reference) => reference.status === "ACTIVE"),
+          }))
+        }
+        onOpenChange={setScholarshipCatalogOpen}
+        open={scholarshipCatalogOpen}
+        returnFocusRef={scholarshipTriggerRef}
       />
 
       {statusRequest !== null && (

@@ -14,11 +14,12 @@ import { HoursFilters } from "./hours-filters";
 import { BalanceList } from "./hours-table";
 import { MovementDialog } from "./movement-dialog";
 import { MovementHistorySheet } from "./movement-history-sheet";
+import { HourCategorySheet } from "./hour-category-sheet";
 import { movementHistoryHref } from "./hour-navigation";
 import {
   applyMovementsToBalances, defaultStateDetails, filterBalances, firstMovementCategoryId,
   formatActivityKind, formatTutorCount, getHoursErrorMessage, historyByTutor, mergeHistory,
-  requestJson, sortMovements, type BalanceFilter, type HourWorkspaceResponse,
+  requestJson, sortMovements, tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
 } from "./hours-screen-utils";
 
 export interface HoursScreenProps {
@@ -65,16 +66,28 @@ export function HoursScreen({
   const [durationMinutes, setDurationMinutes] = useState("30");
   const [movementDate, setMovementDate] = useState(data.defaultMovementDate);
   const [movementNote, setMovementNote] = useState("");
+  const [categoryCatalogOpen, setCategoryCatalogOpen] = useState(false);
+  const [categoryCatalogChanged, setCategoryCatalogChanged] = useState(false);
   const movementTriggerRef = useRef<HTMLElement | null>(null);
+  const categoryTriggerRef = useRef<HTMLElement | null>(null);
   const historyTriggerRef = useRef<HTMLElement | null>(null);
 
   const history = useMemo(
     () => Object.values(historyCache).flatMap((entries) => entries),
     [historyCache],
   );
+  // Activating the first category from the sheet resolves the missing-category notice in place.
+  const categoriesResolved =
+    categoryCatalogChanged &&
+    state === "required-action" &&
+    (stateDetail ?? defaultStateDetails["required-action"])?.opensCategoryCatalog === true &&
+    workspace.categories.length > 0;
+  const tutorsMissing = categoriesResolved && workspace.eligibleTutors.length === 0;
+  const baseState = categoriesResolved && !tutorsMissing ? "default" : state;
+  const baseStateDetail = categoriesResolved ? (tutorsMissing ? tutorsRequiredStateDetail : undefined) : stateDetail;
   const screenState =
-    state !== "default" ? state : mutationSuccess ? "success" : history.length === 0 ? "empty" : "default";
-  const stateData = stateDetail ?? defaultStateDetails[screenState];
+    baseState !== "default" ? baseState : mutationSuccess ? "success" : history.length === 0 ? "empty" : "default";
+  const stateData = baseStateDetail ?? defaultStateDetails[screenState];
   const filteredBalances = useMemo(
     () => filterBalances(workspace.balances, history, { category, search, status }),
     [category, history, search, status, workspace.balances],
@@ -239,6 +252,30 @@ export function HoursScreen({
     setSelectedTutorIds(nextWorkspace.eligibleTutors.map((tutor) => tutor.id));
   }, []);
 
+  const openCategoryCatalog = useCallback((trigger: HTMLElement) => {
+    categoryTriggerRef.current = trigger;
+    setCategoryCatalogOpen(true);
+  }, []);
+
+  const handleCategoryCatalogChange = useCallback(async () => {
+    setCategoryCatalogChanged(true);
+
+    try {
+      const nextWorkspace = await requestJson<HourWorkspaceResponse>("/api/admin/hours");
+      setWorkspace(nextWorkspace);
+      setSelectedTutorIds(nextWorkspace.eligibleTutors.map((tutor) => tutor.id));
+      setMovementCategory((current) =>
+        nextWorkspace.categories.some((option) => option.id === current)
+          ? current
+          : firstMovementCategoryId(nextWorkspace.categories),
+      );
+    } catch {
+      setAnnouncement(
+        "No se pudo actualizar la vista completa; volver a cargar Horas para consultar las categorías actualizadas.",
+      );
+    }
+  }, []);
+
   const handleMovementSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -342,13 +379,24 @@ export function HoursScreen({
     ? historyCache[historyBalance.tutor.id] ?? []
     : [];
   const headerStateDetail = stateData ?? defaultStateDetails.error!;
+  const requiredAction = headerStateDetail.opensCategoryCatalog ? (
+    <Button
+      aria-haspopup="dialog"
+      onClick={(event) => openCategoryCatalog(event.currentTarget)}
+      size="sm"
+      type="button"
+      variant="outline"
+    >
+      {headerStateDetail.actionLabel ?? "Configurar categorías"}
+    </Button>
+  ) : (
+    <ActionLink
+      href={headerStateDetail.actionHref ?? "/admin/tutors"}
+      label={headerStateDetail.actionLabel ?? "Revisar tutores"}
+    />
+  );
   const headerAction =
-    screenState === "required-action" ? (
-      <ActionLink
-        href={headerStateDetail.actionHref ?? "/admin/settings"}
-        label={headerStateDetail.actionLabel ?? "Configurar categorías"}
-      />
-    ) : (
+    screenState === "required-action" ? requiredAction : (
       <Button
         disabled={screenState === "loading" || workspace.categories.length === 0 || workspace.eligibleTutors.length === 0}
         onClick={(event) => openMovementDialog(event.currentTarget)}
@@ -358,9 +406,19 @@ export function HoursScreen({
         Registrar movimiento
       </Button>
     );
+  const categoryCatalogAction = (
+    <Button aria-haspopup="dialog" onClick={(event) => openCategoryCatalog(event.currentTarget)} type="button" variant="outline">
+      Categorías
+    </Button>
+  );
   const headerSecondaryActions =
-    screenState === "required-action" ? null : (
-      <ActionLink href={movementHistoryHref()} label="Ver movimientos" size="default" />
+    screenState === "required-action" ? (
+      headerStateDetail.opensCategoryCatalog ? null : categoryCatalogAction
+    ) : (
+      <>
+        {categoryCatalogAction}
+        <ActionLink href={movementHistoryHref()} label="Ver movimientos" size="default" />
+      </>
     );
 
   return (
@@ -372,6 +430,7 @@ export function HoursScreen({
       >
         <PageHeader
           action={headerAction}
+          actionsBelowUntilWide
           description={data.description}
           secondaryActions={headerSecondaryActions}
           title="Horas"
@@ -415,12 +474,7 @@ export function HoursScreen({
 
         {screenState === "required-action" && (
           <SystemState
-            action={
-              <ActionLink
-                href={headerStateDetail.actionHref ?? "/admin/settings"}
-                label={headerStateDetail.actionLabel ?? "Configurar categorías"}
-              />
-            }
+            action={requiredAction}
             description={headerStateDetail.description}
             title={headerStateDetail.title}
             variant="required-action"
@@ -523,6 +577,13 @@ export function HoursScreen({
         selectedTutorIds={selectedTutorIds}
         submitting={submitting}
         returnFocusRef={movementTriggerRef}
+      />
+
+      <HourCategorySheet
+        onChange={() => void handleCategoryCatalogChange()}
+        onOpenChange={setCategoryCatalogOpen}
+        open={categoryCatalogOpen}
+        returnFocusRef={categoryTriggerRef}
       />
 
       <MovementHistorySheet

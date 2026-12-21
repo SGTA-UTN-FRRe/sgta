@@ -19,20 +19,8 @@ import { PageHeader } from "@/shared/components/page-header";
 import { StatusBadge } from "@/shared/components/status-badge";
 import { SystemState } from "@/shared/components/system-state";
 import { cn } from "@/shared/utils";
-import { CareerSection } from "./career-settings-section";
-import { SubjectSection } from "./subject-settings-section";
-import { ScholarshipSection } from "./scholarship-settings-section";
-import { HourCategorySection } from "./hour-category-settings-section";
 import { FeedbackBanner } from "./settings-feedback";
-import {
-  EMPTY_CAREER_FORM,
-  EMPTY_SUBJECT_FORM,
-  EMPTY_SCHOLARSHIP_FORM,
-  EMPTY_HOUR_CATEGORY_FORM,
-  formatCyclePeriod,
-  type HourActivityKind,
-  type SettingsScreenProps,
-} from "./settings-screen-utils";
+import { formatCyclePeriod, type SettingsScreenProps } from "./settings-screen-utils";
 import { useSettingsScreen } from "./use-settings-screen";
 
 export type { SettingsScreenProps, SettingsState } from "./settings-screen-utils";
@@ -45,34 +33,13 @@ export function SettingsScreen(props: SettingsScreenProps) {
     pendingOperation,
     dataLoaded,
     screenState,
-    updateStateForEditing,
     refreshSettings,
     handleCreateCycle,
     handleCloseCycle,
-    handleCareerSubmit,
-    handleCareerStatusChange,
-    handleSubjectSubmit,
-    handleSubjectStatusChange,
-    handleScholarshipSubmit,
-    handleScholarshipStatusChange,
-    handleHourCategorySubmit,
-    handleHourCategoryStatusChange,
     currentCycle,
     cycles,
-    careers,
-    subjects,
-    scholarshipReferences,
-    hourCategories,
     cycleForm,
     setCycleForm,
-    careerForm,
-    setCareerForm,
-    subjectForm,
-    setSubjectForm,
-    scholarshipForm,
-    setScholarshipForm,
-    hourCategoryForm,
-    setHourCategoryForm,
     state,
     feedback,
     closeConfirmationOpen,
@@ -103,7 +70,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
           )
         }
         breadcrumbs={[{ label: "Configuración" }]}
-        description="Administrar el ciclo vigente, el catálogo académico y las referencias de beca."
+        description="Administrar el ciclo vigente."
         title="Configuración"
       />
 
@@ -305,117 +272,6 @@ export function SettingsScreen(props: SettingsScreenProps) {
                 </CardContent>
               </Card>
             </section>
-
-            <div className="grid min-w-0 gap-6">
-              <CareerSection
-                careers={careers}
-                disabled={isLoading}
-                form={careerForm}
-                onColorChange={(color) => setCareerForm((previous) => ({ ...previous, color }))}
-                onCancel={() => {
-                  setCareerForm(EMPTY_CAREER_FORM);
-                  updateStateForEditing();
-                }}
-                onEdit={(career) => {
-                  setCareerForm({ id: career.id, name: career.name, color: career.color });
-                  updateStateForEditing();
-                }}
-                onNameChange={(name) =>
-                  setCareerForm((previous) => ({ ...previous, name }))
-                }
-                onStatusChange={(career) => void handleCareerStatusChange(career)}
-                onSubmit={handleCareerSubmit}
-              />
-
-              <SubjectSection
-                careers={careers}
-                disabled={isLoading}
-                form={subjectForm}
-                onCancel={() => {
-                  setSubjectForm(EMPTY_SUBJECT_FORM);
-                  updateStateForEditing();
-                }}
-                onCareerChange={(careerId) =>
-                  setSubjectForm((previous) => ({ ...previous, careerId }))
-                }
-                onEdit={(subject) => {
-                  setSubjectForm({
-                    id: subject.id,
-                    name: subject.name,
-                    careerId: subject.careerId,
-                  });
-                  updateStateForEditing();
-                }}
-                onNameChange={(name) =>
-                  setSubjectForm((previous) => ({ ...previous, name }))
-                }
-                onStatusChange={(subject) => void handleSubjectStatusChange(subject)}
-                onSubmit={handleSubjectSubmit}
-                subjects={subjects}
-              />
-            </div>
-
-            <HourCategorySection
-              categories={hourCategories}
-              disabled={isLoading}
-              form={hourCategoryForm}
-              onActivityKindChange={(activityKind) =>
-                setHourCategoryForm((previous) => ({
-                  ...previous,
-                  activityKind: activityKind as HourActivityKind | "",
-                }))
-              }
-              onCancel={() => {
-                setHourCategoryForm(EMPTY_HOUR_CATEGORY_FORM);
-                updateStateForEditing();
-              }}
-              onEdit={(category) => {
-                setHourCategoryForm({
-                  id: category.id,
-                  name: category.name,
-                  activityKind: category.activityKind ?? "",
-                });
-                updateStateForEditing();
-              }}
-              onNameChange={(name) =>
-                setHourCategoryForm((previous) => ({ ...previous, name }))
-              }
-              onStatusChange={(category) => void handleHourCategoryStatusChange(category)}
-              onSubmit={handleHourCategorySubmit}
-            />
-
-            <ScholarshipSection
-              disabled={isLoading}
-              form={scholarshipForm}
-              onCancel={() => {
-                setScholarshipForm(EMPTY_SCHOLARSHIP_FORM);
-                updateStateForEditing();
-              }}
-              onEdit={(reference) => {
-                setScholarshipForm({
-                  id: reference.id,
-                  type: reference.type,
-                  knownRequiredHours:
-                    reference.knownRequiredHours === null
-                      ? ""
-                      : String(reference.knownRequiredHours),
-                  notes: reference.notes ?? "",
-                });
-                updateStateForEditing();
-              }}
-              onHoursChange={(knownRequiredHours) =>
-                setScholarshipForm((previous) => ({ ...previous, knownRequiredHours }))
-              }
-              onNotesChange={(notes) =>
-                setScholarshipForm((previous) => ({ ...previous, notes }))
-              }
-              onStatusChange={(reference) => void handleScholarshipStatusChange(reference)}
-              onSubmit={handleScholarshipSubmit}
-              onTypeChange={(type) =>
-                setScholarshipForm((previous) => ({ ...previous, type }))
-              }
-              references={scholarshipReferences}
-            />
           </>
         )}
       </div>

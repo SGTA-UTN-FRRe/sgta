@@ -21,6 +21,8 @@ export type HoursStateDetail = {
   description: string;
   actionLabel?: string;
   actionHref?: string;
+  /** The action opens the hour category catalog sheet instead of following `actionHref`. */
+  opensCategoryCatalog?: boolean;
 };
 
 export interface HoursScreenData {

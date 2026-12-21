@@ -8,9 +8,10 @@ test("career colors support keyboard selection and visible control boundaries", 
     `${E2E_ADMIN_SESSION_TOKEN}.${await makeSignature(E2E_ADMIN_SESSION_TOKEN, E2E_AUTH_SECRET)}`);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/admin/settings");
-    const section = page.locator('section[aria-labelledby="career-settings-title"]');
-    await section.getByRole("button", { name: /^Editar carrera/ }).filter({ visible: true }).click();
+    await page.goto("/admin/tutors/subjects");
+    await page.getByRole("button", { name: "Gestionar carreras" }).click();
+    const section = page.getByRole("dialog", { name: "Carreras" });
+    await section.getByRole("button", { name: /^Editar carrera/ }).filter({ visible: true }).first().click();
     const group = section.getByRole("radiogroup", { name: "Color en Horarios" });
     await expect(group.getByRole("radio")).toHaveCount(8);
     const blue = group.getByRole("radio", { name: "Azul" });
@@ -56,8 +57,8 @@ test("career colors support keyboard selection and visible control boundaries", 
 test("text inputs render the input boundary and the invalid border over base styles", async ({ context, page }) => {
   await addE2ESessionCookie(context,
     `${E2E_ADMIN_SESSION_TOKEN}.${await makeSignature(E2E_ADMIN_SESSION_TOKEN, E2E_AUTH_SECRET)}`);
-  await page.goto("/admin/settings");
-  const section = page.locator('section[aria-labelledby="career-settings-title"]');
+  await page.goto("/admin/tutors/subjects?manage=careers");
+  const section = page.getByRole("dialog", { name: "Carreras" });
   const name = section.getByRole("textbox", { name: "Nombre de la carrera" });
   const borderAgainstToken = (token: string) => name.evaluate((element, property) => {
     const probe = document.createElement("span");

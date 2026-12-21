@@ -32,7 +32,7 @@ export const tutorsStateFixtures: TutorStateFixture[] = [
     title: "Completar el catálogo académico",
     description:
       "Es necesario contar con al menos una carrera activa para gestionar tutores.",
-    actionLabel: "Configurar catálogo",
+    actionLabel: "Configurar carreras",
   },
 ];
 

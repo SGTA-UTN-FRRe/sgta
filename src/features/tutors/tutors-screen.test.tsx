@@ -483,7 +483,44 @@ describe("TutorsScreen", () => {
     expect(screen.getAllByRole("link", { name: required!.actionLabel })).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: required!.actionLabel })[0]).toHaveAttribute(
       "href",
-      "/admin/settings",
+      "/admin/tutors/subjects?manage=careers",
     );
+  });
+
+  it("manages scholarship references from the header and offers new ones in the Tutor form", async () => {
+    const user = userEvent.setup();
+    const created = {
+      id: "reference-new",
+      type: "Beca de investigación",
+      knownRequiredHours: null,
+      notes: null,
+      status: "ACTIVE" as const,
+    };
+    fetchMock.mockImplementation(async (input: string) => {
+      if (input === "/api/admin/settings/scholarship-references?status=ALL") {
+        return Response.json({ scholarshipReferences: catalogOptions.scholarshipReferences });
+      }
+      if (input === "/api/admin/settings/scholarship-references") {
+        return Response.json({ scholarshipReference: created }, { status: 201 });
+      }
+      throw new Error(`Unexpected request ${input}`);
+    });
+    renderScreen();
+
+    const trigger = screen.getByRole("button", { name: "Referencias de beca" });
+    await user.click(trigger);
+    const sheet = await screen.findByRole("dialog", { name: /Referencias de beca/ });
+    await user.type(await within(sheet).findByLabelText("Tipo de referencia"), created.type);
+    await user.click(within(sheet).getByRole("button", { name: "Agregar referencia de beca" }));
+    expect(await within(sheet).findByRole("status", { name: "Resultado del catálogo" })).toHaveTextContent(
+      "La referencia de beca se creó correctamente.",
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Agregar tutor" }));
+    const form = screen.getByRole("dialog", { name: "Agregar tutor" });
+    expect(within(form).getByRole("checkbox", { name: created.type })).toBeEnabled();
   });
 });

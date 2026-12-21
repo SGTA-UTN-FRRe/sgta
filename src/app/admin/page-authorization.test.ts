@@ -46,7 +46,7 @@ describe.each([
   ["/admin/schedules", () => AdminSchedulesPage({})],
   ["/admin/settings", AdminSettingsPage],
   ["/admin/tutors", () => AdminTutorsPage({})],
-  ["/admin/tutors/subjects", AdminTutorSubjectsPage],
+  ["/admin/tutors/subjects", () => AdminTutorSubjectsPage({})],
 ] as const)("%s page authorization", (_path, loadPage) => {
   beforeEach(() => {
     vi.resetAllMocks();
