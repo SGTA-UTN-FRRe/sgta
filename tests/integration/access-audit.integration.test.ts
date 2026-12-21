@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { betterAuth } from "better-auth";
 
-import { GET as getAdminCycles } from "@/app/api/admin/cycles/route";
+import { GET as getAdminCareers } from "@/app/api/admin/settings/careers/route";
 import { POST as postAdminUser } from "@/app/api/admin/users/route";
 import { requireApiRole, requireRole } from "@/auth/authorization";
 import { createAuthOptions } from "@/auth/options";
@@ -454,7 +454,9 @@ describe("access and audit integration", () => {
       id: admin.id,
       role: "ADMIN",
     });
-    const adminResponse = await getAdminCycles();
+    const adminResponse = await getAdminCareers(
+      new Request("http://localhost/api/admin/settings/careers"),
+    );
     expect(adminResponse.status).toBe(200);
 
     authMocks.getSession.mockResolvedValue({
@@ -472,8 +474,10 @@ describe("access and audit integration", () => {
     await expect((tutorApiResponse as Response).json()).resolves.toEqual({
       error: "forbidden",
     });
-    const tutorCycleResponse = await getAdminCycles();
-    expect(tutorCycleResponse.status).toBe(403);
+    const tutorCareersResponse = await getAdminCareers(
+      new Request("http://localhost/api/admin/settings/careers"),
+    );
+    expect(tutorCareersResponse.status).toBe(403);
   });
 
   it("rejects sensitive audit metadata before it reaches PostgreSQL", async () => {

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hoursScreenData, hoursStateFixtures } from "./hours-screen.fixtures";
 import { HoursScreen } from "./hours-screen";
-import { emptyHoursScreenData } from "./hours-screen-utils";
+import { categoriesRequiredStateDetail, emptyHoursScreenData } from "./hours-screen-utils";
 
 const data = hoursScreenData;
 const hourStates = hoursStateFixtures;
@@ -404,6 +404,59 @@ describe("HoursScreen", () => {
 
     rerender(<HoursScreen data={data} state="required-action" />);
     expect(screen.getByRole("heading", { name: required!.title })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: required!.actionLabel })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: required!.actionLabel })).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: required!.actionLabel })).not.toBeInTheDocument();
+  });
+
+  it("opens the category sheet from the missing-category notice and resolves it in place", async () => {
+    const user = userEvent.setup();
+    const category = data.categories[0];
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === "/api/admin/settings/hour-categories?status=ALL") return Response.json({ categories: [] });
+      if (input === "/api/admin/settings/hour-categories" && init?.method === "POST") {
+        return Response.json({ category }, { status: 201 });
+      }
+      if (input === "/api/admin/hours") return Response.json(workspaceResponse());
+      throw new Error(`Unexpected request ${input}`);
+    });
+    render(
+      <HoursScreen
+        data={{ ...data, categories: [] }}
+        state="required-action"
+        stateDetail={categoriesRequiredStateDetail}
+      />,
+    );
+
+    expect(screen.queryByRole("link", { name: /Configurar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Categorías" })).not.toBeInTheDocument();
+    const trigger = within(screen.getByRole("status")).getByRole("button", { name: "Configurar categorías" });
+    await user.click(trigger);
+
+    const sheet = await screen.findByRole("dialog", { name: /Categorías de horas/ });
+    await user.type(await within(sheet).findByLabelText("Nombre de categoría"), category.name);
+    await user.click(within(sheet).getByRole("button", { name: "Agregar categoría de horas" }));
+    expect(await within(sheet).findByRole("status", { name: "Resultado del catálogo" })).toHaveTextContent(
+      "La categoría de horas se creó correctamente.",
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("heading", { name: categoriesRequiredStateDetail.title })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Registrar movimiento" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Categorías" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Horas" }));
+  });
+
+  it("opens the category sheet from the header and returns focus to its trigger", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async () => Response.json({ categories: data.categories }));
+    render(<HoursScreen data={data} />);
+
+    const trigger = screen.getByRole("button", { name: "Categorías" });
+    await user.click(trigger);
+    expect(await screen.findByRole("list", { name: "Categorías de horas registradas" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 });

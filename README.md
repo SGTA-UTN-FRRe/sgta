@@ -7,19 +7,19 @@
 The presentation deployment requires a Google account enabled by an administrator.
 See [Screenshots](#screenshots) for a preview.
 
-SGTA supports Admin workflows for tutors, academic relationships, cycles,
-schedules, and hour movements. Tutors get a protected, read-only view of
-their own summary, schedule, and hours. Formal scholarship
+SGTA supports Admin workflows for tutors, academic relationships and their
+reference catalogs, schedules, and hour movements. Tutors get a protected,
+read-only view of their own summary, schedule, and hours. Formal scholarship
 certification and full production operations are not part of the current runtime.
 
-**Status:** development is focused on simplifying and completing the
-core operational workspace before expanding into new modules. See
+**Status:** development is focused on the first calendar workflow: preparing,
+changing, and sharing one week of schedules on the simplified core workspace. See
 [Functional status](docs/PROJECT.md#functional-status) for what works today and the
 [Development roadmap](docs/DEVELOPMENT-ROADMAP.md#current-focus) for the current focus.
 
 ## Key capabilities
 
-- **Admin operations:** manage Tutors and academic relationships, schedule plans, cycle settings, and hour movements.
+- **Admin operations:** manage Tutors, academic relationships, schedule plans, and hour movements, with each reference catalog managed beside the workflow that uses it.
 - **Tutor self-service:** view owner-scoped schedule, balance, and movement history.
 - **Operational visibility:** review pending attention, schedule coverage, hour balances, movements, and activities.
 

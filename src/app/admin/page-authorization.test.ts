@@ -4,7 +4,6 @@ import AdminHourMovementsPage from "./hours/movements/page";
 import AdminHoursPage from "./hours/page";
 import AdminOverviewPage from "./page";
 import AdminSchedulesPage from "./schedules/page";
-import AdminSettingsPage from "./settings/page";
 import AdminTutorsPage from "./tutors/page";
 import AdminTutorSubjectsPage from "./tutors/subjects/page";
 
@@ -44,9 +43,8 @@ describe.each([
   ["/admin/hours", AdminHoursPage],
   ["/admin/hours/movements", () => AdminHourMovementsPage({ searchParams: Promise.resolve({}) })],
   ["/admin/schedules", () => AdminSchedulesPage({})],
-  ["/admin/settings", AdminSettingsPage],
   ["/admin/tutors", () => AdminTutorsPage({})],
-  ["/admin/tutors/subjects", AdminTutorSubjectsPage],
+  ["/admin/tutors/subjects", () => AdminTutorSubjectsPage({})],
 ] as const)("%s page authorization", (_path, loadPage) => {
   beforeEach(() => {
     vi.resetAllMocks();

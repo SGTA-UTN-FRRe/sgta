@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { buttonVariants, Button } from "@/components/ui/button";
 import type {
@@ -13,6 +13,7 @@ import { EmptyState } from "@/shared/components/empty-state";
 import { FilterBar } from "@/shared/components/filter-bar";
 import { PageHeader } from "@/shared/components/page-header";
 import { SystemState } from "@/shared/components/system-state";
+import { CareerCatalogSheet, SubjectCatalogSheet } from "./catalog-sheets";
 import { SubjectCoverageTable } from "./subject-coverage-table";
 
 export type SubjectCoverageScreenState =
@@ -22,8 +23,12 @@ export type SubjectCoverageScreenState =
   | "search-empty"
   | "error";
 
+export type SubjectCatalog = "careers" | "subjects";
+
 export interface SubjectCoverageScreenProps {
   data: SafeSubjectCoverageResult;
+  /** Catalog sheet opened on arrival, from the `manage` URL parameter. */
+  initialCatalog?: SubjectCatalog | null;
   errorMessage?: string;
   state?: SubjectCoverageScreenState;
 }
@@ -135,8 +140,11 @@ function CoverageContext() {
 export function SubjectCoverageScreen({
   data,
   errorMessage: initialErrorMessage,
+  initialCatalog = null,
   state,
 }: SubjectCoverageScreenProps) {
+  const [openCatalog, setOpenCatalog] = useState<SubjectCatalog | null>(initialCatalog);
+  const catalogTriggerRef = useRef<HTMLElement | null>(null);
   const [coverage, setCoverage] = useState(data);
   const [screenState, setScreenState] = useState<SubjectCoverageScreenState>(
     state ?? "default",
@@ -177,9 +185,43 @@ export function SubjectCoverageScreen({
   }, []);
 
   const clearSearch = useCallback(() => setSearch(""), []);
+
+  const openCatalogSheet = (catalog: SubjectCatalog, trigger: HTMLElement) => {
+    catalogTriggerRef.current = trigger;
+    setOpenCatalog(catalog);
+  };
+
+  const closeCatalogSheet = () => {
+    setOpenCatalog(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("manage")) {
+      url.searchParams.delete("manage");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
+
+  const handleCatalogOpenChange = (open: boolean) => {
+    if (!open) closeCatalogSheet();
+  };
   const canRefresh = derivedState !== "error";
   const headerAction = (
     <div className="flex flex-wrap items-center gap-2">
+      <Button
+        aria-haspopup="dialog"
+        onClick={(event) => openCatalogSheet("careers", event.currentTarget)}
+        type="button"
+        variant="outline"
+      >
+        Gestionar carreras
+      </Button>
+      <Button
+        aria-haspopup="dialog"
+        onClick={(event) => openCatalogSheet("subjects", event.currentTarget)}
+        type="button"
+        variant="outline"
+      >
+        Gestionar materias
+      </Button>
       <Link
         className={buttonVariants({ variant: "outline" })}
         href="/admin/tutors"
@@ -204,6 +246,7 @@ export function SubjectCoverageScreen({
     <div data-slot="subject-coverage-screen" data-state={derivedState}>
       <PageHeader
         action={headerAction}
+        actionsBelowUntilWide
         breadcrumbs={[{ href: "/admin/tutors", label: "Tutores" }, { label: "Materias" }]}
         description="Tutores disponibles por materia."
         title="Materias"
@@ -280,6 +323,19 @@ export function SubjectCoverageScreen({
           )}
         </>
       )}
+
+      <CareerCatalogSheet
+        onChange={() => void refreshCoverage()}
+        onOpenChange={handleCatalogOpenChange}
+        open={openCatalog === "careers"}
+        returnFocusRef={catalogTriggerRef}
+      />
+      <SubjectCatalogSheet
+        onChange={() => void refreshCoverage()}
+        onOpenChange={handleCatalogOpenChange}
+        open={openCatalog === "subjects"}
+        returnFocusRef={catalogTriggerRef}
+      />
     </div>
   );
 }

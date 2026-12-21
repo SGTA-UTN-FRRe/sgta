@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getTutorHours } from "@/app/api/tutor/hours/route";
@@ -15,10 +16,6 @@ import {
   schedulePlan,
   tutorCycleMembership,
 } from "@/db/schema";
-import {
-  closeAdministrativeCycle,
-  createAdministrativeCycle,
-} from "@/features/cycles/cycle-service";
 import {
   createHourCategory,
   recordBulkHourMovement,
@@ -121,15 +118,18 @@ describe("Tutor self-service integration", () => {
       { type: "Another Self-Service Reference" },
       auditContext,
     );
-    const openCycle = await createAdministrativeCycle(
-      database,
-      {
+    const [openCycle] = await database
+      .insert(administrativeCycle)
+      .values({
         name: "Self-Service 2027",
         startDate: "2027-01-01",
         endDate: "2027-12-31",
-      },
-      auditContext,
-    );
+        status: "OPEN",
+      })
+      .returning();
+    if (openCycle === undefined) {
+      throw new Error("Expected open cycle row to be inserted.");
+    }
     const [closedCycle] = await database
       .insert(administrativeCycle)
       .values({
@@ -622,15 +622,18 @@ describe("Tutor self-service integration", () => {
       nextDuty: { id: assignment.id, date: "2027-04-06" },
     });
 
-    const cycle = await createAdministrativeCycle(
-      database,
-      {
+    const [cycle] = await database
+      .insert(administrativeCycle)
+      .values({
         name: "Self-Service Closing Cycle",
         startDate: "2027-01-01",
         endDate: "2027-12-31",
-      },
-      auditContext,
-    );
+        status: "OPEN",
+      })
+      .returning({ id: administrativeCycle.id });
+    if (cycle === undefined) {
+      throw new Error("Expected closing cycle row to be inserted.");
+    }
     await database.insert(hourMovement).values({
       cycleId: cycle.id,
       tutorId: linkedTutor.id,
@@ -646,7 +649,10 @@ describe("Tutor self-service integration", () => {
       balance: { signedBalanceMinutes: 180, state: "current" },
     });
 
-    await closeAdministrativeCycle(database, cycle.id, auditContext);
+    await database
+      .update(administrativeCycle)
+      .set({ status: "CLOSED" })
+      .where(eq(administrativeCycle.id, cycle.id));
 
     const hoursAfterClose = await getTutorSelfServiceHours(database, tutorIdentity.id);
     expect(hoursAfterClose).toMatchObject({

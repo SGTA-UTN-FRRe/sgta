@@ -30,10 +30,6 @@ import {
   user,
 } from "@/db/schema";
 import {
-  closeAdministrativeCycle,
-  createAdministrativeCycle,
-} from "@/features/cycles/cycle-service";
-import {
   createCareer,
   createScholarshipReference,
   createSubject,
@@ -522,11 +518,18 @@ describe("tutors and academic catalogs integration", () => {
       { type: "Current Scholarship" },
       auditContext,
     );
-    const openCycle = await createAdministrativeCycle(
-      database,
-      { name: "2027", startDate: "2027-01-01", endDate: "2027-12-31" },
-      auditContext,
-    );
+    const [openCycle] = await database
+      .insert(administrativeCycle)
+      .values({
+        name: "2027",
+        startDate: "2027-01-01",
+        endDate: "2027-12-31",
+        status: "OPEN",
+      })
+      .returning({ id: administrativeCycle.id });
+    if (openCycle === undefined) {
+      throw new Error("Expected open cycle row to be inserted.");
+    }
     const [closedCycle] = await database
       .insert(administrativeCycle)
       .values({
@@ -618,7 +621,10 @@ describe("tutors and academic catalogs integration", () => {
       historyTutor.id,
     ]);
 
-    await closeAdministrativeCycle(database, openCycle.id, auditContext);
+    await database
+      .update(administrativeCycle)
+      .set({ status: "CLOSED" })
+      .where(eq(administrativeCycle.id, openCycle.id));
     await expect(listSubjectCoverage(database)).resolves.toEqual(coverage);
   });
 

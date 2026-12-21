@@ -265,7 +265,6 @@ test.describe("UI smoke journeys", () => {
       "/admin",
       "/admin/tutors",
       "/admin/tutors/subjects",
-      "/admin/settings",
       "/admin/hours",
       "/admin/hours/movements",
       "/admin/schedules",

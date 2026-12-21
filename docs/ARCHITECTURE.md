@@ -6,7 +6,9 @@
 
 SGTA is a server-first Next.js application. App Router routes compose feature
 screens and APIs; server-side session and role checks protect persisted
-workflows. Feature services use Drizzle to read and write PostgreSQL.
+workflows. Feature services use Drizzle to read and write PostgreSQL. Effective
+schedules and hour balances are calculated once in shared modules that every
+retained consumer reuses.
 
 ```mermaid
 flowchart LR
@@ -22,8 +24,8 @@ flowchart LR
 | `src/app/` | Route composition, layouts, metadata, loading, and error states | Keeps feature behavior in `src/features/`. |
 | `src/auth/` | Better Auth configuration, identity provisioning, sessions, and server authorization | Client code does not make authorization decisions. |
 | `src/features/` | Feature screens, validation, APIs, domain services, and co-located test fixtures | Each workflow stays in its feature vertical. |
-| `src/shared/` and `src/components/ui/` | Product-wide components, including the role application shell in `src/shared/components/app-shell.tsx`, and low-level UI primitives | Feature-specific rules stay out of shared UI. |
-| `src/db/` | PostgreSQL client, Drizzle schema, migrations, and audit handling | Database access is server-only. |
+| `src/shared/` and `src/components/ui/` | Product-wide components, including the role application shell in `src/shared/components/app-shell.tsx` and the reference catalog sheet shell; cross-feature calculations in `effective-schedule.ts` and `hour-balance.ts`; low-level UI primitives | Feature-specific rules stay out of shared UI. |
+| `src/db/` | PostgreSQL client, Drizzle schema, migrations, the active-period filter, and audit handling | Database access is server-only. |
 | `src/config/` | Environment parsing and validation | Validates server settings at the configuration boundary. |
 | `scripts/` | Admin bootstrap, template checks, and the schema drift check | Operator writes require an explicit target and command. |
 | `drizzle/` | Generated SQL migrations and journal | Committed artifacts consumed by migration tooling. |
@@ -38,16 +40,17 @@ intended routes and interaction behavior.
 | --- | --- | --- |
 | `/` | Role-aware redirect to login or the appropriate role home. | Session-derived. |
 | `/login`, `/forbidden` | Google sign-in and access-denied state. | Public pages. |
-| `/admin`, `/admin/*` | Overview, Tutors and subject coverage, schedules, hours and movement history, settings. | Enabled Admin. |
+| `/admin`, `/admin/*` | Overview, Tutors and subject coverage, schedules, hours and movement history; reference catalogs open in sheets inside Tutors, subject coverage, and hours. | Enabled Admin. |
 | `/tutor`, `/tutor/*` | Active-period summary, schedule, hours. | Enabled Tutor; owner resolved from the signed-in identity. |
-| `/api/admin/*` | Users, Tutors and subject coverage, cycles, schedules/plans/assignments, hours/movements/reversals, settings catalogs. | Server-authorized Admin. |
+| `/api/admin/*` | Users, Tutors and subject coverage, schedules/plans/assignments, hours/movements/reversals, and the reference catalogs under `/api/admin/settings/*` (careers, subjects, scholarship references, hour categories). | Server-authorized Admin. |
 | `/api/tutor/*` | Summary, schedule, hours. | Server-authorized, owner-scoped Tutor. |
 | `/api/auth/*` | Better Auth catch-all handler for sign-in, sessions, and sign-out. | Better Auth and provisioned identity policy. |
 
 ## Data and persistence
 
-Careers carry an Admin-selected palette color configured in Settings, where career
-badges show the color and a derived abbreviation.
+Careers carry an Admin-selected palette color configured in the Careers catalog
+sheet of subject coverage, where career badges show the color and a derived
+abbreviation.
 The eight-value `career_color` enum is validated at the API and service boundaries.
 New careers without an explicit color receive the least-used color among active careers,
 with ties resolved in palette order.
@@ -65,8 +68,9 @@ and `hour_movement.cycle_id` are nullable, and new records leave them empty. The
 active period is every row without a cycle plus the rows of a cycle that is still
 `OPEN`, expressed once in [`isInActivePeriodSql`](../src/db/active-period.ts);
 rows of a `CLOSED` cycle form their own read-only period. `administrative_cycle`
-and `tutor_cycle_membership` remain as history, and no runtime path writes a
-membership. Tutors hold any number of informational scholarship references in
+and `tutor_cycle_membership` remain as history: no runtime path creates or closes
+a cycle or writes a membership, and the movement history lists closed cycles as
+read-only periods. Tutors hold any number of informational scholarship references in
 `tutor_scholarship_reference`, backfilled from earlier memberships.
 
 Hour balances are derived from ledger movements. Credit, debit, and reversal
@@ -81,7 +85,16 @@ history; no application code reads or writes them.
 
 Schedule plans and assignments are stored as source data. Effective schedule
 entries are resolved from regular and special plans when requested; loading the
-schedule workspace is read-only.
+schedule workspace is read-only. Plan writes take one transaction-scoped advisory
+lock, then the plan row, then its cycle row when present, so competing writes
+cannot leave two active regular plans or overlapping special plans without a cycle
+row to lock.
+
+[`effective-schedule.ts`](../src/shared/effective-schedule.ts) owns effective plan
+precedence and assignment-for-date matching.
+[`hour-balance.ts`](../src/shared/hour-balance.ts) owns signed hour math, balance
+and reversal state, and the SQL balance aggregation. Schedules, Hours, the Admin
+overview, and Tutor self-service use them instead of their own copies.
 
 ## Invariants
 
@@ -90,6 +103,7 @@ schedule workspace is read-only.
 - Operational reads use the active period; Tutor eligibility is the Tutor's `ACTIVE` status, not a cycle membership.
 - Records of a closed cycle are never edited, reactivated, or reversed; reversals inherit the original movement's cycle.
 - Hour balances derive from signed ledger movements, including reversal rows.
+- Effective schedules and hour balances come only from the shared calculation modules.
 - Server business dates use `getServerNow()` from `src/config/clock.ts` and the
   shared Argentina date helpers in `src/shared/argentina-business-time.ts`.
 - Audit metadata is bounded and validated before persistence.

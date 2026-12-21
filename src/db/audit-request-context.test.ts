@@ -13,7 +13,7 @@ describe("audit request context", () => {
     "records the single address %s set by the trusted proxy",
     (address) => {
       vi.stubEnv("VERCEL", "1");
-      const request = new Request("http://localhost/api/admin/cycles", {
+      const request = new Request("http://localhost/api/admin/tutors", {
         headers: {
           "x-request-id": "admin-cycle-close-1",
           "x-forwarded-for": address,
@@ -31,7 +31,7 @@ describe("audit request context", () => {
     "omits client-supplied addresses when the platform marker is %j",
     (marker) => {
       vi.stubEnv("VERCEL", marker);
-      const request = new Request("http://localhost/api/admin/cycles", {
+      const request = new Request("http://localhost/api/admin/tutors", {
         headers: {
           "x-request-id": "admin-cycle-close-1",
           "x-forwarded-for": "203.0.113.12",
@@ -53,7 +53,7 @@ describe("audit request context", () => {
     ["empty", ""],
   ])("omits a %s forwarded value without falling back", (_case, forwardedFor) => {
     vi.stubEnv("VERCEL", "1");
-    const request = new Request("http://localhost/api/admin/cycles", {
+    const request = new Request("http://localhost/api/admin/tutors", {
       headers: {
         "x-forwarded-for": forwardedFor,
         "x-real-ip": "203.0.113.13",
@@ -67,12 +67,12 @@ describe("audit request context", () => {
     vi.stubEnv("VERCEL", "1");
 
     expect(
-      getAuditRequestContext(new Request("http://localhost/api/admin/cycles")),
+      getAuditRequestContext(new Request("http://localhost/api/admin/tutors")),
     ).toEqual({});
   });
 
   it("drops a sensitive request ID", () => {
-    const request = new Request("http://localhost/api/admin/cycles", {
+    const request = new Request("http://localhost/api/admin/tutors", {
       headers: { "x-request-id": "student@example.test" },
     });
 
@@ -86,7 +86,7 @@ describe("audit request context", () => {
     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature",
     "1234567890",
   ])("drops credential-like request ID %s", (requestId) => {
-    const request = new Request("http://localhost/api/admin/cycles", {
+    const request = new Request("http://localhost/api/admin/tutors", {
       headers: { "x-request-id": requestId },
     });
 

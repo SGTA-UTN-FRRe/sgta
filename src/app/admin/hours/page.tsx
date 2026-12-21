@@ -9,7 +9,11 @@ import {
   listHourMovements,
 } from "@/features/hours/hour-service";
 import { HoursScreen } from "@/features/hours/hours-screen";
-import { emptyHoursScreenData } from "@/features/hours/hours-screen-utils";
+import {
+  categoriesRequiredStateDetail,
+  emptyHoursScreenData,
+  tutorsRequiredStateDetail,
+} from "@/features/hours/hours-screen-utils";
 import type { HoursStateDetail } from "@/features/hours/hours-screen-types";
 import { getArgentinaBusinessDate } from "@/shared/argentina-business-time";
 
@@ -19,22 +23,6 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Horas | SGTA",
   description: emptyHoursScreenData.description,
-};
-
-const categoriesRequiredState: HoursStateDetail = {
-  actionHref: "/admin/settings",
-  actionLabel: "Configurar categorías",
-  description:
-    "Crear o activar una categoría de horas antes de registrar movimientos.",
-  title: "Configurar categorías de horas",
-};
-
-const tutorsRequiredState: HoursStateDetail = {
-  actionHref: "/admin/tutors",
-  actionLabel: "Revisar tutores",
-  description:
-    "Se necesita al menos un tutor activo para registrar movimientos.",
-  title: "No hay tutores elegibles",
 };
 
 async function HoursWorkspace() {
@@ -59,10 +47,10 @@ async function HoursWorkspace() {
 
     if (workspace.categories.length === 0) {
       state = "required-action";
-      stateDetail = categoriesRequiredState;
+      stateDetail = categoriesRequiredStateDetail;
     } else if (workspace.eligibleTutors.length === 0) {
       state = "required-action";
-      stateDetail = tutorsRequiredState;
+      stateDetail = tutorsRequiredStateDetail;
     }
   } catch {
     state = "error";

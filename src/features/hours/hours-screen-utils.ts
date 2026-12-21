@@ -42,6 +42,20 @@ export const emptyHoursScreenData: HoursScreenData = {
   history: [],
 };
 
+export const categoriesRequiredStateDetail: HoursStateDetail = {
+  actionLabel: "Configurar categorías",
+  description: "Crear o activar una categoría de horas antes de registrar movimientos.",
+  opensCategoryCatalog: true,
+  title: "Configurar categorías de horas",
+};
+
+export const tutorsRequiredStateDetail: HoursStateDetail = {
+  actionHref: "/admin/tutors",
+  actionLabel: "Revisar tutores",
+  description: "Se necesita al menos un tutor activo para registrar movimientos.",
+  title: "No hay tutores elegibles",
+};
+
 export const defaultStateDetails: Partial<Record<HoursScreenState, HoursStateDetail>> = {
   empty: {
     actionLabel: "Registrar movimiento",
@@ -63,13 +77,7 @@ export const defaultStateDetails: Partial<Record<HoursScreenState, HoursStateDet
     description: "No hay resultados para la búsqueda actual.",
     title: "No encontramos saldos",
   },
-  "required-action": {
-    actionHref: "/admin/settings",
-    actionLabel: "Configurar categorías",
-    description:
-      "Crear o activar una categoría de horas antes de registrar movimientos.",
-    title: "Configurar categorías de horas",
-  },
+  "required-action": categoriesRequiredStateDetail,
 };
 
 const hoursErrorMessages: Record<string, string> = {
@@ -173,6 +181,8 @@ export function parseDurationMinutes(hours: string, minutes: string) {
 
   return parsedHours * 60 + parsedMinutes;
 }
+
+export const activityKinds = Object.keys(activityKindLabels) as ActivityKind[];
 
 export function formatActivityKind(kind: ActivityKind) {
   return activityKindLabels[kind];

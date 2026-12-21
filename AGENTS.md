@@ -64,10 +64,9 @@ Key boundaries:
 ```text
 src/app/                         App Router routes, layouts, metadata, and global styles
 src/features/admin-overview/     Admin overview
-src/features/cycles/             AdministrativeCycle lifecycle
+src/features/cycles/             Read-only listing of historical administrative cycles
 src/features/hours/              Hour ledger and movement operations
 src/features/schedules/          Schedule plans and assignments
-src/features/settings/           Admin settings interface
 src/features/tutor-self-service/ Owner-scoped Tutor views
 src/features/tutors/              Tutor registry, academic catalogs, and coverage
 src/shared/                      Small cross-feature product components and utilities
@@ -89,7 +88,7 @@ Keep route composition thin and place feature-specific behavior under its owner 
 - Keep `src/shared/` small and add code there only for real cross-feature consumers.
 - Maintain strict TypeScript, validate external and mutation inputs at their boundaries, and preserve established error handling.
 - When protected behavior is implemented, enforce authentication and authorization on the server rather than through client-only role checks.
-- Future domain work must preserve cycle-aware data, auditable changes, and movement-derived hour balances from the approved project decisions.
+- Future domain work must preserve period-aware history (closed cycles stay read-only), auditable changes, and movement-derived hour balances from the approved project decisions.
 - Prefer established idiomatic patterns unless an approved change replaces them. Do not edit generated artifacts manually.
 - Do not commit secrets, credentials, personal data, production logs, or data exports.
 - Compose visible UI from primitives in `src/components/ui/` and tokens registered in `design/DESIGN.md`; add a missing primitive or variant instead of restyling at the call site.

@@ -223,4 +223,54 @@ describe("SubjectCoverageScreen", () => {
     expect(screen.queryByRole("button", { name: /editar/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /eliminar/i })).not.toBeInTheDocument();
   });
+
+  it("manages Careers and Subjects in sheets and refreshes the coverage after a change", async () => {
+    const user = userEvent.setup();
+    const career = coverage.subjects[0].career;
+    fetchMock.mockImplementation(async (input: string) => {
+      if (input === "/api/admin/settings/careers?status=ALL") return Response.json({ careers: [career] });
+      if (input === "/api/admin/settings/subjects?status=ALL") return Response.json({ subjects: [] });
+      if (input === `/api/admin/settings/careers/${career.id}/status`) {
+        return Response.json({ career: { ...career, status: "INACTIVE" } });
+      }
+      if (input === "/api/admin/tutors/subjects") return Response.json({ coverage: { subjects: [] } });
+      throw new Error(`Unexpected request ${input}`);
+    });
+    render(<SubjectCoverageScreen data={coverage} />);
+
+    const subjectsTrigger = screen.getByRole("button", { name: "Gestionar materias" });
+    await user.click(subjectsTrigger);
+    expect(await screen.findByRole("dialog", { name: /Materias/ })).toBeInTheDocument();
+    expect(await screen.findByText("Todavía no hay materias registradas.")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(subjectsTrigger).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: "Gestionar carreras" }));
+    const sheet = await screen.findByRole("dialog", { name: /Carreras/ });
+    await user.click((await within(sheet).findAllByRole("button", { name: `Inactivar carrera ${career.name}` }))[0]);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith("/api/admin/tutors/subjects", expect.anything()),
+    );
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText("Todavía no hay cobertura")).toBeInTheDocument();
+  });
+
+  it("opens the requested catalog on arrival and removes the parameter on close", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/admin/tutors/subjects?manage=careers&search=Alg#lista");
+    fetchMock.mockImplementation(async () => Response.json({ careers: [] }));
+    render(<SubjectCoverageScreen data={coverage} initialCatalog="careers" />);
+
+    expect(await screen.findByRole("dialog", { name: /Carreras/ })).toBeInTheDocument();
+    expect(await screen.findByText("Todavía no hay carreras registradas.")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe(
+      "/admin/tutors/subjects?search=Alg#lista",
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Materias" })).toHaveFocus();
+  });
 });
