@@ -9,7 +9,6 @@ import {
   Clock3,
   LayoutDashboard,
   Menu,
-  Settings,
   UserRound,
   Users,
   X,
@@ -53,10 +52,6 @@ const ADMIN_PRIMARY_NAV: NavItem[] = [
   { label: "Tutores", href: "/admin/tutors", icon: Users },
   { label: "Horarios", href: "/admin/schedules", icon: Calendar },
   { label: "Horas", href: "/admin/hours", icon: Clock3 },
-];
-
-const ADMIN_SECONDARY_NAV: NavItem[] = [
-  { label: "Configuración", href: "/admin/settings", icon: Settings },
 ];
 
 const TUTOR_NAV: NavItem[] = [
@@ -254,7 +249,7 @@ export interface AdminSidebarProps {
   onNavigate?: (href: string) => void;
 }
 
-/** Admin navigation: brand, primary destinations, spacer, secondary destinations, account. */
+/** Admin navigation: brand, primary destinations, spacer, and account. */
 export function AdminSidebar({
   layout = "responsive",
   user,
@@ -296,7 +291,6 @@ export function AdminSidebar({
         aria-label={ADMIN_NAVIGATION_LABEL}
       >
         <ul className="space-y-1">{ADMIN_PRIMARY_NAV.map(renderItem)}</ul>
-        <ul className="mt-auto space-y-1 pt-6">{ADMIN_SECONDARY_NAV.map(renderItem)}</ul>
       </nav>
 
       <div className="border-t border-sidebar-border p-3">

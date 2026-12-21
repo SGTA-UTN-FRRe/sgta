@@ -35,7 +35,7 @@ vi.mock("@/components/ui/dropdown-menu", async (importOriginal) => {
 });
 
 const ADMIN_LINKS = [
-  "Inicio", "Tutores", "Horarios", "Horas", "Configuración",
+  "Inicio", "Tutores", "Horarios", "Horas",
 ];
 
 function renderShell(props: Omit<AppShellProps, "children">, children = <PageHeader title="Contenido" />) {

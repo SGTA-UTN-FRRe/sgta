@@ -31,7 +31,6 @@ const adminRoutes = [
     title: "Movimientos",
     action: "Horas",
   },
-  { path: "/admin/settings", title: "Configuración", action: "Cerrar ciclo" },
 ];
 
 const viewports = [
