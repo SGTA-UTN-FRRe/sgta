@@ -61,23 +61,29 @@ async function withScratchDatabase(
   const administrativePool = new Pool({ connectionString: administrativeUrl.toString() });
   const scratchUrl = new URL(getIntegrationConnectionString());
   scratchUrl.pathname = `/${databaseName}`;
-  let handle: DatabaseHandle | undefined;
   let databaseCreated = false;
 
   try {
     await administrativePool.query(`CREATE DATABASE ${databaseName}`);
     databaseCreated = true;
-    handle = createDatabaseHandle({ connectionString: scratchUrl.toString() });
-    await scenario(handle);
+    const handle = createDatabaseHandle({ connectionString: scratchUrl.toString() });
+    // `pool.end()` resolves before its clients finish disconnecting; wait for each one so the
+    // forced drop never terminates a live backend and surfaces an unhandled `57P01` error.
+    const clientsEnded: Promise<void>[] = [];
+    handle.pool.on("connect", (client) => {
+      clientsEnded.push(new Promise((resolve) => client.once("end", () => resolve())));
+    });
+    try {
+      await scenario(handle);
+    } finally {
+      await handle.close();
+      await Promise.all(clientsEnded);
+    }
   } finally {
     try {
-      await handle?.close();
+      if (databaseCreated) await administrativePool.query(`DROP DATABASE ${databaseName} WITH (FORCE)`);
     } finally {
-      try {
-        if (databaseCreated) await administrativePool.query(`DROP DATABASE ${databaseName} WITH (FORCE)`);
-      } finally {
-        await administrativePool.end();
-      }
+      await administrativePool.end();
     }
   }
 }
