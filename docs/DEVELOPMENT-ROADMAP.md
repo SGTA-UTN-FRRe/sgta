@@ -10,15 +10,13 @@ status: active
 
 Help Tutorías at UTN FRRe prepare and share a weekly schedule, record and correct hour adjustments, and find tutors by career and subject. Keep existing spreadsheets useful on their own.
 
-**Current phase:** Product simplification
+**Current phase:** First calendar workflow
 
 ## Current focus
 
-Simplify the product one workflow at a time. Start by mapping the dependencies of the retained workflows and the records that must survive. Remove nothing that depends on cycles, legacy reports or unused screens until that map shows its consumers and how to preserve its data. Preserve existing behavior while mapping.
+Deliver the first calendar workflow on the simplified foundation. The retained workflows run without mandatory administrative cycles, share one implementation of effective schedules and hour balances, and manage their reference catalogs beside the screens that use them. Then complete the remaining retained workflows.
 
-Then deliver the first calendar workflow on that smaller foundation, followed by the remaining retained workflows.
-
-Two activities need no application code and can run alongside the current phase: the [schedule editor exercise](#early-usage-evidence) and the new forms for [2027 data capture](#2027-data-capture).
+Two activities need no application code and can run alongside the current phase: the [schedule editor exercise](#early-usage-evidence), whose findings set this phase's scope, and the new forms for [2027 data capture](#2027-data-capture).
 
 SGTA has a presentation deployment. [Functional status](PROJECT.md#functional-status) describes the current application and the limits of its testing. Daily use by Tutorías remains unverified. A synthetic trial, an internal release with real tutor data and institutional production are separate decisions.
 
@@ -27,7 +25,7 @@ SGTA has a presentation deployment. [Functional status](PROJECT.md#functional-st
 - **One maintainer.** Prefer a complete workflow that can be tested, demonstrated and supported independently. Remove a rule or module when its replacement, consumers and data consequences are understood. Reducing the number of files is never an exit criterion.
 - **Complement existing tools.** Forms, Sheets and Excel must remain useful without SGTA. Identify the source of each fact and where it is re-entered. Requiring a second maintained copy is a reason to revise the workflow.
 - **Preserve meaning.** A calendar records intent. Only explicit, authorized movements change a balance. A zero balance says nothing about attendance, total work or scholarship eligibility. Corrections preserve history.
-- **Preserve access and history.** Enforce access on the server, keep the last Admin available and protect private notes and balances. Current cycle boundaries and closed-period protections remain in force until a reviewed transition preserves their meaning.
+- **Preserve access and history.** Enforce access on the server, keep the last Admin available and protect private notes and balances. Closed periods stay read-only and keep their own balance.
 - **Minimize exposure.** Use invented people and records in trials, screenshots and public demonstrations. Keep operational accounts, data and backups separate. Identified student records require institutional approval and the production controls below.
 - **Keep SGTA as the working name.** A friendlier name can be tested with the area once the workflow is clear. No rename or site-wide visual change is necessary for the trial.
 - **Respect approved design.** [Project Design](../design/DESIGN.md) and [UI Specification](../design/UI-SPEC.md) govern visible behavior. Agree on changes there before replacing existing screens. Preserve keyboard operation, focus, contrast, non-color cues and phone usability.
@@ -36,7 +34,7 @@ SGTA has a presentation deployment. [Functional status](PROJECT.md#functional-st
 
 Keep one Next.js application with React, TypeScript, Better Auth, Drizzle and PostgreSQL. Keep the existing server routes thin. Reuse feature services for authorized page reads and HTTP requests. Keep business rules, validation, transactions and audit behavior with their owning feature. Test the existing HTTP contracts directly and verify persisted results against PostgreSQL.
 
-Keep the presentation deployment on Vercel and Neon during simplification. Review cost, account ownership, backups and recovery before operational use. A hosting change can be evaluated independently of the application structure.
+Keep the presentation deployment on Vercel and Neon while the core is completed. Review cost, account ownership, backups and recovery before operational use. A hosting change can be evaluated independently of the application structure.
 
 Revisit a separate process only for a demonstrated need, such as an import that must resume after interruption. Measure the affected workflow first. A second API, a client rewrite and a hosting migration are outside the planned core.
 
@@ -58,53 +56,20 @@ Integration with SGTA is later work under [Product expansion](#phase-product-exp
 
 | Phase | Outcome | Depends on |
 | --- | --- | --- |
-| Product simplification | Retained workflows have clear boundaries and historical records survive approved changes. | None |
-| First calendar workflow | Coordination can prepare, change and share one week without maintaining a second copy by hand. | Product simplification |
+| First calendar workflow | Coordination can prepare, change and share one week without maintaining a second copy by hand. | None |
 | Core product completion | The team can manage calendars, hour balances, tutors and access in a recoverable internal environment. | First calendar workflow |
 | Product expansion | Each additional capability solves a confirmed recurring task. | Core product completion. Production readiness also applies to identified student data. |
 | Production readiness | An institutional owner can operate and recover the service. | Core product completion. Independent of optional expansion. |
-
-## Phase: Product simplification
-
-### Objective
-
-Remove unnecessary work for operators while preserving every retained record and access boundary. Start with a dependency map for the retained workflows. Record what to keep, isolate or retire, who consumes it and how to verify preservation. Unresolved data or retention decisions block only the affected removal. Calendar export and new features can wait until the core is simpler.
-
-### Early usage evidence
-
-Before deciding what to remove, reconstruct one fictitious week in the existing schedule editor. This needs no code and can run alongside the dependency map. Record where the week comes from, what must appear in the shared image, who edits it, what is copied into another tool and the specific gaps in the editor. Use the findings to decide what to keep, isolate or retire.
-
-### Decisions before removal
-
-- Inventory consumers in pages, APIs, navigation, account redirects, background commands, test fixtures, documentation and exports. Check the actual target database and local import packages again. Treat historical records as potentially real and useful until their ownership, retention and recovery have been checked.
-- Use the proposed defaults below during the recess so reversible work can continue. Coordination can correct any of them. Destructive changes still wait for explicit approval.
-- Review the affected instructions and design decisions before replacing cycle-dependent behavior. Obtain explicit approval for schema changes, retirements and dependency removal.
-
-| Decision | Proposed default |
-| --- | --- |
-| Balances across periods | Keep each period's balance separate, as recorded. Closing a period carries nothing forward, and historical periods are never summed into an opening balance. A carried balance requires an explicit, authorized movement. |
-| Closed history | Keep closed periods read-only and available for consultation, including their movements, assignments and audit records. |
-| Effective dates | Keep the stored dates of plans, movements and consultations, along with their original cycle reference. Do not infer or rewrite dates. |
-| Tutor eligibility | Keep the current rule of active status plus membership in the cycle. If mandatory cycles are removed, active status decides and memberships remain as history. Deactivation blocks new records and leaves existing ones unchanged. |
-| Existing assignments | Keep every assignment in its original plan with its times, modality and status. Do not move, merge or delete any automatically. An Admin retires an assignment explicitly. |
-
-### Scope and exit criteria
-
-| Boundary | Direction | Evidence before retiring an existing path |
-| --- | --- | --- |
-| Cycles and scholarships | Remove mandatory cycle administration from everyday work. Use dates where needed and keep multiple informational scholarship references on a tutor. | Reconcile eligibility, archived assignments, references, movements, reversals, balances by period and read-only history on a seeded upgrade. |
-| Consultations and reports | Keep legacy intake and reports out of the core workflow. Retire mismatched implementations only after reviewing actual forms, report needs and consumers. | Useful source records, decisions and audit history have an approved destination. Remove only unused integrations and credentials. |
-| Initial data commands | Review the cycle-dependent import and verification package separately from external surveys. | Every useful input has a preservation or replacement path before retiring commands, fixtures or documentation. |
-| Tutor self-service | Defer new portal work. Preserve owner-scoped personal reads. Review team visibility separately. | Every enabled account has an appropriate landing page. No Tutor gains Admin access or loses required access as a side effect. |
-| Shared calculations | Centralize effective schedule selection and movement-derived balances for retained consumers. Move settings beside their use. | The same fixture produces consistent results across views. Removed paths leave no broken navigation, APIs, tests or documentation links. |
-
-Start with reversible changes that leave existing data intact. For changes to persisted data, use reviewed forward migrations. Exercise a fresh database and a seeded upgrade, compare before and after, and prove a recovery path before touching a shared environment. Update current-state documentation and affected specifications with each approved change. Run local verification and CI Gate on each deliverable.
 
 ## Phase: First calendar workflow
 
 ### Objective
 
 Let coordination prepare next week's schedule, handle a change and distribute a readable version without maintaining another copy by hand. Start with the existing schedule editor.
+
+### Early usage evidence
+
+Before changing the editor, reconstruct one fictitious week in it. This needs no code. Record where the week comes from, what must appear in the shared image, who edits it, what is copied into another tool and the specific gaps in the editor. Use the findings to set the scope below.
 
 ### Scope
 
@@ -163,7 +128,7 @@ Select an increment only when the team can describe who uses it, what repeated w
 
 - **Tutor portal.** Evaluate additional personal self-service separately from read-only team schedules. Restrict profile, movements and assignments to the authenticated owner. Define inactive-account behavior before changing current access.
 - **GETs and activities.** Distinguish planning from completion. Reuse date, topic, modality, link and responsible tutors for calendars and shareable materials. Credit hours only through an explicit authorized decision per participant.
-- **Surveys and reporting.** Integrate the forms from [2027 data capture](#2027-data-capture) using its definitions. Agree on duplicates and retention before integration. Preserve raw inputs and version mappings, normalize deterministically, review exceptions and prove that re-importing the same source changes no totals. Validate safe CSV, PDF or spreadsheet exports individually.
+- **Surveys and reporting.** Integrate the forms from [2027 data capture](#2027-data-capture) using its definitions. Agree on duplicates and retention before integration. Preserve raw inputs and version mappings, normalize deterministically, review exceptions and prove that re-importing the same source changes no totals. Validate safe CSV, PDF or spreadsheet exports individually. The archived consultation tables stay untouched in PostgreSQL until this integration decides their destination.
 - **Optional assistance.** Consider AI only for a measurable review or drafting task with an approved cost limit, synthetic inputs and human review. Keep calculations deterministic and the entire workflow usable without it.
 
 **Exit criteria.** Each increment works independently, preserves external tools, demonstrates the agreed improvement and passes authorization, privacy and regression checks. Integration never writes to the forms or their sheets, and no external publication follows from this roadmap.

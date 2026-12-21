@@ -35,8 +35,9 @@ database before each test and share seeds through `tests/integration/fixtures.ts
 Files that call routes or authorization helpers also use
 `tests/integration/auth-mocks.ts`.
 
-The [populated-upgrade scenario](../tests/integration/migration-upgrade.integration.test.ts) applies migrations through 0010, seeds synthetic legacy history, then applies the full set twice in a separate disposable database.
-It verifies preserved balances, movements, activities, categories, audits, planning records, and reversal through the current hour service.
+The [populated-upgrade scenarios](../tests/integration/migration-upgrade.integration.test.ts) each apply migrations up to a past schema, seed synthetic history, then apply the full set twice in a separate disposable database.
+The first starts at 0010 and verifies preserved balances, movements, activities, categories, audits, planning records, and reversal through the current hour service.
+The second starts at 0016 with an open and a closed cycle. It verifies that every cycle-scoped row keeps its dates and cycle, that scholarship references are backfilled once, and that the current Tutor, coverage, schedule, hour, and Tutor self-service services read the active period while keeping the closed cycle read-only.
 Cleanup removes the temporary database and migration folder; operational connections and the shared integration database are untouched.
 
 Fixtures are deterministic and synthetic. The E2E web-server wrapper seeds its
@@ -186,9 +187,9 @@ corepack pnpm screenshots:review
 corepack pnpm screenshots
 ```
 
-`screenshots:review` captures all 13 views in
+`screenshots:review` captures all 12 views in
 [`tests/screenshots/routes.ts`](../tests/screenshots/routes.ts) at 390×844,
-768×1024, and 1440×900 in light mode with reduced motion. It writes 39 full-page
+768×1024, and 1440×900 in light mode with reduced motion. It writes 36 full-page
 PNGs to `local-docs/tmp/ui-review/<slug>/populated/<width>-light.png`, with the
 declared matrix in `expected.json` and the recorded results, including an axe
 accessibility scan, in `observed.json`. The command fails when a view does not
