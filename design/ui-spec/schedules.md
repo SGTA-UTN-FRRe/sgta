@@ -4,11 +4,11 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 
 - Route: `/admin/schedules`. Access: Admin.
 - Purpose and success condition: build regular and special schedule plans without spreadsheet-style reformatting, creating and adjusting duty assignments while preserving plan history; who is present each hour is readable at a glance, careers are distinguishable, coverage gaps are noticeable without alarm, conflicts are explicit, and special periods never destroy the regular plan.
-- Primary action: `Agregar asignación`, which opens the assignment sheet for the selected plan. Secondary: `Nuevo plan` and `Archivo de planes`. Consequential: `Archivar plan`.
+- Primary action: `Agregar asignación`, which opens the assignment sheet for the selected plan. Secondary: `Copiar semana`, `Nuevo plan`, and `Archivo de planes`. Consequential: `Archivar plan`.
 
 ## Content order
 
-1. **Page header.** Title `Horarios`, description `Planificar guardias regulares y períodos especiales.`, the primary action `Agregar asignación`, and the quiet secondary actions `Nuevo plan` and `Archivo de planes`. The actions sit below the title until Wide.
+1. **Page header.** Title `Horarios`, description `Planificar guardias regulares y períodos especiales.`, the primary action `Agregar asignación`, and the quiet secondary actions `Copiar semana`, `Nuevo plan`, and `Archivo de planes`. `Copiar semana` appears only when a plan is selected. The actions sit below the title until Wide.
 2. **Plan bar.** One compact region: `Seleccionar plan` with a single-selection pill group labeled `Planes de horario` (each pill shows the plan name and kind; validity is its tooltip), the quiet `Archivar plan` at the end of the row, and a second row with the `Activo` or `Inactivo` status badge, the `Regular` or `Especial` badge, and inline `Vigencia` (`dd/mm/aaaa — dd/mm/aaaa`) and `Fecha de referencia`. The selected plan's name is the region's (visually hidden) heading.
 3. **Conflict notice** when conflicts exist (see States).
 4. **Calendar toolbar.** The view switch `Vista del calendario` (`Matriz` or `Bloques`) and, in Matriz, the coverage summary at the end of the row.
@@ -84,7 +84,7 @@ Each block takes its career from the assignment (`careerName`, `careerColor`), n
 ## Wireframe
 
 ```text
-Horarios                    [Nuevo plan] [Archivo de planes] [Agregar asignación]
+Horarios    [Copiar semana] [Nuevo plan] [Archivo de planes] [Agregar asignación]
 Planificar guardias regulares y períodos especiales.
 
 Seleccionar plan (Regular 2027 · Regular) (Mesas de julio · Especial)   [Archivar plan]
@@ -125,7 +125,7 @@ Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 | Title | Horarios |
 | Description | Planificar guardias regulares y períodos especiales. |
 | Primary action | Agregar asignación |
-| Secondary actions | Nuevo plan; Archivo de planes; Archivar plan |
+| Secondary actions | Copiar semana; Nuevo plan; Archivo de planes; Archivar plan |
 | Plan bar | Seleccionar plan (group name `Planes de horario`); Vigencia; Fecha de referencia; Activo; Inactivo; Regular; Especial |
 | Calendar toolbar | Vista del calendario; Matriz; Bloques |
 | Matrix | Matriz semanal; Matriz del día; Horario; Sin guardias asignadas; Sin cobertura |
@@ -136,6 +136,8 @@ Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 | Empty | Este horario todavía no tiene asignaciones. |
 | Error | No se pudo cargar el horario |
 | Success | La asignación se guardó correctamente.; La asignación se eliminó correctamente.; El plan se guardó correctamente.; El plan fue archivado correctamente.; El plan fue reactivado correctamente. |
+| Copy week success | La semana se copió correctamente.; La semana se copió correctamente. Se omitió 1 asignación de un tutor inactivo.; La semana se copió correctamente. Se omitieron `<n>` asignaciones de tutores inactivos. |
+| Copy week dialog | Copiar semana; Crear una semana editable a partir de `<plan>`. El plan original no cambia.; Semana del; La semana va del lunes `<dd/mm/aaaa>` al domingo `<dd/mm/aaaa>`.; Nombre; Semana del `<dd/mm/aaaa>` (default name); Cancelar; Copiando...; Completar la semana y el nombre para continuar. |
 
 ## Overlays
 
@@ -158,6 +160,17 @@ A `Dialog` titled `Crear plan de horario` opened by `Nuevo plan` or `Crear plan`
 - Actions: `Cancelar` and `Guardar plan` (`Guardando...` while pending).
 - Validation copy: `Completar nombre y vigencia para continuar.` and `La fecha final debe ser posterior o igual a la fecha inicial.`
 - Server errors: `La vigencia del plan especial se superpone con otro plan especial activo.`, `Ya existe otro plan regular activo.`, `El plan pertenece a un período cerrado y sólo puede consultarse.`, and `El plan ya no está disponible. Actualizar el horario e intentar nuevamente.`
+
+### Copy week dialog
+
+A `Dialog` titled `Copiar semana` opened by `Copiar semana`, with the description `Crear una semana editable a partir de <plan>. El plan original no cambia.`
+
+- Fields: `Semana del` (date) and `Nombre`. The date accepts any day and stands for its whole week; the help text reads `La semana va del lunes <dd/mm/aaaa> al domingo <dd/mm/aaaa>.` It defaults to the Monday after the reference date.
+- `Nombre` defaults to `Semana del <dd/mm/aaaa>` with that week's Monday and follows the date until it is edited.
+- Actions: `Cancelar` and `Copiar semana` (`Copiando...` while pending). The dialog stays open while the copy is pending.
+- Validation copy: `Completar la semana y el nombre para continuar.`
+- Server errors stay in the dialog with the entered values: the messages of the new plan dialog, plus `La sesión expiró. Volver a iniciar sesión para continuar.` and `No se pudo guardar el cambio. Intentar nuevamente.`
+- Success selects the new plan, clears the career filter, and shows `La semana se copió correctamente.` When assignments of inactive Tutors were left out, the message adds `Se omitió 1 asignación de un tutor inactivo.` or `Se omitieron <n> asignaciones de tutores inactivos.`
 
 ### Plan archive sheet
 
@@ -183,6 +196,8 @@ The scheduling scope is the active period for the Tutorías area: plans without 
 - a special plan becomes effective only during its validity;
 - at most one active special plan may be effective for any calendar date, so overlapping active special plans are prohibited;
 - when no special plan applies to a date, the regular plan is effective.
+
+A copied week is a special plan valid from Monday to Sunday that starts with the assignments of any active plan. It is independent of its source: changing the copy never changes the original plan.
 
 Assignment validation: the end is after the start, the Tutor is active, the date lies within the plan's validity, the modality is `Presencial` or `Virtual`, overlap and conflict rules hold, and no recurrence is impossible. A failure preserves valid values and the conflict message identifies what conflicts.
 

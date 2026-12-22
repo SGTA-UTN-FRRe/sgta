@@ -41,7 +41,7 @@ import {
   type PlanDraft,
 } from "./schedule-view-model";
 
-function FormError({ message }: { message: string }) {
+export function FormError({ message }: { message: string }) {
   return (
     <div className="flex items-start gap-3 text-sm" role="alert">
       <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />

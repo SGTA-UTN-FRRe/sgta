@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, History, Plus } from "lucide-react";
+import { Archive, Copy, History, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -17,9 +17,12 @@ import type {
   SafeScheduleAssignment,
   SafeSchedulePlan,
   SafeScheduleWorkspace,
+  ScheduleWeekCopy,
 } from "./schedule-service";
+import { ScheduleWeekCopyDialog } from "./schedule-week-copy-dialog";
 import {
   deriveWorkspaceState,
+  formatWeekCopyResult,
   getScheduleErrorMessage,
   requestJson,
   ScheduleRequestError,
@@ -28,6 +31,7 @@ import {
   type AssignmentView,
   type PlanDraft,
   type SchedulesScreenState,
+  type WeekCopyDraft,
 } from "./schedule-view-model";
 import { findVisible, getInitialPlanId, notifySaved, pageTitleId, returnFocus } from "./schedule-screen-utils";
 import { SchedulesLoadingState } from "./schedules-loading-state";
@@ -55,6 +59,8 @@ export function SchedulesScreen({
   const [editorTarget, setEditorTarget] = useState<AssignmentEditorTarget | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
+  const [weekCopySource, setWeekCopySource] = useState<SafeSchedulePlan | null>(null);
+  const [isWeekCopyOpen, setIsWeekCopyOpen] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [isArchiveConfirmationOpen, setIsArchiveConfirmationOpen] = useState(false);
@@ -62,6 +68,7 @@ export function SchedulesScreen({
   const editorTriggerRef = useRef<HTMLElement | null>(null);
   const editorAssignmentIdRef = useRef<string | null>(null);
   const planDialogTriggerRef = useRef<HTMLElement | null>(null);
+  const weekCopyTriggerRef = useRef<HTMLElement | null>(null);
   const archiveSheetTriggerRef = useRef<HTMLElement | null>(null);
 
   const activePlans = useMemo(
@@ -198,6 +205,17 @@ export function SchedulesScreen({
     planDialogTriggerRef.current = null;
   }, []);
 
+  const openWeekCopy = useCallback((plan: SafeSchedulePlan, trigger: HTMLElement) => {
+    weekCopyTriggerRef.current = trigger;
+    setWeekCopySource(plan);
+    setIsWeekCopyOpen(true);
+  }, []);
+
+  const restoreWeekCopyFocus = useCallback((event: Event) => {
+    returnFocus(event, weekCopyTriggerRef.current);
+    weekCopyTriggerRef.current = null;
+  }, []);
+
   const openArchiveSheet = useCallback((trigger: HTMLElement) => {
     archiveSheetTriggerRef.current = trigger;
     setArchiveError(null);
@@ -228,6 +246,40 @@ export function SchedulesScreen({
       }
     },
     [refreshWorkspace],
+  );
+
+  const copyWeek = useCallback(
+    async (draft: WeekCopyDraft) => {
+      if (!weekCopySource) {
+        throw new ScheduleRequestError("plan_not_found", 404);
+      }
+
+      setIsMutating(true);
+
+      try {
+        const { plan, skippedAssignments } = await requestJson<ScheduleWeekCopy>(
+          `/api/admin/schedules/plans/${weekCopySource.id}/week-copies`,
+          { body: JSON.stringify(draft), method: "POST" },
+        );
+
+        try {
+          await refreshWorkspace(plan.id);
+        } catch {
+          // The copy is saved; keep it selected so the error notice can retry its load.
+          setWorkspace((current) =>
+            current && { ...current, plans: [...current.plans, plan], selectedPlan: plan },
+          );
+          setSelectedPlanId(plan.id);
+        }
+
+        setSelectedCareers([]);
+        setIsWeekCopyOpen(false);
+        notifySaved(formatWeekCopyResult(skippedAssignments));
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [refreshWorkspace, weekCopySource],
   );
 
   const saveAssignment = useCallback(
@@ -406,6 +458,17 @@ export function SchedulesScreen({
     );
     headerSecondaryActions = (
       <>
+        {selectedPlan && (
+          <Button
+            disabled={isMutating || isLoading}
+            onClick={(event) => openWeekCopy(selectedPlan, event.currentTarget)}
+            type="button"
+            variant="ghost"
+          >
+            <Copy aria-hidden="true" />
+            Copiar semana
+          </Button>
+        )}
         <Button disabled={isMutating} onClick={(event) => openPlanDialog(event.currentTarget)} type="button" variant="ghost">
           <Plus aria-hidden="true" />
           Nuevo plan
@@ -534,6 +597,20 @@ export function SchedulesScreen({
             onSave={savePlan}
             open={isPlanDialogOpen}
           />
+          {weekCopySource && (
+            <ScheduleWeekCopyDialog
+              onCloseAutoFocus={restoreWeekCopyFocus}
+              onCopy={copyWeek}
+              onOpenChange={(open) => {
+                if (!isMutating) {
+                  setIsWeekCopyOpen(open);
+                }
+              }}
+              open={isWeekCopyOpen}
+              planName={weekCopySource.name}
+              referenceDate={workspace.effective.date}
+            />
+          )}
           <PlansArchiveSheet
             archivedPlans={archivedPlans}
             error={archiveError}

@@ -654,6 +654,85 @@ describe("SchedulesScreen", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  describe("copying a week", () => {
+    const copiedPlan: SafeSchedulePlan = {
+      ...specialPlan,
+      id: "99999999-9999-4999-8999-999999999999",
+      name: "Semana del 21/09/2026",
+      status: "ACTIVE",
+      validFrom: "2026-09-21",
+      validTo: "2026-09-27",
+    };
+    const copiedWorkspace = createWorkspace({
+      assignments: [{ ...mondayAssignment, planId: copiedPlan.id }],
+      plans: [regularPlan, copiedPlan],
+      selectedPlan: copiedPlan,
+    });
+
+    function installCopyFetch(loadResponse: () => Response) {
+      return installFetch(async (input, init) => {
+        if (init?.method === "POST") {
+          expect(String(input)).toBe(`/api/admin/schedules/plans/${regularPlan.id}/week-copies`);
+          expect(JSON.parse(String(init.body))).toEqual({ name: copiedPlan.name, weekStart: "2026-09-21" });
+          return jsonResponse({ copiedAssignments: 1, plan: copiedPlan, skippedAssignments: 1 }, 201);
+        }
+
+        return loadResponse();
+      });
+    }
+
+    async function copyWeek(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByRole("button", { name: "Copiar semana" }));
+      const dialog = screen.getByRole("dialog", { name: "Copiar semana" });
+      await Promise.all([
+        waitForElementToBeRemoved(dialog),
+        user.click(within(dialog).getByRole("button", { name: "Copiar semana" })),
+      ]);
+    }
+
+    it("selects the new plan, clears the career filter, and reports skipped assignments", async () => {
+      const user = userEvent.setup();
+      installCopyFetch(() => jsonResponse(copiedWorkspace));
+      render(<SchedulesScreen state="default" workspace={workspace} />);
+
+      await user.click(within(screen.getByRole("region", { name: "Carreras" })).getByRole("button", { name: /^ISI / }));
+      expect(screen.getByRole("button", { name: "Mostrar todas" })).toBeInTheDocument();
+      await copyWeek(user);
+
+      expect(screen.getByRole("heading", { level: 2, name: copiedPlan.name })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Mostrar todas" })).not.toBeInTheDocument();
+      expect(mocks.toastSuccess).toHaveBeenCalledExactlyOnceWith("Cambios guardados", {
+        description: "La semana se copió correctamente. Se omitió 1 asignación de un tutor inactivo.",
+      });
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Copiar semana" })).toHaveFocus();
+      });
+    });
+
+    it("keeps the saved copy selected when the reload fails", async () => {
+      const user = userEvent.setup();
+      installCopyFetch(() => jsonResponse({ error: "internal_server_error" }, 500));
+      render(<SchedulesScreen state="default" workspace={workspace} />);
+
+      await copyWeek(user);
+
+      expect(screen.getByRole("heading", { level: 2, name: copiedPlan.name })).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("No se pudo cargar el horario");
+      expect(screen.getByRole("button", { name: "Reintentar" })).toBeInTheDocument();
+    });
+
+    it("is offered only when a plan is selected", () => {
+      render(
+        <SchedulesScreen
+          state="no-plan"
+          workspace={createWorkspace({ assignments: [], plans: [specialPlan], selectedPlan: null })}
+        />,
+      );
+
+      expect(screen.queryByRole("button", { name: "Copiar semana" })).not.toBeInTheDocument();
+    });
+  });
+
   it("names conflicting assignments and opens the first one for review", async () => {
     const user = userEvent.setup();
     const conflictWorkspace = createWorkspace({
