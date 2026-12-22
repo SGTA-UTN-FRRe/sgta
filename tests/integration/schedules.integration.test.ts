@@ -19,6 +19,7 @@ import {
   copyScheduleWeek,
   createScheduleAssignment,
   createSchedulePlan,
+  getSchedulePlanForWeek,
   getScheduleWorkspace,
   listScheduleAssignments,
   listSchedulePlans,
@@ -29,6 +30,8 @@ import {
   updateScheduleAssignment,
   updateSchedulePlan,
 } from "@/features/schedules/schedule-service";
+import { renderScheduleWeekImage } from "@/features/schedules/schedule-week-image";
+import { buildScheduleWeekImageModel } from "@/features/schedules/schedule-week-image-model";
 
 import { getRows, resetDatabase, seedIdentities } from "./fixtures";
 import { getIntegrationDatabase } from "./setup";
@@ -970,5 +973,99 @@ describe("schedule week copies", () => {
     const { plans, assignments } = await readScheduleRows();
     expect(plans.filter((plan) => plan.kind === "SPECIAL")).toHaveLength(1);
     expect(assignments).toHaveLength(2);
+  });
+
+  it("renders the saved copy as an image that changes only after an edit", async () => {
+    const { database, context, source } = await seedSourcePlan();
+    const copy = await copyScheduleWeek(database, source.id, targetWeek, context);
+    const [copiedAssignment] = (await readPlanRows(copy.plan.id)).assignments;
+    await transitionScheduleAssignmentStatus(
+      database,
+      (
+        await createScheduleAssignment(
+          database,
+          {
+            planId: copy.plan.id,
+            tutorId: copiedAssignment!.tutorId,
+            pattern: "WEEKDAY",
+            weekday: 2,
+            startMinutes: 480,
+            endMinutes: 600,
+          },
+          context,
+        )
+      ).id,
+      { status: "INACTIVE" },
+      context,
+    );
+    const rowsBefore = await readScheduleRows();
+
+    async function exportWeek() {
+      const { assignments, plan } = await getSchedulePlanForWeek(database, copy.plan.id, {
+        week: targetWeek.weekStart,
+      });
+      const model = buildScheduleWeekImageModel(plan, assignments, targetWeek.weekStart);
+
+      return { image: Buffer.from(await renderScheduleWeekImage(model)), model };
+    }
+
+    const saved = await exportWeek();
+    const repeated = await exportWeek();
+    const block = { displayName: "Ada", careerColor: "BLUE", detail: "CS" };
+
+    expect(saved.model.days.map((day) => day.timeRanges)).toEqual([
+      [{ time: "08:00–10:00", blocks: [block] }],
+      [],
+      [],
+      [],
+      [],
+    ]);
+    expect(repeated.image.equals(saved.image)).toBe(true);
+    await expect(readScheduleRows()).resolves.toEqual(rowsBefore);
+
+    await updateScheduleAssignment(
+      database,
+      copiedAssignment!.id,
+      { pattern: "WEEKDAY", weekday: 1, startMinutes: 480, endMinutes: 660, modality: "VIRTUAL" },
+      context,
+    );
+    const edited = await exportWeek();
+
+    expect(edited.model.days[0]!.timeRanges).toEqual([
+      { time: "08:00–11:00", blocks: [{ ...block, detail: "CS · Virtual" }] },
+    ]);
+    expect(edited.image.equals(saved.image)).toBe(false);
+  });
+
+  it("reads a week for the image only from an active plan that is valid in it", async () => {
+    const { database, context, source } = await seedSourcePlan();
+    const special = { kind: "SPECIAL" as const, validFrom: "2027-05-05", validTo: "2027-05-11" };
+    const openPlan = await createSchedulePlan(database, { name: "Exam days", ...special }, context);
+    const archivedPlan = await createSchedulePlan(
+      database,
+      { name: "Archived", status: "INACTIVE", ...special },
+      context,
+    );
+    const closedCycleId = await insertCycle("Closed 2026", "CLOSED");
+    const closedPlanId = await insertCyclePlan(closedCycleId, { name: "Closed", ...special });
+
+    for (const week of ["2027-05-03", "2027-05-10"]) {
+      await expect(
+        getSchedulePlanForWeek(database, openPlan.id, { week }),
+      ).resolves.toMatchObject({ plan: { id: openPlan.id }, assignments: [] });
+    }
+    for (const week of ["2027-04-26", "2027-05-17"]) {
+      await expect(
+        getSchedulePlanForWeek(database, openPlan.id, { week }),
+      ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.validationError });
+    }
+    for (const planId of [archivedPlan.id, closedPlanId, "99999999-9999-4999-8999-999999999999"]) {
+      await expect(
+        getSchedulePlanForWeek(database, planId, { week: "2027-05-03" }),
+      ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.planNotFound });
+    }
+    await expect(
+      getSchedulePlanForWeek(database, source.id, { week: "2027-05-03" }),
+    ).resolves.toMatchObject({ assignments: [{ tutorDisplayName: "Ada" }] });
   });
 });

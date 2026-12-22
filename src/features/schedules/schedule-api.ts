@@ -18,6 +18,7 @@ import {
   scheduleAssignmentStatusInputSchema,
   schedulePlanListInputSchema,
   schedulePlanStatusInputSchema,
+  scheduleWeekImageInputSchema,
   scheduleWorkspaceInputSchema,
   updateScheduleAssignmentInputSchema,
   updateSchedulePlanInputSchema,
@@ -167,6 +168,10 @@ function getQueryObject(request: Request) {
 
 export function parseScheduleWorkspaceQuery(request: Request) {
   return scheduleWorkspaceInputSchema.safeParse(getQueryObject(request));
+}
+
+export function parseScheduleWeekImageQuery(request: Request) {
+  return scheduleWeekImageInputSchema.safeParse(getQueryObject(request));
 }
 
 export function parseSchedulePlanListQuery(request: Request) {
