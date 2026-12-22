@@ -5,8 +5,10 @@ import {
   buildScheduleMatrix,
   formatAssignmentPerson,
   formatWeekCopyResult,
+  getDefaultExportWeek,
   getNextWeekStart,
   getPlanDays,
+  getPlanWeekBounds,
   getWeekStart,
   toAssignmentView,
   withDisplayNames,
@@ -137,6 +139,21 @@ describe("schedule display names", () => {
   it("adds weekend columns only when the plan uses them", () => {
     expect(getPlanDays([assignment({})])).toEqual(["LUN", "MAR", "MIÉ", "JUE", "VIE"]);
     expect(getPlanDays([assignment({ weekday: 7 })])).toEqual(["LUN", "MAR", "MIÉ", "JUE", "VIE", "DOM"]);
+  });
+});
+
+describe("week export", () => {
+  const validity = { validFrom: "2027-03-03", validTo: "2027-03-16" };
+
+  it("resolves the calendar weeks that the validity touches", () => {
+    expect(getPlanWeekBounds(validity)).toEqual({ firstWeek: "2027-03-01", lastWeek: "2027-03-15" });
+  });
+
+  it("defaults to the reference week only while the plan is valid on that date", () => {
+    expect(getDefaultExportWeek(validity, "2027-03-14")).toBe("2027-03-08");
+    expect(getDefaultExportWeek(validity, "2027-03-16")).toBe("2027-03-15");
+    expect(getDefaultExportWeek(validity, "2027-03-02")).toBe("2027-03-01");
+    expect(getDefaultExportWeek(validity, "2027-03-17")).toBe("2027-03-01");
   });
 });
 

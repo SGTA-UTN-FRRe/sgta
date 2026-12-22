@@ -95,7 +95,11 @@ export const copyScheduleWeekInputSchema = z
   .strict();
 
 export const scheduleWeekImageInputSchema = z
-  .object({ week: weekStartSchema })
+  .object({
+    week: weekStartSchema,
+    /** Ignored. It makes each preview URL unique, so a browser cannot show an earlier image. */
+    request: z.string().max(36).optional(),
+  })
   .strict();
 
 const assignmentFieldsSchema = z

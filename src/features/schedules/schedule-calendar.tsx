@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarRange, CircleAlert, LayoutGrid } from "lucide-react";
+import { CalendarRange, CircleAlert, ImageDown, LayoutGrid } from "lucide-react";
 import { useMemo } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -26,8 +26,10 @@ import {
 interface ScheduleCalendarProps {
   calendarView: "matrix" | "blocks";
   conflicts: SafeScheduleWorkspace["conflicts"];
+  isExportDisabled: boolean;
   onCalendarViewChange: (view: "matrix" | "blocks") => void;
   onEdit: (assignment: AssignmentView, trigger: HTMLElement) => void;
+  onExport: (trigger: HTMLElement) => void;
   onSelectedCareersChange: (careers: string[]) => void;
   onSelectedDayChange: (day: string) => void;
   planAssignments: AssignmentView[];
@@ -70,7 +72,7 @@ function CoverageSummaryText({ summary }: { summary: CoverageSummary }) {
 }
 
 export function ScheduleCalendar({
-  calendarView, conflicts, onCalendarViewChange, onEdit, onSelectedCareersChange,
+  calendarView, conflicts, isExportDisabled, onCalendarViewChange, onEdit, onExport, onSelectedCareersChange,
   onSelectedDayChange, planAssignments, selectedAssignmentId, selectedCareers, selectedDay,
 }: ScheduleCalendarProps) {
   const displayAssignments = useMemo(() => withDisplayNames(planAssignments), [planAssignments]);
@@ -137,6 +139,19 @@ export function ScheduleCalendar({
     });
   }, [planAssignments, conflicts]);
 
+  const exportButton = (
+    <Button
+      disabled={isExportDisabled || planAssignments.length === 0}
+      onClick={(event) => onExport(event.currentTarget)}
+      size="sm"
+      type="button"
+      variant="outline"
+    >
+      <ImageDown aria-hidden="true" />
+      Exportar imagen
+    </Button>
+  );
+
   return (
     <>
       {conflictDescriptions.length > 0 && (
@@ -173,11 +188,14 @@ export function ScheduleCalendar({
       )}
 
       {planAssignments.length === 0 ? (
-        <SystemState
-          description="Agregar una asignación para comenzar a organizar las guardias."
-          title="Este horario todavía no tiene asignaciones."
-          variant="empty"
-        />
+        <section aria-label="Calendario del plan" className="space-y-3">
+          <div className="flex justify-end">{exportButton}</div>
+          <SystemState
+            description="Agregar una asignación para comenzar a organizar las guardias."
+            title="Este horario todavía no tiene asignaciones."
+            variant="empty"
+          />
+        </section>
       ) : (
         <section aria-label="Calendario del plan" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -202,7 +220,10 @@ export function ScheduleCalendar({
                 Bloques
               </ToggleGroupItem>
             </ToggleGroup>
-            {calendarView === "matrix" && <CoverageSummaryText summary={weekMatrix.summary} />}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+              {calendarView === "matrix" && <CoverageSummaryText summary={weekMatrix.summary} />}
+              {exportButton}
+            </div>
           </div>
           <CareerLegend
             careers={careers.map((career) => ({ ...career, id: career.name }))}

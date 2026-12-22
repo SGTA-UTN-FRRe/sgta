@@ -100,6 +100,12 @@ describe("Admin schedule week image route", () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   });
 
+  it("accepts the marker that makes each preview URL unique", async () => {
+    const response = await getImage("?week=2027-03-08&request=k3v9x2");
+
+    expect(response.status).toBe(200);
+  });
+
   it.each([
     [SCHEDULE_ERROR_CODES.validationError, 400, "invalid_request"],
     [SCHEDULE_ERROR_CODES.planNotFound, 404, "plan_not_found"],

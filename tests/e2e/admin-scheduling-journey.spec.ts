@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { makeSignature } from "better-auth/crypto";
@@ -5,19 +7,31 @@ import { makeSignature } from "better-auth/crypto";
 import {
   E2E_ADMIN_SESSION_TOKEN,
   E2E_AUTH_SECRET,
+  E2E_TUTOR_SESSION_TOKEN,
 } from "./e2e-test-data";
 import { activateWithKeyboard, expectAccessibleOverlay, focusWithKeyboard, selectWithKeyboard } from "./keyboard-helpers";
 import { addE2ESessionCookie } from "./session-cookie";
 
 const scheduleDate = "2027-01-18";
 
-async function signInAdmin(context: BrowserContext) {
-  const signedSessionToken = `${E2E_ADMIN_SESSION_TOKEN}.${await makeSignature(
-    E2E_ADMIN_SESSION_TOKEN,
-    E2E_AUTH_SECRET,
-  )}`;
+async function signIn(context: BrowserContext, token: string) {
+  const signedSessionToken = `${token}.${await makeSignature(token, E2E_AUTH_SECRET)}`;
 
   await addE2ESessionCookie(context, signedSessionToken);
+}
+
+const signInAdmin = (context: BrowserContext) => signIn(context, E2E_ADMIN_SESSION_TOKEN);
+
+/** Opens the export dialog, waits for its preview, and returns the image that it requested. */
+async function previewWeekImage(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Exportar semana" });
+  const [response] = await Promise.all([
+    page.waitForResponse((candidate) => candidate.url().includes("/image?week=")),
+    activateWithKeyboard(page, page.getByRole("button", { name: "Exportar imagen", exact: true })),
+  ]);
+  await expect(dialog.getByRole("img", { name: "Horario del 01/02/2027 al 07/02/2027" })).toBeVisible();
+
+  return { dialog, image: await response.body(), url: response.url() };
 }
 
 async function readHourRecords(page: Page) {
@@ -115,7 +129,7 @@ test.describe("authenticated Admin schedule planning", () => {
     await expect(assignmentDialog).not.toBeVisible();
   });
 
-  test("copies a plan into an editable week without changing the original", async ({ context, page }) => {
+  test("copies, edits, and exports a week without changing the original", async ({ browser, context, page }) => {
     await signInAdmin(context);
     await page.setViewportSize({ width: 1280, height: 900 });
     const hourRecords = await readHourRecords(page);
@@ -146,7 +160,7 @@ test.describe("authenticated Admin schedule planning", () => {
       await expect(copyDialog.getByLabel("Semana del")).toHaveValue("2027-01-20");
     });
 
-    await test.step("copy the plan and change one assignment", async () => {
+    await test.step("copy the plan", async () => {
       await copyDialog.getByLabel("Semana del").fill("2027-02-01");
       await activateWithKeyboard(page, submitCopy);
       await expect(copyDialog).toBeHidden();
@@ -155,17 +169,67 @@ test.describe("authenticated Admin schedule planning", () => {
       ).toBeVisible();
       await expect(copyTrigger).toBeFocused();
       await expect(copiedPlan).toHaveAttribute("aria-pressed", "true");
+    });
 
+    const original = await test.step("preview the copy before the change", async () => {
+      const exported = await previewWeekImage(page);
+      // A one-week plan has no week to choose.
+      await expect(exported.dialog.getByLabel("Semana del")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(exported.dialog).toBeHidden();
+      return exported.image;
+    });
+
+    await test.step("change one assignment of the copy", async () => {
       await activateWithKeyboard(page, originalDuty);
       const editor = page.getByRole("dialog", { name: "Editar asignación" });
       await editor.getByLabel("Fin").fill("09:30");
       await activateWithKeyboard(page, editor.getByRole("button", { name: "Guardar asignación" }));
       await expect(editor).toBeHidden();
       await expect(changedDuty).toBeVisible();
+      // While a notification is open, Tab returns from it to the previous control, so the toolbar
+      // above the edited assignment is out of reach.
+      await expect(
+        page.getByRole("region", { name: "Notificaciones" }).getByText("Cambios guardados"),
+      ).toHaveCount(0);
+    });
+
+    const revised = await test.step("preview the saved change", async () => {
+      const exported = await previewWeekImage(page);
+      expect(exported.image.equals(original)).toBe(false);
+      await page.keyboard.press("Escape");
+      await expect(exported.dialog).toBeHidden();
+      return exported.image;
+    });
+
+    await test.step("export the same image after a reload", async () => {
+      await page.reload();
+      await expect(copiedPlan).toHaveAttribute("aria-pressed", "true");
+      const { dialog, image, url } = await previewWeekImage(page);
+      expect(image.equals(revised)).toBe(true);
+
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        activateWithKeyboard(page, dialog.getByRole("link", { name: "Descargar" })),
+      ]);
+      expect(download.suggestedFilename()).toBe("horario-2027-02-01.png");
+      const file = await readFile(await download.path());
+      expect(file.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+      expect(file.equals(revised)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+
+      for (const [token, status] of [[null, 401], [E2E_TUTOR_SESSION_TOKEN, 403]] as const) {
+        const otherContext = await browser.newContext();
+        if (token) {
+          await signIn(otherContext, token);
+        }
+        expect((await otherContext.request.get(url)).status()).toBe(status);
+        await otherContext.close();
+      }
     });
 
     await test.step("reopen both plans", async () => {
-      await page.reload();
       // The copy is the effective plan of its week; select it again from the original.
       await activateWithKeyboard(page, regularPlan);
       await expect(originalDuty).toBeVisible();

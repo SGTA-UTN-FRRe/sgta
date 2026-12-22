@@ -20,6 +20,7 @@ import type {
   ScheduleWeekCopy,
 } from "./schedule-service";
 import { ScheduleWeekCopyDialog } from "./schedule-week-copy-dialog";
+import { ScheduleWeekExportDialog } from "./schedule-week-export-dialog";
 import {
   deriveWorkspaceState,
   formatWeekCopyResult,
@@ -61,6 +62,7 @@ export function SchedulesScreen({
   const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
   const [weekCopySource, setWeekCopySource] = useState<SafeSchedulePlan | null>(null);
   const [isWeekCopyOpen, setIsWeekCopyOpen] = useState(false);
+  const [isWeekExportOpen, setIsWeekExportOpen] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [isArchiveConfirmationOpen, setIsArchiveConfirmationOpen] = useState(false);
@@ -69,6 +71,7 @@ export function SchedulesScreen({
   const editorAssignmentIdRef = useRef<string | null>(null);
   const planDialogTriggerRef = useRef<HTMLElement | null>(null);
   const weekCopyTriggerRef = useRef<HTMLElement | null>(null);
+  const weekExportTriggerRef = useRef<HTMLElement | null>(null);
   const archiveSheetTriggerRef = useRef<HTMLElement | null>(null);
 
   const activePlans = useMemo(
@@ -214,6 +217,16 @@ export function SchedulesScreen({
   const restoreWeekCopyFocus = useCallback((event: Event) => {
     returnFocus(event, weekCopyTriggerRef.current);
     weekCopyTriggerRef.current = null;
+  }, []);
+
+  const openWeekExport = useCallback((trigger: HTMLElement) => {
+    weekExportTriggerRef.current = trigger;
+    setIsWeekExportOpen(true);
+  }, []);
+
+  const restoreWeekExportFocus = useCallback((event: Event) => {
+    returnFocus(event, weekExportTriggerRef.current);
+    weekExportTriggerRef.current = null;
   }, []);
 
   const openArchiveSheet = useCallback((trigger: HTMLElement) => {
@@ -574,8 +587,10 @@ export function SchedulesScreen({
               <ScheduleCalendar
                 calendarView={calendarView}
                 conflicts={workspace.conflicts}
+                isExportDisabled={isMutating}
                 onCalendarViewChange={setCalendarView}
                 onEdit={openEditEditor}
+                onExport={openWeekExport}
                 onSelectedCareersChange={setSelectedCareers}
                 onSelectedDayChange={setSelectedDay}
                 planAssignments={planAssignments}
@@ -635,6 +650,13 @@ export function SchedulesScreen({
             plan={selectedPlan}
             target={editorTarget}
             tutors={workspace.eligibleTutors}
+          />
+          <ScheduleWeekExportDialog
+            onCloseAutoFocus={restoreWeekExportFocus}
+            onOpenChange={setIsWeekExportOpen}
+            open={isWeekExportOpen}
+            plan={selectedPlan}
+            referenceDate={workspace.effective.date}
           />
         </>
       )}
