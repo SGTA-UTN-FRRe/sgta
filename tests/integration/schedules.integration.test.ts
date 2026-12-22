@@ -1,10 +1,12 @@
-import { eq, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   administrativeCycle,
   auditEvent,
   career,
+  hourCategory,
+  hourMovement,
   scheduleAssignment,
   schedulePlan,
   tutor,
@@ -14,6 +16,7 @@ import {
 } from "@/db/schema";
 import { transitionTutorStatus } from "@/features/tutors/tutor-service";
 import {
+  copyScheduleWeek,
   createScheduleAssignment,
   createSchedulePlan,
   getScheduleWorkspace,
@@ -688,5 +691,284 @@ describe("schedules integration", () => {
       .from(schedulePlan)
       .where(eq(schedulePlan.id, openSpecialId));
     expect(closedPlan).toEqual({ cycleId: openCycleId, status: "ACTIVE" });
+  });
+});
+
+describe("schedule week copies", () => {
+  const targetWeek = { name: "Semana del 08/03/2027", weekStart: "2027-03-08" };
+
+  async function readScheduleRows() {
+    const database = getIntegrationDatabase();
+
+    return {
+      plans: await database.select().from(schedulePlan).orderBy(asc(schedulePlan.id)),
+      assignments: await database
+        .select()
+        .from(scheduleAssignment)
+        .orderBy(asc(scheduleAssignment.id)),
+      auditEvents: await database.select().from(auditEvent).orderBy(asc(auditEvent.id)),
+    };
+  }
+
+  async function readPlanRows(planId: string) {
+    const { plans, assignments } = await readScheduleRows();
+
+    return {
+      plan: plans.find((plan) => plan.id === planId),
+      assignments: assignments.filter((assignment) => assignment.planId === planId),
+    };
+  }
+
+  async function seedSourcePlan() {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const { careerId, tutorId } = await seedCareerAndTutor();
+    const context = { actorId: admin.id };
+    const source = await createSchedulePlan(
+      database,
+      { name: "Regular 2027", kind: "REGULAR", validFrom: "2027-01-01", validTo: "2027-12-31" },
+      context,
+    );
+    await createScheduleAssignment(
+      database,
+      { planId: source.id, tutorId, pattern: "WEEKDAY", weekday: 1, startMinutes: 480, endMinutes: 600 },
+      context,
+    );
+
+    return { database, context, careerId, tutorId, source };
+  }
+
+  it("copies the week's active assignments, counts inactive Tutors, and writes one audit event", async () => {
+    const { database, context, careerId, tutorId, source } = await seedSourcePlan();
+    const [inactiveTutor] = await database
+      .insert(tutor)
+      .values({
+        firstName: "Inactive",
+        lastName: "Tutor",
+        primaryCareerId: careerId,
+        status: "INACTIVE",
+      })
+      .returning({ id: tutor.id });
+    const times = { startMinutes: 840, endMinutes: 960 };
+    const dated = { planId: source.id, tutorId, pattern: "DATE" as const, ...times };
+    await database.insert(scheduleAssignment).values([
+      { ...dated, assignmentDate: "2027-03-07" },
+      { ...dated, assignmentDate: "2027-03-08", kind: "RECOVERY", modality: "VIRTUAL" },
+      { ...dated, assignmentDate: "2027-03-14" },
+      { ...dated, assignmentDate: "2027-03-15" },
+      { planId: source.id, tutorId, pattern: "WEEKDAY", weekday: 3, status: "INACTIVE", ...times },
+      { planId: source.id, tutorId: inactiveTutor!.id, pattern: "WEEKDAY", weekday: 2, ...times },
+      { ...dated, tutorId: inactiveTutor!.id, assignmentDate: "2027-03-10" },
+      { ...dated, tutorId: inactiveTutor!.id, assignmentDate: "2027-03-20" },
+    ]);
+    const sourceBefore = await readPlanRows(source.id);
+    const auditEventsBefore = (await readScheduleRows()).auditEvents;
+
+    const copy = await copyScheduleWeek(database, source.id, targetWeek, context);
+
+    expect(copy).toMatchObject({
+      plan: {
+        cycleId: null,
+        name: targetWeek.name,
+        kind: "SPECIAL",
+        status: "ACTIVE",
+        validFrom: "2027-03-08",
+        validTo: "2027-03-14",
+      },
+      copiedAssignments: 3,
+      skippedAssignments: 2,
+    });
+    const copied = (await readPlanRows(copy.plan.id)).assignments.map((assignment) => ({
+      tutorId: assignment.tutorId,
+      pattern: assignment.pattern,
+      weekday: assignment.weekday,
+      assignmentDate: assignment.assignmentDate,
+      startMinutes: assignment.startMinutes,
+      endMinutes: assignment.endMinutes,
+      kind: assignment.kind,
+      modality: assignment.modality,
+      status: assignment.status,
+    }));
+    const expectedDated = {
+      tutorId,
+      pattern: "DATE",
+      weekday: null,
+      ...times,
+      kind: "DUTY",
+      modality: "IN_PERSON",
+      status: "ACTIVE",
+    };
+    expect(copied).toHaveLength(3);
+    expect(copied).toEqual(
+      expect.arrayContaining([
+        {
+          ...expectedDated,
+          pattern: "WEEKDAY",
+          weekday: 1,
+          assignmentDate: null,
+          startMinutes: 480,
+          endMinutes: 600,
+        },
+        { ...expectedDated, assignmentDate: "2027-03-08", kind: "RECOVERY", modality: "VIRTUAL" },
+        { ...expectedDated, assignmentDate: "2027-03-14" },
+      ]),
+    );
+    await expect(readPlanRows(source.id)).resolves.toEqual(sourceBefore);
+
+    const previousEventIds = new Set(auditEventsBefore.map((event) => event.id));
+    const newEvents = (await readScheduleRows()).auditEvents.filter(
+      (event) => !previousEventIds.has(event.id),
+    );
+    expect(newEvents).toEqual([
+      expect.objectContaining({
+        actorId: context.actorId,
+        action: "schedule_plan.created",
+        entityType: "schedule_plan",
+        entityId: copy.plan.id,
+        metadata: {
+          cycleId: null,
+          kind: "SPECIAL",
+          validFrom: "2027-03-08",
+          validTo: "2027-03-14",
+          status: "ACTIVE",
+          sourcePlanId: source.id,
+          copiedAssignments: 3,
+          skippedAssignments: 2,
+        },
+      }),
+    ]);
+  });
+
+  it("keeps the source and the hour movements unchanged after the copy is edited", async () => {
+    const { database, context, tutorId, source } = await seedSourcePlan();
+    const [category] = await database
+      .insert(hourCategory)
+      .values({ name: "Duty", normalizedName: "duty" })
+      .returning({ id: hourCategory.id });
+    await database.insert(hourMovement).values({
+      tutorId,
+      categoryId: category!.id,
+      direction: "CREDIT",
+      durationMinutes: 90,
+      movementDate: "2027-03-01",
+      actorId: context.actorId,
+    });
+    const movementsBefore = await database.select().from(hourMovement);
+    const sourceBefore = await readPlanRows(source.id);
+
+    const copy = await copyScheduleWeek(database, source.id, targetWeek, context);
+    const [copiedAssignment] = (await readPlanRows(copy.plan.id)).assignments;
+    await updateScheduleAssignment(
+      database,
+      copiedAssignment!.id,
+      { pattern: "WEEKDAY", weekday: 1, startMinutes: 480, endMinutes: 660 },
+      context,
+    );
+    await updateSchedulePlan(database, copy.plan.id, { name: "Adjusted week" }, context);
+
+    await expect(readPlanRows(copy.plan.id)).resolves.toMatchObject({
+      plan: { name: "Adjusted week" },
+      assignments: [{ endMinutes: 660 }],
+    });
+    await expect(readPlanRows(source.id)).resolves.toEqual(sourceBefore);
+    await expect(database.select().from(hourMovement)).resolves.toEqual(movementsBefore);
+  });
+
+  it("applies the copy from Monday to Sunday and the source on every other date", async () => {
+    const { database, context, source } = await seedSourcePlan();
+    const { plan } = await copyScheduleWeek(database, source.id, targetWeek, context);
+
+    for (const [date, planId] of [
+      ["2027-03-07", source.id],
+      ["2027-03-08", plan.id],
+      ["2027-03-14", plan.id],
+      ["2027-03-15", source.id],
+    ]) {
+      await expect(resolveEffectivePlan(database, { date })).resolves.toMatchObject({ id: planId });
+    }
+  });
+
+  it("copies an adjusted week, and an empty one, into a week outside its validity", async () => {
+    const { database, context, source } = await seedSourcePlan();
+    const firstWeek = await copyScheduleWeek(database, source.id, targetWeek, context);
+    const emptyPlan = await createSchedulePlan(
+      database,
+      { name: "Empty", kind: "SPECIAL", validFrom: "2027-04-05", validTo: "2027-04-09" },
+      context,
+    );
+
+    await expect(
+      copyScheduleWeek(
+        database,
+        firstWeek.plan.id,
+        { name: "Next week", weekStart: "2027-03-15" },
+        context,
+      ),
+    ).resolves.toMatchObject({ copiedAssignments: 1, skippedAssignments: 0 });
+    await expect(
+      copyScheduleWeek(
+        database,
+        emptyPlan.id,
+        { name: "Empty week", weekStart: "2027-03-22" },
+        context,
+      ),
+    ).resolves.toMatchObject({ copiedAssignments: 0, skippedAssignments: 0 });
+  });
+
+  it("rejects a week that overlaps an active special plan and leaves nothing behind", async () => {
+    const { database, context, source } = await seedSourcePlan();
+    await createSchedulePlan(
+      database,
+      { name: "Exam week", kind: "SPECIAL", validFrom: "2027-03-14", validTo: "2027-03-16" },
+      context,
+    );
+    const before = await readScheduleRows();
+
+    await expect(
+      copyScheduleWeek(database, source.id, targetWeek, context),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.specialPlanOverlap });
+
+    await expect(readScheduleRows()).resolves.toEqual(before);
+  });
+
+  it("rejects closed-cycle, archived, and unknown sources", async () => {
+    const { database, context } = await seedSourcePlan();
+    const closedCycleId = await insertCycle("Closed 2026", "CLOSED");
+    const special = { kind: "SPECIAL" as const, validFrom: "2027-05-03", validTo: "2027-05-07" };
+    const closedPlanId = await insertCyclePlan(closedCycleId, { name: "Closed", ...special });
+    const archivedPlan = await createSchedulePlan(
+      database,
+      { name: "Archived", status: "INACTIVE", ...special },
+      context,
+    );
+    const before = await readScheduleRows();
+
+    await expect(
+      copyScheduleWeek(database, closedPlanId, targetWeek, context),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
+    for (const planId of [archivedPlan.id, "99999999-9999-4999-8999-999999999999"]) {
+      await expect(
+        copyScheduleWeek(database, planId, targetWeek, context),
+      ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.planNotFound });
+    }
+
+    await expect(readScheduleRows()).resolves.toEqual(before);
+  });
+
+  it("serializes two concurrent copies to the same week into one plan and one conflict", async () => {
+    const { database, context, source } = await seedSourcePlan();
+
+    const results = await Promise.allSettled([
+      copyScheduleWeek(database, source.id, targetWeek, context),
+      copyScheduleWeek(database, source.id, { ...targetWeek, name: "Concurrent" }, context),
+    ]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { code: SCHEDULE_ERROR_CODES.specialPlanOverlap },
+    });
+    const { plans, assignments } = await readScheduleRows();
+    expect(plans.filter((plan) => plan.kind === "SPECIAL")).toHaveLength(1);
+    expect(assignments).toHaveLength(2);
   });
 });
