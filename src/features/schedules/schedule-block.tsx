@@ -5,10 +5,17 @@ import { Button } from "@/components/ui/button";
 import { getCareerAbbreviation } from "@/shared/career-abbreviation";
 import type { CareerColor } from "@/shared/career-color";
 import { StatusBadge } from "@/shared/components/status-badge";
+import { SCHEDULE_MODALITY_LABELS } from "@/shared/schedule-modality";
 import { cn } from "@/shared/utils";
 
 import type { LaidOutScheduleAssignment } from "./schedule-layout";
-import { formatAssignmentLabel, type AssignmentView } from "./schedule-view-model";
+import {
+  formatAssignmentAccessibleName,
+  formatAssignmentLabel,
+  formatAssignmentTime,
+  getAssignmentCueTexts,
+  type AssignmentView,
+} from "./schedule-view-model";
 
 export const careerFillClassNames: Record<CareerColor, string> = {
   BLUE: "bg-career-blue text-career-blue-foreground",
@@ -37,7 +44,7 @@ export function AssignmentCues({
     <span className="flex flex-wrap gap-1">
       {assignment.kind === "RECOVERY" && (
         <StatusBadge icon={RotateCcw} label="Recuperación" variant="neutral" />
-      )}
+      )}{" "}
       {conflict && <StatusBadge icon={CircleAlert} label="Conflicto" variant="danger" />}
     </span>
   );
@@ -77,6 +84,32 @@ function CompactCues({ assignment, conflict }: { assignment: AssignmentView; con
 const ONE_LINE_MIN_WIDTH_PX = 8 * 16;
 const CUE_BADGES_MIN_WIDTH_PX = 9 * 16;
 
+function getBlockFit(laneWidth: number | undefined) {
+  return {
+    fitsCueBadges: laneWidth === undefined || laneWidth >= CUE_BADGES_MIN_WIDTH_PX,
+    fitsOneLine: laneWidth === undefined || laneWidth >= ONE_LINE_MIN_WIDTH_PX,
+  };
+}
+
+/** Text that `BlockContent` shows for the same layout, in reading order. */
+function getBlockVisibleText(
+  assignment: AssignmentView,
+  conflict: boolean,
+  oneLine: boolean,
+  laneWidth: number | undefined,
+) {
+  const { fitsCueBadges, fitsOneLine } = getBlockFit(laneWidth);
+  const showsCueText = !oneLine && fitsCueBadges;
+
+  return [
+    getCareerAbbreviation(assignment.careerName),
+    ...(!oneLine || fitsOneLine ? [assignment.displayName] : []),
+    formatAssignmentTime(assignment),
+    ...(showsCueText && assignment.modality === "VIRTUAL" ? [SCHEDULE_MODALITY_LABELS.VIRTUAL] : []),
+    ...(showsCueText ? getAssignmentCueTexts(assignment, conflict) : []),
+  ];
+}
+
 function BlockContent({
   assignment,
   conflict,
@@ -89,8 +122,7 @@ function BlockContent({
   laneWidth?: number;
   oneLine: boolean;
 }) {
-  const fitsOneLine = laneWidth === undefined || laneWidth >= ONE_LINE_MIN_WIDTH_PX;
-  const fitsCueBadges = laneWidth === undefined || laneWidth >= CUE_BADGES_MIN_WIDTH_PX;
+  const { fitsCueBadges, fitsOneLine } = getBlockFit(laneWidth);
   const abbreviation = (
     <span className="shrink-0 text-xs font-bold">
       {getCareerAbbreviation(assignment.careerName)}
@@ -104,17 +136,17 @@ function BlockContent({
       )}
       data-schedule-assignment-time
     >
-      {assignment.start}–{assignment.end}
+      {formatAssignmentTime(assignment)}
     </span>
   );
 
   if (oneLine && fitsOneLine) {
     return (
       <>
-        {abbreviation}
+        {abbreviation}{" "}
         <span className="min-w-0 flex-1 truncate text-xs font-semibold">
           {assignment.displayName}
-        </span>
+        </span>{" "}
         {time}
         <CompactCues assignment={assignment} conflict={conflict} />
       </>
@@ -128,7 +160,7 @@ function BlockContent({
         <span className="flex items-center gap-1">
           {abbreviation}
           <CompactCues assignment={assignment} conflict={conflict} />
-        </span>
+        </span>{" "}
         {time}
       </>
     );
@@ -137,16 +169,16 @@ function BlockContent({
   return (
     <>
       <span className="flex min-w-0 items-baseline gap-1.5">
-        {abbreviation}
+        {abbreviation}{" "}
         <span className="min-w-0 truncate text-xs font-semibold">{assignment.displayName}</span>
-      </span>
-      {time}
+      </span>{" "}
+      {time}{" "}
       {assignment.modality === "VIRTUAL" && fitsCueBadges && (
         <span className="flex items-center gap-1 text-xs">
           <Monitor aria-hidden="true" className="size-3 shrink-0" />
-          Virtual
+          {SCHEDULE_MODALITY_LABELS.VIRTUAL}
         </span>
-      )}
+      )}{" "}
       <span className="mt-auto">
         {fitsCueBadges ? (
           <AssignmentCues assignment={assignment} conflict={conflict} />
@@ -176,7 +208,7 @@ export function ScheduleBlock({
   selected: boolean;
 }) {
   const oneLine = assignment.endMinutes - assignment.startMinutes <= 60;
-  const oneLineRow = oneLine && (laneWidth === undefined || laneWidth >= ONE_LINE_MIN_WIDTH_PX);
+  const oneLineRow = oneLine && getBlockFit(laneWidth).fitsOneLine;
   const label = formatAssignmentLabel(assignment, conflict);
   const style: CSSProperties = {
     height: `${layout.height}rem`,
@@ -219,7 +251,11 @@ export function ScheduleBlock({
 
   return (
     <Button
-      aria-label={label}
+      aria-label={formatAssignmentAccessibleName(
+        assignment,
+        conflict,
+        getBlockVisibleText(assignment, conflict, oneLine, laneWidth),
+      )}
       aria-pressed={selected}
       className={cn(className, "transition-[filter] hover:brightness-95")}
       data-duration-layout={oneLine ? "compact" : "full"}

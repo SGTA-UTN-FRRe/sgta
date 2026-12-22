@@ -79,6 +79,6 @@ Implemented in `src/shared/components/tutorias-mark.tsx` and exported via `src/s
 - [x] Metadata icons adhere to Next.js App Router conventions with no competing tags in `src/app/layout.tsx`.
 - [x] Apple touch icon has an opaque `#0B172E` background with adequate touch padding.
 - [x] Favicon ICO provides 16x16, 32x32, and 48x48 px resolutions.
-- [x] Interactive links containing the mark preserve existing `aria-label="Tutorías UTN FRRe - inicio"`.
+- [x] Interactive links containing the mark use `aria-label="Tutorías UTN FRRe · SGTA - inicio"`, which includes their visible text.
 - [x] Unit test coverage in `src/shared/components/tutorias-mark.test.tsx`.
 

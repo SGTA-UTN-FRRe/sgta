@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   assignmentWindowsOverlap,
+  copyScheduleWeekInputSchema,
   createScheduleAssignmentInputSchema,
   createSchedulePlanInputSchema,
   getIsoWeekday,
@@ -56,6 +57,26 @@ describe("schedule validation", () => {
         cycleId: "11111111-1111-4111-8111-111111111111",
       }),
     ).toThrow();
+  });
+
+  it("accepts a week copy that starts on a Monday", () => {
+    expect(
+      copyScheduleWeekInputSchema.parse({
+        name: "  Semana del 08/03/2027 ",
+        weekStart: "2027-03-08",
+      }),
+    ).toEqual({ name: "Semana del 08/03/2027", weekStart: "2027-03-08" });
+  });
+
+  it.each([
+    ["a Sunday", { name: "Week", weekStart: "2027-03-07" }],
+    ["a Tuesday", { name: "Week", weekStart: "2027-03-09" }],
+    ["an invalid date", { name: "Week", weekStart: "2027-02-30" }],
+    ["a missing week", { name: "Week" }],
+    ["a blank name", { name: "  ", weekStart: "2027-03-08" }],
+    ["an unknown key", { name: "Week", weekStart: "2027-03-08", kind: "REGULAR" }],
+  ])("rejects a week copy with %s", (_case, input) => {
+    expect(copyScheduleWeekInputSchema.safeParse(input).success).toBe(false);
   });
 
   it("requires one assignment date pattern and a positive time interval", () => {

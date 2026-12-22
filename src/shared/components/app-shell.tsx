@@ -155,14 +155,14 @@ function BrandLink({
     <Link
       href={href}
       onClick={onClick}
-      aria-label="Tutorías UTN FRRe - inicio"
+      aria-label="Tutorías UTN FRRe · SGTA - inicio"
       className="group flex min-h-11 min-w-0 items-center gap-3 rounded-md"
     >
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-faro/40 bg-muted text-faro transition-colors group-hover:border-faro">
         <TutoriasMark className="size-7" />
       </span>
       <span className={cn("flex min-w-0 flex-col", labelClassName)}>
-        <span className="truncate text-sm font-bold text-sidebar-foreground">Tutorías</span>
+        <span className="truncate text-sm font-bold text-sidebar-foreground">Tutorías</span>{" "}
         <span className="truncate text-xs font-medium text-sidebar-muted-foreground">
           UTN FRRe · SGTA
         </span>

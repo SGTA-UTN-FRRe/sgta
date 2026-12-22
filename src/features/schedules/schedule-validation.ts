@@ -82,6 +82,16 @@ export const schedulePlanStatusInputSchema = z
   .object({ status: recordStatusSchema })
   .strict();
 
+export const copyScheduleWeekInputSchema = z
+  .object({
+    name: planNameSchema,
+    weekStart: dateOnlySchema.refine(
+      (value) => getIsoWeekday(value) === 1,
+      "must be a Monday",
+    ),
+  })
+  .strict();
+
 const assignmentFieldsSchema = z
   .object({
     pattern: assignmentPatternSchema,
@@ -200,6 +210,10 @@ export type SchedulePlanStatusInput = z.input<
 >;
 export type ParsedSchedulePlanStatusInput = z.output<
   typeof schedulePlanStatusInputSchema
+>;
+export type CopyScheduleWeekInput = z.input<typeof copyScheduleWeekInputSchema>;
+export type ParsedCopyScheduleWeekInput = z.output<
+  typeof copyScheduleWeekInputSchema
 >;
 export type CreateScheduleAssignmentInput = z.input<
   typeof createScheduleAssignmentInputSchema

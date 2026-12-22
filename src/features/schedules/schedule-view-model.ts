@@ -1,4 +1,5 @@
 import { getCareerAbbreviation } from "@/shared/career-abbreviation";
+import { addCalendarDays } from "@/shared/argentina-business-time";
 import type { CareerColor } from "@/shared/career-color";
 import { getIsoWeekday } from "@/shared/effective-schedule";
 import { SCHEDULE_MODALITY_LABELS } from "@/shared/schedule-modality";
@@ -45,6 +46,12 @@ export type PlanDraft = {
   name: string;
   validFrom: string;
   validTo: string;
+};
+
+export type WeekCopyDraft = {
+  name: string;
+  /** Monday of the target week. */
+  weekStart: string;
 };
 
 export type ScheduleCareer = { color: CareerColor; name: string };
@@ -178,6 +185,28 @@ export function formatDate(date: string) {
   return `${day}/${month}/${year}`;
 }
 
+/** Monday of the week that contains the date, or null while the date is incomplete. */
+export function getWeekStart(date: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? addCalendarDays(date, 1 - getIsoWeekday(date)) : null;
+}
+
+/** First Monday after the date. */
+export function getNextWeekStart(date: string) {
+  return addCalendarDays(date, 8 - getIsoWeekday(date));
+}
+
+export function formatWeekCopyResult(skippedAssignments: number) {
+  const copied = "La semana se copió correctamente.";
+
+  if (skippedAssignments === 0) {
+    return copied;
+  }
+
+  return skippedAssignments === 1
+    ? `${copied} Se omitió 1 asignación de un tutor inactivo.`
+    : `${copied} Se omitieron ${skippedAssignments} asignaciones de tutores inactivos.`;
+}
+
 export function formatValidity(plan: Pick<SafeSchedulePlan, "validFrom" | "validTo">) {
   return `${formatDate(plan.validFrom)} — ${formatDate(plan.validTo)}`;
 }
@@ -239,6 +268,45 @@ export function formatAssignmentPerson(assignment: Pick<AssignmentView, "tutorDi
   return assignment.tutorDisplayName && assignment.tutorDisplayName !== firstName
     ? `${assignment.tutorName} (${assignment.tutorDisplayName})`
     : assignment.tutorName;
+}
+
+/** Time range as shown inside calendar items. */
+export function formatAssignmentTime(assignment: Pick<AssignmentView, "end" | "start">) {
+  return `${assignment.start}–${assignment.end}`;
+}
+
+/** Recovery and conflict texts shown by the cue badges, in reading order. */
+export function getAssignmentCueTexts(assignment: Pick<AssignmentView, "kind">, conflict: boolean) {
+  return [
+    ...(assignment.kind === "RECOVERY" ? ["Recuperación"] : []),
+    ...(conflict ? ["Conflicto"] : []),
+  ];
+}
+
+/**
+ * The visible text in reading order, followed by the details it does not show.
+ * Speech input needs the visible text to be part of the name (WCAG 2.5.3).
+ */
+export function formatAssignmentAccessibleName(
+  assignment: AssignmentView,
+  conflict: boolean,
+  visibleText: readonly string[],
+) {
+  const isVisible = (text: string) => visibleText.includes(text);
+  const virtual = SCHEDULE_MODALITY_LABELS.VIRTUAL;
+
+  return [
+    visibleText.join(" "),
+    formatAssignmentPerson(assignment),
+    assignment.careerName,
+    assignment.dayName,
+    isVisible(formatAssignmentTime(assignment)) ? null : `${assignment.start} a ${assignment.end}`,
+    assignment.modality === "VIRTUAL" && !isVisible(virtual) ? virtual : null,
+    assignment.kind === "RECOVERY" && !isVisible("Recuperación") ? "Recuperación" : null,
+    conflict && !isVisible("Conflicto") ? "conflicto de horario" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** `<Tutor>, <Carrera>, <día>, <inicio> a <fin>` with the modality, recovery, and conflict cues. */

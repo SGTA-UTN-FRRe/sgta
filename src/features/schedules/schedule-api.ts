@@ -11,6 +11,7 @@ import {
   type ScheduleServiceErrorCode,
 } from "./schedule-service";
 import {
+  copyScheduleWeekInputSchema,
   createScheduleAssignmentInputSchema,
   createSchedulePlanInputSchema,
   scheduleAssignmentListInputSchema,
@@ -183,6 +184,7 @@ export function parseSchedulePathId(value: string) {
 export const schedulePlanCreateRequestSchema = createSchedulePlanInputSchema;
 export const schedulePlanUpdateRequestSchema = updateSchedulePlanInputSchema;
 export const schedulePlanStatusRequestSchema = schedulePlanStatusInputSchema;
+export const scheduleWeekCopyRequestSchema = copyScheduleWeekInputSchema;
 export const scheduleAssignmentCreateRequestSchema =
   createScheduleAssignmentInputSchema;
 export const scheduleAssignmentUpdateRequestSchema =

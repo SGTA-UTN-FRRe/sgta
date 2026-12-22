@@ -3,10 +3,12 @@ import "server-only";
 import {
   and,
   asc,
+  between,
   eq,
   gte,
   lte,
   ne,
+  or,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
@@ -28,6 +30,7 @@ import {
   type ScheduleAssignmentPattern,
   type SchedulePlanKind,
 } from "@/db/schema";
+import { addCalendarDays } from "@/shared/argentina-business-time";
 import type { CareerColor } from "@/shared/career-color";
 import {
   MultipleActiveSpecialPlansError,
@@ -40,6 +43,7 @@ import { resolveDefaultOperationalDate } from "./schedule-date";
 
 import {
   assignmentWindowsOverlap,
+  copyScheduleWeekInputSchema,
   createScheduleAssignmentInputSchema,
   createSchedulePlanInputSchema,
   effectiveScheduleInputSchema,
@@ -51,6 +55,7 @@ import {
   scheduleWorkspaceInputSchema,
   updateScheduleAssignmentInputSchema,
   updateSchedulePlanInputSchema,
+  type ParsedCopyScheduleWeekInput,
   type ParsedCreateScheduleAssignmentInput,
   type ParsedScheduleAssignmentStatusInput,
   type ParsedSchedulePlanStatusInput,
@@ -128,6 +133,13 @@ export type SafeSchedulePlan = {
   status: RecordStatus;
   createdAt: string;
   updatedAt: string;
+};
+
+export type ScheduleWeekCopy = {
+  plan: SafeSchedulePlan;
+  copiedAssignments: number;
+  /** Assignments of the week left out because their Tutor is inactive. */
+  skippedAssignments: number;
 };
 
 export type SafeScheduleAssignment = {
@@ -598,6 +610,9 @@ async function requirePlanForWrite(
   return plan;
 }
 
+// Stands in for the id of a plan that is checked before it is inserted.
+const unsavedPlanId = "00000000-0000-4000-8000-000000000000";
+
 const activePlanScope = isInActivePeriodSql(schedulePlan.cycleId);
 
 async function findActiveSpecialOverlaps(
@@ -984,6 +999,10 @@ export function parseSchedulePlanStatusInput(input: unknown) {
   return parseServiceInput(schedulePlanStatusInputSchema, input);
 }
 
+export function parseCopyScheduleWeekInput(input: unknown) {
+  return parseServiceInput(copyScheduleWeekInputSchema, input);
+}
+
 export function parseCreateScheduleAssignmentInput(input: unknown) {
   return parseServiceInput(createScheduleAssignmentInputSchema, input);
 }
@@ -1132,7 +1151,7 @@ export async function createSchedulePlan(
     const actor = await requireActor(transaction, context.actorId);
 
     const candidate = {
-      id: "00000000-0000-4000-8000-000000000000",
+      id: unsavedPlanId,
       kind: parsed.kind,
       validFrom: parsed.validFrom,
       validTo: parsed.validTo,
@@ -1178,6 +1197,126 @@ export async function createSchedulePlan(
     });
 
     return toSafePlan(created);
+  });
+}
+
+export async function copyScheduleWeek(
+  db: Database,
+  sourcePlanId: string,
+  input: unknown,
+  context: ScheduleMutationContext = {},
+): Promise<ScheduleWeekCopy> {
+  const parsedSourcePlanId = parseIdentifier(sourcePlanId, "sourcePlanId");
+  const parsed: ParsedCopyScheduleWeekInput = parseCopyScheduleWeekInput(input);
+  assertActorProvided(context.actorId);
+
+  return runMutation(db, async (transaction) => {
+    await lockSchedulePlanWrites(transaction);
+    const actor = await requireActor(transaction, context.actorId);
+    // The source row lock also blocks concurrent assignment writes to it.
+    const source = await requirePlanForWrite(transaction, parsedSourcePlanId);
+
+    if (source.status !== "ACTIVE") {
+      throw new ScheduleServiceError(
+        SCHEDULE_ERROR_CODES.planNotFound,
+        "The schedule plan to copy is not active.",
+        { details: { planId: source.id } },
+      );
+    }
+
+    const validFrom = parsed.weekStart;
+    const validTo = addCalendarDays(validFrom, 6);
+    await assertPlanCanBeActive(transaction, {
+      id: unsavedPlanId,
+      kind: "SPECIAL",
+      validFrom,
+      validTo,
+    });
+
+    const [created] = await transaction
+      .insert(schedulePlan)
+      .values({
+        cycleId: null,
+        name: parsed.name,
+        kind: "SPECIAL",
+        validFrom,
+        validTo,
+        status: "ACTIVE",
+      })
+      .returning(planSelection);
+
+    if (created === undefined) {
+      throw new ScheduleServiceError(
+        SCHEDULE_ERROR_CODES.transactionFailed,
+        "The schedule plan could not be created.",
+      );
+    }
+
+    const weekAssignments = await transaction
+      .select({
+        tutorId: scheduleAssignment.tutorId,
+        tutorStatus: tutor.status,
+        pattern: scheduleAssignment.pattern,
+        weekday: scheduleAssignment.weekday,
+        assignmentDate: scheduleAssignment.assignmentDate,
+        startMinutes: scheduleAssignment.startMinutes,
+        endMinutes: scheduleAssignment.endMinutes,
+        kind: scheduleAssignment.kind,
+        modality: scheduleAssignment.modality,
+      })
+      .from(scheduleAssignment)
+      .innerJoin(tutor, eq(scheduleAssignment.tutorId, tutor.id))
+      .where(
+        and(
+          eq(scheduleAssignment.planId, source.id),
+          eq(scheduleAssignment.status, "ACTIVE"),
+          or(
+            eq(scheduleAssignment.pattern, "WEEKDAY"),
+            between(scheduleAssignment.assignmentDate, validFrom, validTo),
+          ),
+        ),
+      );
+    const copies = weekAssignments
+      .filter((assignment) => assignment.tutorStatus === "ACTIVE")
+      .map((assignment) => ({
+        planId: created.id,
+        tutorId: assignment.tutorId,
+        pattern: assignment.pattern,
+        weekday: assignment.weekday,
+        assignmentDate: assignment.assignmentDate,
+        startMinutes: assignment.startMinutes,
+        endMinutes: assignment.endMinutes,
+        kind: assignment.kind,
+        modality: assignment.modality,
+      }));
+
+    if (copies.length > 0) {
+      await transaction.insert(scheduleAssignment).values(copies);
+    }
+
+    const copiedAssignments = copies.length;
+    const skippedAssignments = weekAssignments.length - copies.length;
+
+    await recordAuditEvent(transaction, {
+      actorId: actor.id,
+      action: "schedule_plan.created",
+      entityType: "schedule_plan",
+      entityId: created.id,
+      metadata: {
+        cycleId: created.cycleId,
+        kind: created.kind,
+        validFrom: created.validFrom,
+        validTo: created.validTo,
+        status: created.status,
+        sourcePlanId: source.id,
+        copiedAssignments,
+        skippedAssignments,
+      },
+      requestId: context.requestId ?? null,
+      ipAddress: context.ipAddress ?? null,
+    });
+
+    return { plan: toSafePlan(created), copiedAssignments, skippedAssignments };
   });
 }
 

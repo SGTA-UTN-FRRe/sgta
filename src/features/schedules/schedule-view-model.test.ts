@@ -4,7 +4,10 @@ import type { SafeScheduleAssignment, SafeSchedulePlan } from "./schedule-servic
 import {
   buildScheduleMatrix,
   formatAssignmentPerson,
+  formatWeekCopyResult,
+  getNextWeekStart,
   getPlanDays,
+  getWeekStart,
   toAssignmentView,
   withDisplayNames,
 } from "./schedule-view-model";
@@ -134,5 +137,30 @@ describe("schedule display names", () => {
   it("adds weekend columns only when the plan uses them", () => {
     expect(getPlanDays([assignment({})])).toEqual(["LUN", "MAR", "MIÉ", "JUE", "VIE"]);
     expect(getPlanDays([assignment({ weekday: 7 })])).toEqual(["LUN", "MAR", "MIÉ", "JUE", "VIE", "DOM"]);
+  });
+});
+
+describe("week copy", () => {
+  it("resolves the Monday of any day, across month and year boundaries", () => {
+    expect(getWeekStart("2027-03-08")).toBe("2027-03-08");
+    expect(getWeekStart("2027-03-14")).toBe("2027-03-08");
+    expect(getWeekStart("2027-01-01")).toBe("2026-12-28");
+    expect(getWeekStart("")).toBeNull();
+  });
+
+  it("resolves the first Monday after a date", () => {
+    expect(getNextWeekStart("2027-03-08")).toBe("2027-03-15");
+    expect(getNextWeekStart("2027-03-14")).toBe("2027-03-15");
+    expect(getNextWeekStart("2026-12-30")).toBe("2027-01-04");
+  });
+
+  it("reports skipped assignments", () => {
+    expect(formatWeekCopyResult(0)).toBe("La semana se copió correctamente.");
+    expect(formatWeekCopyResult(1)).toBe(
+      "La semana se copió correctamente. Se omitió 1 asignación de un tutor inactivo.",
+    );
+    expect(formatWeekCopyResult(3)).toBe(
+      "La semana se copió correctamente. Se omitieron 3 asignaciones de tutores inactivos.",
+    );
   });
 });

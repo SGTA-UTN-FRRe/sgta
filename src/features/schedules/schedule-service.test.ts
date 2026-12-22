@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({}));
 import type { Database } from "@/db/client-core";
 
 import {
+  copyScheduleWeek,
   createSchedulePlan,
   mapScheduleMutationError,
   SCHEDULE_ERROR_CODES,
@@ -27,6 +28,29 @@ describe("schedule service boundary", () => {
         validTo: "2027-12-31",
       }),
     ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.actorRequired });
+
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects a week copy without an actor or a Monday before opening a transaction", async () => {
+    const transaction = vi.fn();
+    const database = asDatabase({ transaction });
+    const sourcePlanId = "11111111-1111-4111-8111-111111111111";
+
+    await expect(
+      copyScheduleWeek(database, sourcePlanId, {
+        name: "Week",
+        weekStart: "2027-03-08",
+      }),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.actorRequired });
+    await expect(
+      copyScheduleWeek(
+        database,
+        sourcePlanId,
+        { name: "Week", weekStart: "2027-03-09" },
+        { actorId: "admin-1" },
+      ),
+    ).rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.validationError });
 
     expect(transaction).not.toHaveBeenCalled();
   });
