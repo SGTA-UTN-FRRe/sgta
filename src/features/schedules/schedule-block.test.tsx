@@ -47,18 +47,46 @@ function renderBlock({ endMinutes, laneWidth }: { endMinutes: number; laneWidth?
     <ScheduleBlock assignment={assignment} conflict laneWidth={laneWidth} layout={layout} onEdit={() => {}} selected={false} />,
   );
 
-  return screen.getByRole("button", {
-    name: "Husak, Guillermo, Ingeniería Electromecánica, lunes, 08:00 a " +
-      (endMinutes === 540 ? "09:00" : "10:00") + ", Recuperación, conflicto de horario",
-  });
+  return screen.getByRole("button");
 }
 
 describe("ScheduleBlock", () => {
+  // The name starts with the visible text and adds only what the layout does not show.
+  it.each([
+    {
+      endMinutes: 540,
+      laneWidth: 200,
+      name: "IE Guillermo 08:00–09:00, Husak, Guillermo, Ingeniería Electromecánica, lunes, Recuperación, conflicto de horario",
+    },
+    {
+      endMinutes: 540,
+      laneWidth: 60,
+      name: "IE 08:00–09:00, Husak, Guillermo, Ingeniería Electromecánica, lunes, Recuperación, conflicto de horario",
+    },
+    {
+      endMinutes: 600,
+      laneWidth: 200,
+      name: "IE Guillermo 08:00–10:00 Recuperación Conflicto, Husak, Guillermo, Ingeniería Electromecánica, lunes",
+    },
+    {
+      endMinutes: 600,
+      laneWidth: 100,
+      name: "IE Guillermo 08:00–10:00, Husak, Guillermo, Ingeniería Electromecánica, lunes, Recuperación, conflicto de horario",
+    },
+  ])("names a block until $endMinutes in a $laneWidth px lane from its visible text", ({ name, ...options }) => {
+    const block = renderBlock(options);
+    const visible = block.cloneNode(true) as HTMLElement;
+    visible.querySelectorAll(".sr-only").forEach((element) => element.remove());
+
+    expect(block).toHaveAccessibleName(name);
+    expect(name.startsWith(visible.textContent!.replace(/\s+/g, " ").trim())).toBe(true);
+  });
+
   it("keeps a wide one-line block on a single row with the display name", () => {
     const block = renderBlock({ endMinutes: 540 });
 
     expect(block).toHaveClass("flex-row", "bg-career-yellow", "bg-hatch", "border-destructive");
-    expect(block).toHaveTextContent("IEGuillermo08:00–09:00");
+    expect(block).toHaveTextContent("IE Guillermo 08:00–09:00");
     expect(block.querySelector("[data-schedule-assignment-time]")).toHaveClass("whitespace-nowrap");
   });
 

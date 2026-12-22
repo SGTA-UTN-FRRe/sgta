@@ -97,9 +97,12 @@ const tuesdayAssignment: SafeScheduleAssignment = {
 };
 
 const mondayLabel =
-  "Benítez, Marina, Tecnicatura Universitaria en Programación, lunes, 08:00 a 10:00";
+  "TUP Marina, Benítez, Marina, Tecnicatura Universitaria en Programación, lunes, 08:00 a 10:00";
+/** Blocks show the time, so it moves to the visible part of the name. */
+const mondayBlockLabel =
+  "TUP Marina 08:00–10:00, Benítez, Marina, Tecnicatura Universitaria en Programación, lunes";
 const tuesdayLabel =
-  "Acosta, Tomás, Ingeniería en Sistemas de Información, martes, 10:00 a 12:00, Virtual";
+  "ISI Tomás, Acosta, Tomás, Ingeniería en Sistemas de Información, martes, 10:00 a 12:00, Virtual";
 
 function createWorkspace(
   overrides: Partial<SafeScheduleWorkspace> = {},
@@ -181,7 +184,7 @@ describe("SchedulesScreen", () => {
     expect(mondayChips).toHaveLength(2);
     expect(mondayChips[0]).toHaveAttribute("tabindex", "0");
     expect(mondayChips[1]).toHaveAttribute("tabindex", "-1");
-    expect(mondayChips[0]).toHaveTextContent("TUPMarina");
+    expect(mondayChips[0]).toHaveTextContent("TUP Marina");
     expect(mondayChips[0]).toHaveClass("bg-career-blue", "border-input");
     expect(matrix.getAllByRole("button", { name: tuesdayLabel })[0]).toHaveClass("bg-career-violet");
 
@@ -250,18 +253,18 @@ describe("SchedulesScreen", () => {
     );
 
     const matrix = weeklyMatrix();
-    const danielChip = matrix.getAllByRole("button", { name: /^Acevedo, Mario Daniel \(Daniel\), / })[0]!;
-    expect(danielChip).toHaveTextContent("TUPDaniel");
-    expect(matrix.getAllByRole("button", { name: /^Gómez, Emanuel \(Ema\)/ })[0]).toHaveTextContent("Ema G.");
-    expect(matrix.getAllByRole("button", { name: /^Paz, Emanuela \(Ema\)/ })[0]).toHaveTextContent("Ema P.");
+    const danielChip = matrix.getAllByRole("button", { name: /^TUP Daniel, Acevedo, Mario Daniel \(Daniel\), / })[0]!;
+    expect(danielChip).toHaveTextContent("TUP Daniel");
+    expect(matrix.getAllByRole("button", { name: /^ISI Ema G\., Gómez, Emanuel \(Ema\)/ })[0]).toHaveTextContent("Ema G.");
+    expect(matrix.getAllByRole("button", { name: /^ISI Ema P\., Paz, Emanuela \(Ema\)/ })[0]).toHaveTextContent("Ema P.");
   });
 
   it("keeps short blocks on one line with their times fully available", async () => {
     const user = userEvent.setup();
     const assignments: SafeScheduleAssignment[] = [
       { ...mondayAssignment, endMinutes: 510, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", tutorDisplayName: "Alex", tutorName: "Rivera, Alex" },
-      { ...mondayAssignment, endMinutes: 600, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", startMinutes: 540, tutorDisplayName: "Jamie", tutorName: "Morgan, Jamie", weekday: 2 },
-      { ...mondayAssignment, endMinutes: 720, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", startMinutes: 600, tutorDisplayName: "Casey", tutorName: "Taylor, Casey", weekday: 3 },
+      { ...mondayAssignment, endMinutes: 600, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", startMinutes: 540, tutorDisplayName: "Jamie", tutorId: "bbbbbbbb-0000-4000-8000-000000000002", tutorName: "Morgan, Jamie", weekday: 2 },
+      { ...mondayAssignment, endMinutes: 720, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", startMinutes: 600, tutorDisplayName: "Casey", tutorId: "cccccccc-0000-4000-8000-000000000003", tutorName: "Taylor, Casey", weekday: 3 },
     ];
 
     render(<SchedulesScreen state="default" workspace={createWorkspace({ assignments })} />);
@@ -269,21 +272,21 @@ describe("SchedulesScreen", () => {
 
     const career = mondayAssignment.careerName;
     const expectedAssignments = [
-      { durationLayout: "compact", label: `Rivera, Alex, ${career}, lunes, 08:00 a 08:30`, time: "08:00–08:30" },
-      { durationLayout: "compact", label: `Morgan, Jamie, ${career}, martes, 09:00 a 10:00`, time: "09:00–10:00" },
-      { durationLayout: "full", label: `Taylor, Casey, ${career}, miércoles, 10:00 a 12:00`, time: "10:00–12:00" },
+      { durationLayout: "compact", name: `TUP Alex 08:00–08:30, Rivera, Alex, ${career}, lunes`, tooltip: `Rivera, Alex, ${career}, lunes, 08:00 a 08:30`, time: "08:00–08:30" },
+      { durationLayout: "compact", name: `TUP Jamie 09:00–10:00, Morgan, Jamie, ${career}, martes`, tooltip: `Morgan, Jamie, ${career}, martes, 09:00 a 10:00`, time: "09:00–10:00" },
+      { durationLayout: "full", name: `TUP Casey 10:00–12:00, Taylor, Casey, ${career}, miércoles`, tooltip: `Taylor, Casey, ${career}, miércoles, 10:00 a 12:00`, time: "10:00–12:00" },
     ];
 
     for (const expected of expectedAssignments) {
-      const assignment = weeklyGrid().getByRole("button", { name: expected.label });
+      const assignment = weeklyGrid().getByRole("button", { name: expected.name });
 
       expect(assignment).toHaveAttribute("data-duration-layout", expected.durationLayout);
-      expect(assignment).toHaveAttribute("title", expected.label);
+      expect(assignment).toHaveAttribute("title", expected.tooltip);
       expect(assignment).toHaveTextContent("TUP");
       expect(assignment.querySelector("[data-schedule-assignment-time]")).toHaveTextContent(expected.time);
     }
 
-    await user.click(weeklyGrid().getByRole("button", { name: expectedAssignments[0].label }));
+    await user.click(weeklyGrid().getByRole("button", { name: expectedAssignments[0].name }));
     const editor = screen.getByRole("dialog", { name: "Editar asignación" });
     expect(within(editor).getByLabelText("Modalidad")).toHaveValue("IN_PERSON");
   });
@@ -311,7 +314,7 @@ describe("SchedulesScreen", () => {
     );
     await showBlocks(user);
 
-    const accessibleName = `Rivera, Alex, ${mondayAssignment.careerName}, lunes, 08:00 a 08:30, Virtual, Recuperación, conflicto de horario`;
+    const accessibleName = `TUP Alex 08:00–08:30, Rivera, Alex, ${mondayAssignment.careerName}, lunes, Virtual, Recuperación, conflicto de horario`;
     const assignment = weeklyGrid().getByRole("button", { name: accessibleName });
 
     expect(assignment).toHaveAttribute("data-duration-layout", "compact");
@@ -332,10 +335,10 @@ describe("SchedulesScreen", () => {
     render(<SchedulesScreen state="default" workspace={workspace} />);
 
     const legend = within(screen.getByRole("region", { name: "Carreras" }));
-    const systems = legend.getByRole("button", { name: tuesdayAssignment.careerName });
+    const systems = legend.getByRole("button", { name: `ISI ${tuesdayAssignment.careerName}` });
     expect(legend.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-      tuesdayAssignment.careerName,
-      mondayAssignment.careerName,
+      `ISI ${tuesdayAssignment.careerName}`,
+      `TUP ${mondayAssignment.careerName}`,
     ]);
     expect(systems).toHaveTextContent("ISI");
     expect(legend.queryByRole("button", { name: "Mostrar todas" })).not.toBeInTheDocument();
@@ -349,7 +352,7 @@ describe("SchedulesScreen", () => {
     expect(screen.getByText("2 con un solo presencial")).toBeInTheDocument();
 
     await showBlocks(user);
-    expect(weeklyGrid().queryByRole("button", { name: mondayLabel })).not.toBeInTheDocument();
+    expect(weeklyGrid().queryByRole("button", { name: mondayBlockLabel })).not.toBeInTheDocument();
     expect(
       screen.getByText("Agregar una asignación para completar este día del plan."),
     ).toBeInTheDocument();
@@ -357,7 +360,7 @@ describe("SchedulesScreen", () => {
     await user.click(legend.getByRole("button", { name: "Mostrar todas" }));
 
     expect(systems).toHaveAttribute("aria-pressed", "false");
-    expect(weeklyGrid().getByRole("button", { name: mondayLabel })).toBeInTheDocument();
+    expect(weeklyGrid().getByRole("button", { name: mondayBlockLabel })).toBeInTheDocument();
   });
 
   it("takes the career from the assignment for Tutors outside the eligible list", () => {
@@ -376,9 +379,9 @@ describe("SchedulesScreen", () => {
     );
 
     const chip = weeklyMatrix().getAllByRole("button", {
-      name: "López, Ana, Ingeniería Química, lunes, 08:00 a 10:00",
+      name: "IQ Ana, López, Ana, Ingeniería Química, lunes, 08:00 a 10:00",
     })[0]!;
-    expect(chip).toHaveTextContent("IQAna");
+    expect(chip).toHaveTextContent("IQ Ana");
     expect(chip).toHaveClass("bg-career-emerald");
   });
 
@@ -401,7 +404,7 @@ describe("SchedulesScreen", () => {
     });
 
     render(<SchedulesScreen state="default" workspace={multiPlanWorkspace} />);
-    await user.click(screen.getByRole("button", { name: tuesdayAssignment.careerName }));
+    await user.click(screen.getByRole("button", { name: `ISI ${tuesdayAssignment.careerName}` }));
     const planSelector = within(screen.getByRole("group", { name: "Planes de horario" }));
     await user.click(planSelector.getByRole("button", { name: /Mesas de examen/ }));
 

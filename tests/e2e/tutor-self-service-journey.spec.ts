@@ -251,7 +251,7 @@ test.describe("authenticated Tutor self-service", () => {
     const navigation = page.getByRole("navigation", { name: "Navegación del tutor" });
     const account = page.getByRole("button", { name: /^Cuenta de / });
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("link", { name: "Tutorías UTN FRRe - inicio" })).toBeFocused();
+    await expect(page.getByRole("link", { name: "Tutorías UTN FRRe · SGTA - inicio" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(navigation.getByRole("link", { name: "Mi resumen" })).toBeFocused();
     await page.keyboard.press("Tab");

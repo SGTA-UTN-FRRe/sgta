@@ -4,6 +4,7 @@ import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/shared/utils";
+import { getCareerAbbreviation } from "@/shared/career-abbreviation";
 import { CareerBadge } from "./career-badge";
 import type { CareerColor } from "@/shared/career-color";
 
@@ -29,10 +30,10 @@ export function CareerLegend({ careers, selectedCareerIds, onSelectedCareerIdsCh
         {careers.map((career) => {
           const pressed = selectedCareerIds.includes(career.id);
           return <li className="max-w-full" key={career.id}>
-            <Button type="button" variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-label={career.name} title={career.name}
+            <Button type="button" variant={pressed ? "default" : "outline"} aria-pressed={pressed} aria-label={`${getCareerAbbreviation(career.name)} ${career.name}`} title={career.name}
               className={cn("h-auto max-w-full pl-1", size === "sm" ? "min-h-8 py-1 pr-3 text-xs max-md:pr-1" : "min-h-11 py-1.5")}
               onClick={() => onSelectedCareerIdsChange(pressed ? selectedCareerIds.filter((id) => id !== career.id) : [...selectedCareerIds, career.id])}>
-              <span aria-hidden="true"><CareerBadge name={career.name} color={career.color} size="sm" /></span>
+              <span aria-hidden="true"><CareerBadge name={career.name} color={career.color} size="sm" /></span>{" "}
               <span className={cn("whitespace-normal text-left", size === "sm" && "max-md:sr-only")}>{career.name}</span>
             </Button>
           </li>;

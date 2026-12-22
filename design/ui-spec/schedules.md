@@ -64,11 +64,12 @@ Each block takes its career from the assignment (`careerName`, `careerColor`), n
 
 - The calendar shows the Tutor's preferred display name, falling back to the first name. When two Tutors in the plan share it, the initial of the last name is appended (`Ema G.`, `Ema P.`), then the career abbreviation if still ambiguous. The formal name stays available for identification.
 - Modality belongs to each assignment: `Presencial` or `Virtual`. Both coexist in the same calendar. Virtual assignments keep the career color and add the `Monitor` icon (with `Virtual` text in blocks and lists), so an all-virtual week stays light.
-- Accessible name, also the tooltip: `<Apellido, Nombre>[ (<nombre preferido>)], <Carrera>, <día>, <inicio> a <fin>`, followed by `, Virtual`, `, Recuperación`, and `, conflicto de horario` when they apply.
+- Tooltip: `<Apellido, Nombre>[ (<nombre preferido>)], <Carrera>, <día>, <inicio> a <fin>`, followed by `, Virtual`, `, Recuperación`, and `, conflicto de horario` when they apply. A read-only block uses the same text as its accessible name.
+- Accessible name of an assignment button: its visible text in reading order, so speech input can match what is on screen, followed by the tooltip details that are not visible as text. Example: `ISI Marie 10:00–12:00, Curie, Marie, Ingeniería en Sistemas de Información, lunes`.
 
 ## Career legend filter
 
-- Each toggle is a button with `aria-pressed` showing the career badge and the full career name; in Compact it shows only the badge, with the full name as accessible name and tooltip. With no toggle pressed, every career is shown.
+- Each toggle is a button with `aria-pressed` showing the career badge and the full career name; in Compact it shows only the badge. Its accessible name is the abbreviation followed by the full name, and its tooltip is the full name. With no toggle pressed, every career is shown.
 - Pressing toggles shows only the pressed careers in every view; the others are hidden, not dimmed.
 - `Mostrar todas` clears the filter and appears only while a filter is active, next to the visible `Mostrando <n> de <total> asignaciones`. That text is announced politely after each change.
 - The filter resets when another plan is selected. It never changes data and is not stored in the URL.

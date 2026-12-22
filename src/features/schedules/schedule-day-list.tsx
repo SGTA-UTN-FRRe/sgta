@@ -2,12 +2,19 @@ import { Monitor } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { getCareerAbbreviation } from "@/shared/career-abbreviation";
 import { CareerBadge } from "@/shared/components/career-badge";
 import { SCHEDULE_MODALITY_LABELS } from "@/shared/schedule-modality";
 import { cn } from "@/shared/utils";
 
 import { AssignmentCues } from "./schedule-block";
-import { formatAssignmentLabel, type AssignmentView } from "./schedule-view-model";
+import {
+  formatAssignmentAccessibleName,
+  formatAssignmentLabel,
+  formatAssignmentTime,
+  getAssignmentCueTexts,
+  type AssignmentView,
+} from "./schedule-view-model";
 
 export const dayToggleLabels: Record<string, string> = {
   DOM: "Dom",
@@ -35,7 +42,13 @@ function DayListItem({
   return (
     <li>
       <Button
-        aria-label={label}
+        aria-label={formatAssignmentAccessibleName(assignment, conflict, [
+          getCareerAbbreviation(assignment.careerName),
+          assignment.displayName,
+          formatAssignmentTime(assignment),
+          SCHEDULE_MODALITY_LABELS[assignment.modality],
+          ...getAssignmentCueTexts(assignment, conflict),
+        ])}
         aria-pressed={selected}
         className={cn(
           "flex w-full items-start gap-3 rounded-none p-3 hover:bg-muted",
@@ -50,13 +63,13 @@ function DayListItem({
       >
         <span aria-hidden="true" className="flex w-12 shrink-0 justify-center">
           <CareerBadge color={assignment.careerColor} name={assignment.careerName} size="sm" />
-        </span>
+        </span>{" "}
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="truncate text-sm font-semibold">{assignment.displayName}</span>
+          <span className="truncate text-sm font-semibold">{assignment.displayName}</span>{" "}
           <span className="flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
-            {assignment.start}–{assignment.end} · {SCHEDULE_MODALITY_LABELS[assignment.modality]}
+            {formatAssignmentTime(assignment)} · {SCHEDULE_MODALITY_LABELS[assignment.modality]}
             {assignment.modality === "VIRTUAL" && <Monitor aria-hidden="true" className="size-3" />}
-          </span>
+          </span>{" "}
           <AssignmentCues assignment={assignment} conflict={conflict} />
         </span>
       </Button>

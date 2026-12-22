@@ -6,6 +6,7 @@ import { cn } from "@/shared/utils";
 
 import { careerFillClassNames } from "./schedule-block";
 import {
+  formatAssignmentAccessibleName,
   formatAssignmentLabel,
   formatMinutes,
   type AssignmentView,
@@ -34,13 +35,18 @@ function MatrixChip({
   selected: boolean;
 }) {
   const label = formatAssignmentLabel(assignment, conflict);
+  const abbreviation = getCareerAbbreviation(assignment.careerName);
   const hint = partialHourHint(assignment, hourStart);
   // One tab stop per assignment: later hours of the same assignment stay pointer-only.
   const firstHour = Math.floor(assignment.startMinutes / 60) * 60 === hourStart;
 
   return (
     <Button
-      aria-label={label}
+      aria-label={formatAssignmentAccessibleName(assignment, conflict, [
+        abbreviation,
+        assignment.displayName,
+        ...(hint ? [hint] : []),
+      ])}
       aria-pressed={selected}
       className={cn(
         "flex min-h-8 max-w-full items-center gap-1 rounded-sm border px-2 py-1 text-xs font-bold shadow-xs transition-[filter] hover:brightness-95",
@@ -57,8 +63,8 @@ function MatrixChip({
       type="button"
       variant="surface"
     >
-      <span className="shrink-0 font-extrabold">{getCareerAbbreviation(assignment.careerName)}</span>
-      <span className="min-w-0 truncate">{assignment.displayName}</span>
+      <span className="shrink-0 font-extrabold">{abbreviation}</span>{" "}
+      <span className="min-w-0 truncate">{assignment.displayName}</span>{" "}
       {hint && <span className="shrink-0 font-normal tabular-nums">{hint}</span>}
       {assignment.modality === "VIRTUAL" && <Monitor aria-hidden="true" className="size-3 shrink-0" />}
       {assignment.kind === "RECOVERY" && <RotateCcw aria-hidden="true" className="size-3 shrink-0" />}

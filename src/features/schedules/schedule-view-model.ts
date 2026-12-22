@@ -241,6 +241,45 @@ export function formatAssignmentPerson(assignment: Pick<AssignmentView, "tutorDi
     : assignment.tutorName;
 }
 
+/** Time range as shown inside calendar items. */
+export function formatAssignmentTime(assignment: Pick<AssignmentView, "end" | "start">) {
+  return `${assignment.start}–${assignment.end}`;
+}
+
+/** Recovery and conflict texts shown by the cue badges, in reading order. */
+export function getAssignmentCueTexts(assignment: Pick<AssignmentView, "kind">, conflict: boolean) {
+  return [
+    ...(assignment.kind === "RECOVERY" ? ["Recuperación"] : []),
+    ...(conflict ? ["Conflicto"] : []),
+  ];
+}
+
+/**
+ * The visible text in reading order, followed by the details it does not show.
+ * Speech input needs the visible text to be part of the name (WCAG 2.5.3).
+ */
+export function formatAssignmentAccessibleName(
+  assignment: AssignmentView,
+  conflict: boolean,
+  visibleText: readonly string[],
+) {
+  const isVisible = (text: string) => visibleText.includes(text);
+  const virtual = SCHEDULE_MODALITY_LABELS.VIRTUAL;
+
+  return [
+    visibleText.join(" "),
+    formatAssignmentPerson(assignment),
+    assignment.careerName,
+    assignment.dayName,
+    isVisible(formatAssignmentTime(assignment)) ? null : `${assignment.start} a ${assignment.end}`,
+    assignment.modality === "VIRTUAL" && !isVisible(virtual) ? virtual : null,
+    assignment.kind === "RECOVERY" && !isVisible("Recuperación") ? "Recuperación" : null,
+    conflict && !isVisible("Conflicto") ? "conflicto de horario" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 /** `<Tutor>, <Carrera>, <día>, <inicio> a <fin>` with the modality, recovery, and conflict cues. */
 export function formatAssignmentLabel(assignment: AssignmentView, conflict: boolean) {
   return [

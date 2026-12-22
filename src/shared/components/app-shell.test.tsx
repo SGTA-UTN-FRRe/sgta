@@ -292,7 +292,7 @@ describe("AppShell", () => {
 
     expect(dialog.getByRole("button", { name: "Cerrar navegación" })).toHaveFocus();
 
-    const brand = dialog.getByRole("link", { name: "Tutorías UTN FRRe - inicio" });
+    const brand = dialog.getByRole("link", { name: "Tutorías UTN FRRe · SGTA - inicio" });
     const signOut = dialog.getByRole("button", { name: "Cerrar sesión" });
 
     signOut.focus();

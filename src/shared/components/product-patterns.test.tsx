@@ -199,7 +199,7 @@ describe("CareerLegend", () => {
   it("filters careers with the keyboard and clears the filter", async () => {
     const user = userEvent.setup();
     render(<Legend />);
-    const systems = screen.getByRole("button", { name: careers[0].name });
+    const systems = screen.getByRole("button", { name: `ISI ${careers[0].name}` });
     expect(systems).toHaveTextContent("ISI");
     expect(systems).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("button", { name: "Mostrar todas" })).not.toBeInTheDocument();
@@ -208,7 +208,7 @@ describe("CareerLegend", () => {
     await user.keyboard(" ");
     expect(systems).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("status")).toHaveTextContent("Mostrando 1 de 2 asignaciones");
-    await user.click(screen.getByRole("button", { name: careers[1].name }));
+    await user.click(screen.getByRole("button", { name: `IQ ${careers[1].name}` }));
     expect(screen.getByRole("status")).toHaveTextContent("Mostrando 2 de 2 asignaciones");
     await user.click(screen.getByRole("button", { name: "Mostrar todas" }));
     expect(systems).toHaveAttribute("aria-pressed", "false");
