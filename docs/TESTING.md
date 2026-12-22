@@ -104,8 +104,8 @@ intended change, run `corepack pnpm db:generate` and review the migration.
 
 The browser suite covers public login and protected-route redirects, responsive
 Admin pages and navigation, Tutor owner-scoped reads, schedule plan switching
-and assignment editing, and hour movement registration/reversal. It runs with one
-worker in the single `chromium` project of
+and assignment editing, week copy and image export, and hour movement
+registration/reversal. It runs with one worker in the single `chromium` project of
 [`playwright.config.ts`](../playwright.config.ts) because authenticated journeys
 share a mutable database. Accessibility scenarios scan supported Admin and Tutor
 layouts and representative states.
@@ -113,6 +113,49 @@ layouts and representative states.
 The E2E server creates its own PostgreSQL container, Better Auth sessions, and
 synthetic records. It does not use `TEST_DATABASE_URL` or production Google
 credentials.
+
+The copy and export scenario in
+[`admin-scheduling-journey.spec.ts`](../tests/e2e/admin-scheduling-journey.spec.ts)
+copies the regular plan into one week, changes an assignment of the copy, and
+reloads. It verifies that the original plan, hour balances, and movements stay
+unchanged, that a week with another special plan is rejected, and that the exported
+PNG changes with the edit and is byte-identical after the reload. Anonymous and
+Tutor requests for the image are denied.
+
+### Weekly calendar demonstration
+
+This manual walkthrough needs Docker, port 3000, and only the synthetic
+[screenshot seed](#screenshots). Build and start the disposable demo server:
+
+```bash
+corepack pnpm install --frozen-lockfile
+corepack pnpm build
+corepack pnpm exec tsx tests/screenshots/web-server.ts
+```
+
+Google sign-in is not available on this server. When it reports `Ready`, open
+<http://localhost:3000/login> and run this in the browser console to use the seeded
+Admin session. The value is signed with the test-only secret, works only on this
+server, and expires one hour after the server starts:
+
+```js
+document.cookie = "better-auth.session_token=demo-admin-session-token.6dyYKkCHxTG1Cu3ydWFQfcnedGaWlMpdAicMRK9I0Ms=";
+```
+
+1. **Copy.** Open <http://localhost:3000/admin/schedules>. With `Horario regular 2026`
+   selected, choose `Copiar semana` and confirm the suggested week,
+   `Semana del 21/09/2026`. The copy becomes the selected plan.
+2. **Edit.** Open Lucía's Monday assignment, set `Fin` to `10:30` and `Modalidad` to
+   `Virtual`, and choose `Guardar asignación`.
+3. **Reload.** The page returns to the regular plan, which is the one in effect on
+   the server's fixed date; Lucía's Monday assignment there still ends at 12:00.
+   Select `Semana del 21/09/2026` to see the saved change.
+4. **Export.** Choose `Exportar imagen`, then `Descargar`. The file
+   `horario-2026-09-21.png` shows Lucía on `LUN 21/09` at `08:00–10:30` with
+   `ISI · Virtual`.
+
+Stop the server with `Ctrl+C`. Its database is discarded, so the next start begins
+from the same seed.
 
 ### Reliability
 

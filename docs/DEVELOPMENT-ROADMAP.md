@@ -14,9 +14,9 @@ Help Tutorías at UTN FRRe prepare and share a weekly schedule, record and corre
 
 ## Current focus
 
-Deliver the first calendar workflow on the simplified foundation. The retained workflows run without mandatory administrative cycles, share one implementation of effective schedules and hour balances, and manage their reference catalogs beside the screens that use them. Then complete the remaining retained workflows.
+Finish the first calendar workflow on the simplified foundation. An Admin can copy a plan into one week, adjust it without changing the original and export it as an image. The [remaining work](#remaining-work) is checking that image on a phone, the team visibility rule and a trial with coordination. The retained workflows run without mandatory administrative cycles, share one implementation of effective schedules and hour balances, and manage their reference catalogs beside the screens that use them. Then complete the remaining retained workflows.
 
-Two activities need no application code and can run alongside the current phase: the [schedule editor exercise](#early-usage-evidence), whose findings set this phase's scope, and the new forms for [2027 data capture](#2027-data-capture).
+The new forms for [2027 data capture](#2027-data-capture) need no application code and can run alongside the current phase.
 
 SGTA has a presentation deployment. [Functional status](PROJECT.md#functional-status) describes the current application and the limits of its testing. Daily use by Tutorías remains unverified. A synthetic trial, an internal release with real tutor data and institutional production are separate decisions.
 
@@ -75,30 +75,32 @@ Later phases state only their objective, limits and exit criteria. Define their 
 
 Let coordination prepare next week's schedule, handle a change and distribute a readable version without maintaining another copy by hand. Start with the existing schedule editor.
 
-### Early usage evidence
+### Delivered scope
 
-Before changing the editor, reconstruct one fictitious week in it. This needs no code. Record where the week comes from, what must appear in the shared image, who edits it, what is copied into another tool and the specific gaps in the editor. Use the findings to set the scope below.
+The maintainer set this scope from known gaps in the schedule editor instead of the exercise planned earlier: each week was rebuilt by hand from a base week, and there was no image to share. These results are verified with synthetic data only:
 
-### Scope
+- An Admin can copy any active plan into one editable week, from Monday to Sunday, and reopen it later. Changes to the copy leave the original plan, hour balances and movement history unchanged.
+- An Admin can export any saved week as a PNG. It contains the week, days, shift times, display names, career and virtual modality, and excludes formal names, contacts, balances and notes. It matches the saved week after a reload.
+- A maintainer can repeat the workflow with the [weekly calendar demonstration](TESTING.md#weekly-calendar-demonstration).
 
-1. Start from the gaps recorded in the [schedule editor exercise](#early-usage-evidence).
-2. Use one Admin, synthetic tutors and one weekly `Oficina` schedule. Reuse existing access, catalog and storage where possible. Allow copying a base week, changing a single shift and reopening the saved week without changing the base.
-3. Export the revised week as a PNG suitable for sharing from a phone. For the demo, use the week, day, shift times and synthetic display names. Exclude private contacts, balances and notes. Confirm the shareable fields with coordination before exposing any real roster. Check readability on a phone and compare the image with the saved schedule.
-4. Demonstrate the handoff on a phone. Check that the PNG is legible when shared in WhatsApp. If the team also organizes Instagram duties by week, try the same format with synthetic assignments. Defer platform-specific layouts until a concrete need is observed. Keep posting and social account management outside SGTA.
-5. After export works, let enabled team members open the same designated week in a private read-only view. Reuse the current Tutor schedule surface where possible. The existing view is owner-scoped. Approve the team visibility rule and update the UI specification before widening it. Expose only the agreed schedule fields. Keep editing, other people’s private details and personal hour records out of the team view.
+A copied week stays active until an Admin archives it.
 
-Keep the trial limited to the weekly workflow. Evaluate broader calendar needs separately. Anonymous student access and a public calendar require a separate publishing decision. Do not introduce a recurrence engine or connect shift edits to hour mutations.
+### Remaining work
+
+1. **Phone check.** Confirm that the exported image is legible when it is shared in WhatsApp and opened on a phone.
+2. **Team visibility.** Let enabled team members open the same designated week in a private read-only view. Reuse the current Tutor schedule surface where possible. The existing view is owner-scoped. Approve the team visibility rule and update the UI specification before widening it. Expose only the agreed schedule fields. Keep editing, other people’s private details and personal hour records out of the team view.
+3. **Coordination trial.** When coordination is available, ask one person to prepare, change and share a week without coaching. Confirm the shareable fields with coordination before exposing any real roster. Compare time with the current method and record help, duplicate work, missing details and willingness to repeat next week. Keep observations anonymous. If the image still needs manual reconstruction, fix that obstacle before widening the calendar scope. If scheduling offers little benefit, prioritize the next observed bottleneck. Only real use can establish adoption.
+
+### Limits
+
+Keep the trial limited to the weekly workflow. Evaluate broader calendar needs separately. Defer platform-specific image layouts, such as Instagram, until a concrete need is observed, and keep posting and social account management outside SGTA. Anonymous student access and a public calendar require a separate publishing decision. Do not introduce a recurrence engine or connect shift edits to hour mutations.
 
 ### Exit criteria
 
-- A browser scenario proves the original week survives an edit to its copy, the change persists after reload, and the export matches the revised week. The balance and movement history stay unchanged.
-- If team visibility is approved, the exported image and private team view must use the same saved week. Verify the latest shift after a refresh, denied anonymous and disabled access, and rejected Tutor edit requests. Existing personal views remain owner-scoped. The export can ship independently while the team visibility rule is pending.
-- Review changed views at 390, 768 and 1440 px, including keyboard use and visible focus. Regenerate affected README images. Inspect the exported image at phone size separately.
-- A maintainer can repeat the demonstration using documented synthetic inputs and produce a legible artifact. Development can continue while institutional validation is pending.
-
-### When coordination is available
-
-Ask one person to repeat the exercise without coaching. Compare time with the current method and record help, duplicate work, missing details and willingness to repeat next week. Keep observations anonymous. If the image still needs manual reconstruction, fix that obstacle before widening the calendar scope. If scheduling offers little benefit, prioritize the next observed bottleneck. Only real use can establish adoption.
+- The exported image is confirmed legible on a phone.
+- If team visibility is approved, the exported image and private team view must use the same saved week. Verify the latest shift after a refresh, denied anonymous and disabled access, and rejected Tutor edit requests. Existing personal views remain owner-scoped. The team visibility rule can stay pending without blocking the export.
+- Review changed views at 390, 768 and 1440 px, including keyboard use and visible focus. Regenerate affected README images.
+- The coordination trial is recorded. Development can continue while institutional validation is pending.
 
 ## Phase: Core product completion
 

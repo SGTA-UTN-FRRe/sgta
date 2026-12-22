@@ -90,6 +90,21 @@ lock, then the plan row, then its cycle row when present, so competing writes
 cannot leave two active regular plans or overlapping special plans without a cycle
 row to lock.
 
+Copying a week creates a special plan valid from Monday to Sunday under that same
+lock and in one transaction. It copies the source's weekday assignments, plus its
+dated ones inside the target week, and leaves out those of inactive Tutors. The copy
+keeps no link to its source, so later edits to either plan do not affect the other.
+The operation writes a single `schedule_plan.created` audit event with the source
+plan and the counts of copied and skipped assignments.
+
+The Admin-only week image is a PNG rendered on the server with `next/og` from the
+saved assignments, never from unsaved screen state, and it is not stored or cached.
+[`schedule-week-image-model.ts`](../src/features/schedules/schedule-week-image-model.ts)
+limits its content to the week, days, time ranges, display names, career color and
+abbreviation, and the virtual modality. Formal names, contacts, balances, and notes
+never reach the renderer, which uses the font bundled with Next.js and requests no
+external resources.
+
 [`effective-schedule.ts`](../src/shared/effective-schedule.ts) owns effective plan
 precedence and assignment-for-date matching.
 [`hour-balance.ts`](../src/shared/hour-balance.ts) owns signed hour math, balance
