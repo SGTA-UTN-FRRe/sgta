@@ -195,6 +195,22 @@ export function getNextWeekStart(date: string) {
   return addCalendarDays(date, 8 - getIsoWeekday(date));
 }
 
+type PlanValidity = Pick<SafeSchedulePlan, "validFrom" | "validTo">;
+
+/** Mondays of the first and last calendar weeks that the plan's validity touches. */
+export function getPlanWeekBounds(plan: PlanValidity) {
+  const toMonday = (date: string) => addCalendarDays(date, 1 - getIsoWeekday(date));
+
+  return { firstWeek: toMonday(plan.validFrom), lastWeek: toMonday(plan.validTo) };
+}
+
+/** Week of the reference date when the plan is valid on it, otherwise the plan's first week. */
+export function getDefaultExportWeek(plan: PlanValidity, referenceDate: string) {
+  const isValid = referenceDate >= plan.validFrom && referenceDate <= plan.validTo;
+
+  return getPlanWeekBounds({ ...plan, validFrom: isValid ? referenceDate : plan.validFrom }).firstWeek;
+}
+
 export function formatWeekCopyResult(skippedAssignments: number) {
   const copied = "La semana se copió correctamente.";
 

@@ -733,6 +733,24 @@ describe("SchedulesScreen", () => {
     });
   });
 
+  it("exports the selected plan and returns focus to the toolbar", async () => {
+    const user = userEvent.setup();
+    render(<SchedulesScreen state="default" workspace={workspace} />);
+    const trigger = screen.getByRole("button", { name: "Exportar imagen" });
+
+    await user.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Exportar semana" });
+    expect(within(dialog).getByLabelText("Semana del")).toHaveValue("2026-09-14");
+    expect(within(dialog).getByRole("link", { name: "Descargar" })).toHaveAttribute(
+      "href",
+      `/api/admin/schedules/plans/${regularPlan.id}/image?week=2026-09-14`,
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(dialog).not.toBeInTheDocument();
+  });
+
   it("names conflicting assignments and opens the first one for review", async () => {
     const user = userEvent.setup();
     const conflictWorkspace = createWorkspace({
@@ -765,6 +783,7 @@ describe("SchedulesScreen", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Este horario todavía no tiene asignaciones.",
     );
+    expect(screen.getByRole("button", { name: "Exportar imagen" })).toBeDisabled();
 
     rerender(
       <SchedulesScreen

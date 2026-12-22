@@ -52,6 +52,7 @@ import {
   scheduleIdentifierSchema,
   schedulePlanListInputSchema,
   schedulePlanStatusInputSchema,
+  scheduleWeekImageInputSchema,
   scheduleWorkspaceInputSchema,
   updateScheduleAssignmentInputSchema,
   updateSchedulePlanInputSchema,
@@ -60,6 +61,7 @@ import {
   type ParsedScheduleAssignmentStatusInput,
   type ParsedSchedulePlanStatusInput,
   type ParsedUpdateScheduleAssignmentInput,
+  type ParsedScheduleWeekImageInput,
   type ParsedScheduleWorkspaceInput,
 } from "./schedule-validation";
 
@@ -162,6 +164,12 @@ export type SafeScheduleAssignment = {
   status: RecordStatus;
   createdAt: string;
   updatedAt: string;
+};
+
+export type SchedulePlanWeek = {
+  plan: SafeSchedulePlan;
+  /** Every active assignment of the plan, not only those of the requested week. */
+  assignments: SafeScheduleAssignment[];
 };
 
 export type SafeScheduleTutor = {
@@ -1136,6 +1144,71 @@ export async function getSchedulePlan(
   const parsedPlanId = parseIdentifier(planId, "planId");
 
   return runQuery(async () => toSafePlan(await requirePlan(db, parsedPlanId)));
+}
+
+/** The active plan and its active assignments, for a week inside the plan's validity. */
+export async function getSchedulePlanForWeek(
+  db: Database,
+  planId: string,
+  input: unknown,
+): Promise<SchedulePlanWeek> {
+  const parsedPlanId = parseIdentifier(planId, "planId");
+  const { week }: ParsedScheduleWeekImageInput = parseServiceInput(
+    scheduleWeekImageInputSchema,
+    input,
+  );
+
+  return runQuery(async () => {
+    const [plan] = await db
+      .select(planSelection)
+      .from(schedulePlan)
+      .where(
+        and(
+          activePlanScope,
+          eq(schedulePlan.id, parsedPlanId),
+          eq(schedulePlan.status, "ACTIVE"),
+        ),
+      )
+      .limit(1);
+
+    if (plan === undefined) {
+      throw new ScheduleServiceError(
+        SCHEDULE_ERROR_CODES.planNotFound,
+        "The schedule plan was not found in the active period.",
+        { details: { planId: parsedPlanId } },
+      );
+    }
+
+    if (week > plan.validTo || addCalendarDays(week, 6) < plan.validFrom) {
+      throw new ScheduleServiceError(
+        SCHEDULE_ERROR_CODES.validationError,
+        "The week is outside the plan validity.",
+        {
+          details: {
+            planId: plan.id,
+            week,
+            validFrom: plan.validFrom,
+            validTo: plan.validTo,
+          },
+        },
+      );
+    }
+
+    const assignments = await db
+      .select(assignmentSelection)
+      .from(scheduleAssignment)
+      .innerJoin(tutor, eq(scheduleAssignment.tutorId, tutor.id))
+      .innerJoin(career, eq(tutor.primaryCareerId, career.id))
+      .where(
+        and(
+          eq(scheduleAssignment.planId, plan.id),
+          eq(scheduleAssignment.status, "ACTIVE"),
+        ),
+      )
+      .orderBy(asc(scheduleAssignment.startMinutes), asc(scheduleAssignment.id));
+
+    return { plan: toSafePlan(plan), assignments: assignments.map(toSafeAssignment) };
+  });
 }
 
 export async function createSchedulePlan(

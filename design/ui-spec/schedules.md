@@ -11,7 +11,7 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 1. **Page header.** Title `Horarios`, description `Planificar guardias regulares y períodos especiales.`, the primary action `Agregar asignación`, and the quiet secondary actions `Copiar semana`, `Nuevo plan`, and `Archivo de planes`. `Copiar semana` appears only when a plan is selected. The actions sit below the title until Wide.
 2. **Plan bar.** One compact region: `Seleccionar plan` with a single-selection pill group labeled `Planes de horario` (each pill shows the plan name and kind; validity is its tooltip), the quiet `Archivar plan` at the end of the row, and a second row with the `Activo` or `Inactivo` status badge, the `Regular` or `Especial` badge, and inline `Vigencia` (`dd/mm/aaaa — dd/mm/aaaa`) and `Fecha de referencia`. The selected plan's name is the region's (visually hidden) heading.
 3. **Conflict notice** when conflicts exist (see States).
-4. **Calendar toolbar.** The view switch `Vista del calendario` (`Matriz` or `Bloques`) and, in Matriz, the coverage summary at the end of the row.
+4. **Calendar toolbar.** The view switch `Vista del calendario` (`Matriz` or `Bloques`) and, at the end of the row, the coverage summary (in Matriz) followed by the outlined `Exportar imagen`, which opens the export dialog. `Exportar imagen` is disabled while a change is being saved and its result reloaded, and for a plan without assignments; the loading skeleton replaces the whole toolbar.
 5. **Career legend filter.** `Carreras`, one toggle per career in the selected plan's assignments.
 6. **Calendar:** the weekly matrix or the block grid in Medium and Wide; in Compact, the day selector followed by the selected day's matrix or list.
 
@@ -90,7 +90,7 @@ Planificar guardias regulares y períodos especiales.
 Seleccionar plan (Regular 2027 · Regular) (Mesas de julio · Especial)   [Archivar plan]
 [Activo] [Regular]  Vigencia 02/03 — 31/07/2027  Fecha de referencia 02/03/2027
 
-(Matriz|Bloques)                                  ○ 3 con un solo presencial
+(Matriz|Bloques)                ○ 3 con un solo presencial  [Exportar imagen]
 Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 
         LUN                 MAR             MIÉ ...
@@ -113,7 +113,7 @@ Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 | populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at the `schedules` path in `tests/screenshots/routes.ts`. | The `Matriz semanal` table is visible, or `Matriz del día` in Compact. | Plan bar, calendar toolbar, career legend, and the matrix (or blocks), or the Compact day views. | None |
 | loading | Navigate to `/admin/schedules`, or select another plan, and hold the response. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, and error states". | A `status` named `Cargando horarios` has `aria-busy="true"`. | A skeleton that preserves the header, plan, and calendar regions, announced as `Cargando horarios` with `Estamos preparando el plan y sus asignaciones.` | None |
 | no-plan | The active period has no active plans. `schedules-screen.test.tsx` renders it without any plan in "creates a plan through the API from the no-plan state". | `No hay un plan de horario activo` is visible. | `No hay un plan de horario activo` with `Crear o activar un plan para comenzar a organizar las guardias.` and `Crear plan`. When archived plans exist the description is `No hay planes activos. Crear un plan nuevo o reactivar uno desde Archivo de planes.` and `Archivo de planes` is offered too. The header action becomes `Crear plan`. | `Crear plan`, or `Reactivar plan` in `Archivo de planes`. |
-| empty-plan | The selected active plan has no active assignments. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, and error states". | `Este horario todavía no tiene asignaciones.` is visible. | `Este horario todavía no tiene asignaciones.` with `Agregar una asignación para comenzar a organizar las guardias.`; the header's `Agregar asignación` is the action. | `Agregar asignación` creates the first assignment. |
+| empty-plan | The selected active plan has no active assignments. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, and error states". | `Este horario todavía no tiene asignaciones.` is visible. | `Este horario todavía no tiene asignaciones.` with `Agregar una asignación para comenzar a organizar las guardias.`; the header's `Agregar asignación` is the action. The calendar toolbar keeps only a disabled `Exportar imagen`. | `Agregar asignación` creates the first assignment. |
 | conflict | The workspace reports overlapping assignments in the selected plan. `schedules-screen.test.tsx` renders it in "names conflicting assignments and opens the first one for review". | An alert reads `Hay asignaciones superpuestas`. | A compact inline notice `Hay asignaciones superpuestas` naming each conflicting pair by Tutor, day, and time, with `Revisar conflicto`, which opens the first conflicting assignment. Conflicting chips and blocks show their cue. | `Revisar conflicto`, then change or delete the assignment. |
 | error | The workspace read fails. `schedules-screen.test.tsx` renders it in "exposes loading, empty, no-plan, and error states". | An alert reads `No se pudo cargar el horario`. | `No se pudo cargar el horario` with `Reintentar para volver a consultar el plan seleccionado.` and `Reintentar`. Save errors stay inside the open sheet or dialog with valid input preserved. | `Reintentar` reads the schedule again. |
 | success | Save an assignment. `tests/e2e/admin-scheduling-journey.spec.ts` does it in "switches plans and edits a schedule assignment". | `Cambios guardados` is visible in the `Notificaciones` region. | A toast titled `Cambios guardados` with the operation's message; the calendar updates without losing the selected plan. | None |
@@ -127,7 +127,7 @@ Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 | Primary action | Agregar asignación |
 | Secondary actions | Copiar semana; Nuevo plan; Archivo de planes; Archivar plan |
 | Plan bar | Seleccionar plan (group name `Planes de horario`); Vigencia; Fecha de referencia; Activo; Inactivo; Regular; Especial |
-| Calendar toolbar | Vista del calendario; Matriz; Bloques |
+| Calendar toolbar | Vista del calendario; Matriz; Bloques; Exportar imagen |
 | Matrix | Matriz semanal; Matriz del día; Horario; Sin guardias asignadas; Sin cobertura |
 | Coverage | Un solo tutor presencial; Sin tutores presenciales; `<n>` franja(s) sin presencial; `<n>` con un solo presencial; Cobertura presencial completa |
 | Career legend | Carreras; Mostrar todas; Mostrando `<n>` de `<total>` asignaciones |
@@ -138,6 +138,7 @@ Carreras (ISI Ingeniería en Sistemas…) (IQ Ingeniería Química) …
 | Success | La asignación se guardó correctamente.; La asignación se eliminó correctamente.; El plan se guardó correctamente.; El plan fue archivado correctamente.; El plan fue reactivado correctamente. |
 | Copy week success | La semana se copió correctamente.; La semana se copió correctamente. Se omitió 1 asignación de un tutor inactivo.; La semana se copió correctamente. Se omitieron `<n>` asignaciones de tutores inactivos. |
 | Copy week dialog | Copiar semana; Crear una semana editable a partir de `<plan>`. El plan original no cambia.; Semana del; La semana va del lunes `<dd/mm/aaaa>` al domingo `<dd/mm/aaaa>`.; Nombre; Semana del `<dd/mm/aaaa>` (default name); Cancelar; Copiando...; Completar la semana y el nombre para continuar. |
+| Export dialog | Exportar semana; La imagen incluye nombre, horario, carrera y modalidad de todas las asignaciones guardadas.; Semana del; Seleccionar una fecha dentro de la vigencia del plan.; Horario del `<dd/mm/aaaa>` al `<dd/mm/aaaa>` (preview alternative text); Generando imagen; No se pudo generar la imagen. Intentar nuevamente.; Reintentar; No se pudo compartir la imagen. Intentar nuevamente.; Cerrar; Compartir; Descargar |
 
 ## Overlays
 
@@ -171,6 +172,16 @@ A `Dialog` titled `Copiar semana` opened by `Copiar semana`, with the descriptio
 - Validation copy: `Completar la semana y el nombre para continuar.`
 - Server errors stay in the dialog with the entered values: the messages of the new plan dialog, plus `La sesión expiró. Volver a iniciar sesión para continuar.` and `No se pudo guardar el cambio. Intentar nuevamente.`
 - Success selects the new plan, clears the career filter, and shows `La semana se copió correctamente.` When assignments of inactive Tutors were left out, the message adds `Se omitió 1 asignación de un tutor inactivo.` or `Se omitieron <n> asignaciones de tutores inactivos.`
+
+### Export dialog
+
+A `Dialog` titled `Exportar semana` opened by `Exportar imagen`, with the description `La imagen incluye nombre, horario, carrera y modalidad de todas las asignaciones guardadas.` It exports one saved week of the selected plan as a PNG and never changes data. The career filter does not affect the image.
+
+- `Semana del` (date) appears only when the plan's validity covers more than one calendar week. The date accepts any day and stands for its whole week. The week defaults to the one of the reference date when that date is inside the plan's validity, otherwise to the plan's first week. A date outside the plan's weeks shows `Seleccionar una fecha dentro de la vigencia del plan.` and no preview.
+- Preview: the saved image at the dialog's width, with the alternative text `Horario del <dd/mm/aaaa> al <dd/mm/aaaa>` (Monday to Sunday). It is requested again every time the dialog opens, so it always shows the saved week.
+- Loading: a skeleton in the preview's place, announced as `Generando imagen`.
+- Error: `No se pudo generar la imagen. Intentar nuevamente.` with `Reintentar`.
+- Actions: `Cerrar`, `Compartir`, and `Descargar`. `Descargar` saves `horario-<aaaa-mm-dd>.png`, named after that week's Monday, and is disabled without a valid week or after an error. `Compartir` opens the device's share sheet with the same file; it appears only where the browser can share PNG files and is enabled once the file is ready. Closing the share sheet is not an error; any other failure shows `No se pudo compartir la imagen. Intentar nuevamente.`
 
 ### Plan archive sheet
 
@@ -226,4 +237,5 @@ Not part of this release. Drag and drop in the matrix is planned for the Operati
 - [ ] The Compact day views are usable with one add action.
 - [ ] Every chip and block shows its career fill and abbreviation, including those of inactive Tutors.
 - [ ] The career legend filters every view and can be cleared.
+- [ ] The exported image matches the saved week and includes every career.
 - [ ] Assignment conflicts identify the conflicting assignments and explain recovery.

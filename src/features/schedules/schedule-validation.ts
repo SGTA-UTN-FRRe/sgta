@@ -82,13 +82,23 @@ export const schedulePlanStatusInputSchema = z
   .object({ status: recordStatusSchema })
   .strict();
 
+const weekStartSchema = dateOnlySchema.refine(
+  (value) => getIsoWeekday(value) === 1,
+  "must be a Monday",
+);
+
 export const copyScheduleWeekInputSchema = z
   .object({
     name: planNameSchema,
-    weekStart: dateOnlySchema.refine(
-      (value) => getIsoWeekday(value) === 1,
-      "must be a Monday",
-    ),
+    weekStart: weekStartSchema,
+  })
+  .strict();
+
+export const scheduleWeekImageInputSchema = z
+  .object({
+    week: weekStartSchema,
+    /** Ignored. It makes each preview URL unique, so a browser cannot show an earlier image. */
+    request: z.string().max(36).optional(),
   })
   .strict();
 
@@ -214,6 +224,9 @@ export type ParsedSchedulePlanStatusInput = z.output<
 export type CopyScheduleWeekInput = z.input<typeof copyScheduleWeekInputSchema>;
 export type ParsedCopyScheduleWeekInput = z.output<
   typeof copyScheduleWeekInputSchema
+>;
+export type ParsedScheduleWeekImageInput = z.output<
+  typeof scheduleWeekImageInputSchema
 >;
 export type CreateScheduleAssignmentInput = z.input<
   typeof createScheduleAssignmentInputSchema
