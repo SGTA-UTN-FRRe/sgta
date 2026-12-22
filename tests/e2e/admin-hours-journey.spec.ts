@@ -46,6 +46,8 @@ test.describe("authenticated Admin hour operations", () => {
     const movementDialog = page.getByRole("dialog", {
       name: "Registrar movimiento",
     });
+    // Wait for the fade-in so axe measures contrast against the opaque dialog.
+    await expect(movementDialog).toHaveCSS("opacity", "1");
     accessibilityViolations.push(
       ...(await collectSeriousAccessibilityViolations(
         page,
