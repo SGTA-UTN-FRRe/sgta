@@ -288,6 +288,8 @@ it("preserves populated ledger history and reversal capability across the remova
       const upgraded: typeof before = {
         ...before,
         schedule_assignment: before.schedule_assignment.map((row) => ({ ...row, modality: "IN_PERSON" })),
+        // Added later and never backfilled from scholarship references.
+        tutor: before.tutor.map((row) => ({ ...row, weekly_required_minutes: null })),
         // Added later for new submissions; earlier movements leave it empty.
         hour_movement: before.hour_movement.map((row) => ({ ...row, operation_id: null })),
       };

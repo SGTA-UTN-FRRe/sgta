@@ -228,7 +228,8 @@ describe("PostgreSQL foundation integration", () => {
             'tutor_last_name_not_blank_check',
             'tutor_preferred_display_name_check',
             'tutor_institutional_identifier_check',
-            'tutor_institutional_identifier_normalized_check'
+            'tutor_institutional_identifier_normalized_check',
+            'tutor_weekly_required_minutes_check'
           )
         ORDER BY conname
       `),
@@ -269,7 +270,7 @@ describe("PostgreSQL foundation integration", () => {
       "user",
       "verification",
     ]);
-    expect(migrations[0]?.migration_count).toBe("19");
+    expect(migrations[0]?.migration_count).toBe("20");
     expect(enumValues).toEqual([
       { typname: "activity_kind", enumlabel: "MEETING" },
       { typname: "activity_kind", enumlabel: "WORKSHOP" },
@@ -479,6 +480,7 @@ describe("PostgreSQL foundation integration", () => {
       "tutor_institutional_identifier_normalized_check",
       "tutor_last_name_not_blank_check",
       "tutor_preferred_display_name_check",
+      "tutor_weekly_required_minutes_check",
     ].sort());
     const optionalCycleColumns = getRows<{ table_name: string; is_nullable: string }>(
       await database.execute(sql`
@@ -1149,6 +1151,16 @@ describe("PostgreSQL foundation integration", () => {
         primaryCareerId: primaryCareer!.id,
       }),
     ).rejects.toMatchObject({ cause: { code: "23514" } });
+
+    for (const weeklyRequiredMinutes of [0, 15, 45, 10_110]) {
+      await expect(
+        database.update(tutor).set({ weeklyRequiredMinutes }).where(eq(tutor.id, createdTutor!.id)),
+        String(weeklyRequiredMinutes),
+      ).rejects.toMatchObject({ cause: { code: "23514" } });
+    }
+    for (const weeklyRequiredMinutes of [30, 10_080, null]) {
+      await database.update(tutor).set({ weeklyRequiredMinutes }).where(eq(tutor.id, createdTutor!.id));
+    }
 
     await database
       .update(tutor)

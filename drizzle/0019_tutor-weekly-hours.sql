@@ -1,0 +1,2 @@
+ALTER TABLE "tutor" ADD COLUMN "weekly_required_minutes" integer;--> statement-breakpoint
+ALTER TABLE "tutor" ADD CONSTRAINT "tutor_weekly_required_minutes_check" CHECK ("tutor"."weekly_required_minutes" BETWEEN 30 AND 10080 AND "tutor"."weekly_required_minutes" % 30 = 0);
