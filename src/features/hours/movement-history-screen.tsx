@@ -13,9 +13,10 @@ import { HistoryFilters } from "./movement-history-filters";
 import { MovementHistoryTable } from "./movement-history-table";
 import { ReversalDialog } from "./movement-reversal-dialog";
 import { movementHistoryHref } from "./hour-navigation";
+import { getRejectionCode, requestJson } from "./hour-request";
 import {
-  defaultStateDetails, emptyHistoryFilters, getErrorMessage, hasActiveHistoryFilters,
-  insertLinkedMovements, mergeMovements, movementPageUrl, refreshLimit, requestJson,
+  defaultStateDetails, describeReversalFailure, emptyHistoryFilters, getErrorMessage, hasActiveHistoryFilters,
+  insertLinkedMovements, mergeMovements, movementPageUrl, refreshLimit,
   type HistoryFilterValues,
 } from "./movement-history-utils";
 
@@ -69,6 +70,8 @@ export function MovementHistoryScreen({
   const [reversalError, setReversalError] = useState<string | null>(null);
   const [reversingMovementId, setReversingMovementId] = useState<string | null>(null);
   const reversalTriggerRef = useRef<HTMLElement | null>(null);
+  /** Movements with a reversal attempt whose outcome is unknown. */
+  const unconfirmedReversalsRef = useRef(new Set<string>());
   const requestRef = useRef<AbortController | null>(null);
   const countRef = useRef<HTMLParagraphElement | null>(null);
 
@@ -230,10 +233,12 @@ export function MovementHistoryScreen({
       closeReversal();
       refreshLoadedRows();
     } catch (error) {
-      setReversalError(
-        `No se registró la reversión. ${getErrorMessage(error)}`,
-      );
+      const code = getRejectionCode(error);
+      setReversalError(describeReversalFailure(error, unconfirmedReversalsRef.current.has(targetId)));
       setReversingMovementId(null);
+      if (code === null) unconfirmedReversalsRef.current.add(targetId);
+      // Another request stored the reversal: show it.
+      if (code === "movement_already_reversed") refreshLoadedRows();
     }
   }, [closeReversal, refreshLoadedRows, reversalTarget, reversingMovementId]);
 

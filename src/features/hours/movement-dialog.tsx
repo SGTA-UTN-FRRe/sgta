@@ -11,12 +11,12 @@ import { SystemState } from "@/shared/components/system-state";
 import { formatDuration } from "@/shared/format-duration";
 import { BulkTutorSelector } from "./bulk-tutor-selector";
 import type { HoursScreenData } from "./hours-screen-types";
-import { directionLabels, durationDraft, formatDate, formatTutorCount, parseDurationMinutes, quickDurations, type DurationChoice, type MovementDirection, type MovementDraft } from "./hours-screen-utils";
+import { directionLabels, durationDraft, formatDate, formatTutorCount, parseDurationMinutes, quickDurations, type DurationChoice, type MovementDirection, type MovementDraft, type MovementFailure } from "./hours-screen-utils";
 
-export function MovementDialog({ data, draft, errorMessage, onChange, onClose, onSubmit, open, submitting, returnFocusRef }: {
+export function MovementDialog({ data, draft, failure, onChange, onClose, onSubmit, open, submitting, returnFocusRef }: {
   data: HoursScreenData;
   draft: MovementDraft;
-  errorMessage: string | null;
+  failure: MovementFailure | null;
   onChange: (change: Partial<MovementDraft>) => void;
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -29,13 +29,13 @@ export function MovementDialog({ data, draft, errorMessage, onChange, onClose, o
   useEffect(() => {
     const summary = errorRef.current;
     const region = summary?.parentElement;
-    if (!errorMessage || !summary || !region) return;
+    if (!failure || !summary || !region) return;
     const summaryBounds = summary.getBoundingClientRect();
     const regionBounds = region.getBoundingClientRect();
     if (summaryBounds.top < regionBounds.top || summaryBounds.bottom > regionBounds.bottom) {
       summary.focus();
     }
-  }, [errorMessage]);
+  }, [failure]);
   const selectedCategory = data.categories.find((entry) => entry.id === categoryId);
   const durationTotal = parseDurationMinutes(hours, minutes);
   const canSubmit = Boolean(categoryId && date && tutorIds.length > 0 && durationTotal > 0);
@@ -50,8 +50,8 @@ export function MovementDialog({ data, draft, errorMessage, onChange, onClose, o
         </DialogHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-6">
-            {errorMessage && <div ref={errorRef} tabIndex={-1}>
-              <SystemState variant="error" title="No se pudo completar la operación. Intentar nuevamente." description={errorMessage} />
+            {failure && <div ref={errorRef} tabIndex={-1}>
+              <SystemState variant="error" title={failure.title} description={failure.description} />
             </div>}
             <FormField id="movement-direction" label="Dirección">
               <RadioGroup aria-labelledby="movement-direction-label" className="grid-cols-2" value={direction}

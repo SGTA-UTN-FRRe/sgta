@@ -7,6 +7,7 @@ import {
   E2E_MANUAL_CATEGORY_ID,
   E2E_MEETING_CATEGORY_ID,
   E2E_PRIMARY_TUTOR_ID,
+  E2E_SCHEDULE_TUTOR_ID,
   E2E_SECONDARY_TUTOR_ID,
 } from "./e2e-test-data";
 import { collectSeriousAccessibilityViolations } from "./accessibility-helpers";
@@ -191,7 +192,9 @@ test.describe("authenticated Admin hour operations", () => {
       status: 500, json: { error: "internal_server_error" },
     }));
     await reversalDialog.getByRole("button", { name: "Confirmar reversión" }).click();
-    await expect(reversalDialog.getByRole("alert")).toContainText("No se pudo completar la operación. Intentar nuevamente.");
+    await expect(reversalDialog.getByRole("alert")).toContainText(
+      "No se pudo confirmar la reversión. Intentar nuevamente: si ya se guardó, no se duplicará.",
+    );
     await expect(reversalDialog.getByText("Lovelace, Ada", { exact: true })).toBeVisible();
     await page.unroute("**/api/admin/hours/movements/*/reverse");
     await activateWithKeyboard(
@@ -251,5 +254,50 @@ test.describe("authenticated Admin hour operations", () => {
     await expect(balanceOf("Hopper, Grace")).toContainText("+1 h");
     await expect(balanceOf("Curie, Marie")).toContainText("0 min");
     expect(accessibilityViolations, accessibilityViolations.join("\n\n")).toEqual([]);
+  });
+
+  test("recovers one adjustment after its response is lost and reverses it", async ({ context, page }) => {
+    const note = "E2E lost response";
+    const signature = await makeSignature(E2E_ADMIN_SESSION_TOKEN, E2E_AUTH_SECRET);
+    await addE2ESessionCookie(context, `${E2E_ADMIN_SESSION_TOKEN}.${signature}`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin/hours");
+    const balance = page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: "Curie, Marie" });
+    await expect(balance).toContainText("0 min");
+
+    await balance.getByRole("button", { name: "Ajustar horas de Curie, Marie" }).click();
+    const movementDialog = page.getByRole("dialog", { name: "Registrar movimiento" });
+    await movementDialog.getByLabel("Categoría").selectOption(E2E_MANUAL_CATEGORY_ID);
+    await movementDialog.getByLabel("Nota").fill(note);
+    // The server stores the movement, but its response never reaches the browser.
+    await page.route("**/api/admin/hours/movements", async (route) => {
+      await route.fetch();
+      await route.abort();
+    }, { times: 1 });
+    await movementDialog.getByRole("button", { name: "Registrar movimientos" }).click();
+    await expect(movementDialog.getByRole("alert")).toContainText("No se pudo confirmar el registro.");
+    await expect(movementDialog.getByRole("alert")).toContainText(
+      "Intentar nuevamente con los mismos datos: si el movimiento ya se guardó, no se duplicará.",
+    );
+    await movementDialog.getByRole("button", { name: "Registrar movimientos" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Movimiento registrado" })).toBeVisible();
+    await expect(balance).toContainText("+1 h");
+    await page.reload();
+    await expect(balance).toContainText("+1 h");
+
+    await page.goto(`/admin/hours/movements?tutorId=${E2E_SCHEDULE_TUTOR_ID}`);
+    const rows = page.getByRole("table", { name: "Historial de movimientos" }).locator("tr[data-movement-id]").filter({ hasText: note });
+    await expect(rows).toHaveCount(1);
+    await rows.getByRole("button", { name: /^Revertir movimiento/ }).click();
+    await page.getByRole("alertdialog", { name: "Revertir movimiento" }).getByRole("button", { name: "Confirmar reversión" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Reversión registrada" })).toBeVisible();
+    await page.reload();
+    await expect(rows).toHaveCount(2);
+    await expect(rows.getByRole("link", { name: "Ver reversión vinculada" })).toBeVisible();
+    await expect(rows.getByRole("link", { name: "Ver movimiento original" })).toBeVisible();
+
+    await page.goto("/admin/hours");
+    await expect(balance).toContainText("0 min");
+    await expect(balance).toContainText("Sin deuda registrada");
   });
 });

@@ -43,7 +43,7 @@ Consultar saldos y registrar movimientos de horas.
 | loading | Open `/admin/hours` and hold the server read of balances. `hours-screen.test.tsx` renders it in "keeps the header and filters visible but disabled while balances load". | A `status` named `Cargando saldos` has `aria-busy="true"`. | Stable skeleton rows labeled `Cargando saldos`; `Registrar movimiento` and the filters are disabled. | None |
 | empty | An active category and eligible Tutors but no balance with a category, because the active period has no movements. `hours-screen.test.tsx` renders it in "starts empty without movements and moves focus to the heading after the first one". | `Todavía no hay saldos` is visible. | `Todavía no hay saldos` with `Todavía no hay saldos cargados.` and `Registrar movimiento`. | `Registrar movimiento` opens the movement dialog. |
 | search-empty | Enter a search that matches no Tutor or career. `hours-screen.test.tsx` renders the state in "exposes loading, empty, search-empty, error, success, and required states". | `No encontramos saldos` is visible. | `No encontramos saldos` with `No hay resultados para la búsqueda actual.` and `Limpiar filtros`. Clearing announces `Se limpiaron la búsqueda y los filtros.` | `Limpiar filtros` restores the full list. |
-| error | The server read of balances or history fails. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | An alert reads `No se pudieron cargar las horas`. | A load failure shows `No se pudieron cargar las horas` with `Reintentar para volver a consultar los saldos.` and `Reintentar`. History loads show `No se pudo cargar el historial` with `Reintentar` inside the sheet. Transactions show `No se pudo completar la operación. Intentar nuevamente.` at the top of the dialog form, with `No se registró ningún movimiento.` before the reason, and preserve the input. | `Reintentar` reads again; after a failed transaction, submit the preserved form again. |
+| error | The server read of balances or history fails. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | An alert reads `No se pudieron cargar las horas`. | A load failure shows `No se pudieron cargar las horas` with `Reintentar para volver a consultar los saldos.` and `Reintentar`. History loads show `No se pudo cargar el historial` with `Reintentar` inside the sheet. A failed submission shows its [outcome](#submission-outcomes) at the top of the dialog form and preserves the input. | `Reintentar` reads again; after a failed submission, submit the preserved form again. |
 | success | Submit `Registrar movimientos`. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers group and individual adjustments and reverses them from movement history". | A `status` reads `Movimiento registrado`. | `Movimiento registrado` with `Se registraron movimientos para <n> tutores. Categoría: <nombre>.`; if the refreshed view cannot load, the notice adds that Horas must be reloaded to show the updated balance. | None |
 | required-action | No hour category is active. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | `Configurar categorías de horas` is visible. | An inline notice with its resolution action replaces the list: no active category (`Configurar categorías de horas`, `Crear o activar una categoría de horas antes de registrar movimientos.`, and `Configurar categorías`, which opens the `Categorías de horas` sheet), or no eligible Tutor (`No hay tutores elegibles`, `Revisar tutores`, a link to Tutores). The header shows the same action in place of `Registrar movimiento` and `Ver movimientos`, and keeps `Categorías` only beside `Revisar tutores`. Once a category is active, the list replaces the notice without reloading the page. Inside the dialog, `No hay categorías activas disponibles para registrar movimientos.` blocks the submission when the last active category is inactivated, and `No hay tutores elegibles disponibles para registrar movimientos.` replaces an empty Tutor list. | `Configurar categorías` opens the `Categorías de horas` sheet; `Revisar tutores` opens Tutores. |
 
@@ -65,7 +65,7 @@ Consultar saldos y registrar movimientos de horas.
 | Reverse action | Revertir movimiento |
 | Empty | Todavía no hay saldos |
 | Search empty | No encontramos saldos |
-| Error | No se pudo completar la operación. Intentar nuevamente. |
+| Error | One of the [submission outcomes](#submission-outcomes) |
 | Success | Movimiento registrado |
 | History empty | Todavía no hay movimientos |
 | History footer | El saldo se calcula a partir de los movimientos registrados y no se puede modificar directamente. |
@@ -125,7 +125,19 @@ Registrar movimiento · Crédito · Reunión de equipo · 1 h · 12 tutores · 1
 
 Success commits one traceable movement per affected Tutor in one atomic transaction; balances update only after the whole transaction succeeds, and the confirmation reports the affected Tutor count.
 
-Failure: bulk creation is atomic. All selected Tutor movements are created inside one database transaction; if any movement cannot be created, none are committed. The UI explains that nothing was recorded and preserves the valid transaction input for retry; the message receives focus when it is out of view.
+Failure: bulk creation is atomic. All selected Tutor movements are created inside one database transaction; if any movement cannot be created, none are committed. The dialog never says that nothing was recorded unless the server confirmed it. Every failure keeps the draft and leaves the dialog ready to submit again; the message receives focus when it is out of view.
+
+### Submission outcomes
+
+| Outcome | When | Title | Description |
+| --- | --- | --- | --- |
+| Rejected | The server answered with a known reason | `No se registró ningún movimiento.` | The reason |
+| Unknown | The response was lost, unreadable, or a server error | `No se pudo confirmar el registro.` | `Intentar nuevamente con los mismos datos: si el movimiento ya se guardó, no se duplicará.` |
+| Conflict | An earlier attempt was stored and the draft changed before the retry | `El envío anterior ya se registró con otros datos.` | `Revisar los movimientos antes de registrar uno nuevo.` |
+
+- Retrying after an unknown outcome never records the movement twice, also after closing the dialog or editing the draft.
+- When a retry fails before the server can look for the earlier attempt, for example because the session expired, the title stays `No se pudo confirmar el registro.` and the description gives the reason.
+- After a conflict the balances are read again, the draft stays, and the next submission is a new movement.
 
 Dismissal: `Cancelar`, the close control, and Escape close the dialog and keep the draft for the rest of the visit, so dismissal needs no confirmation; focus returns to the trigger. While the open dialog has edits, reloading or leaving the site asks for the browser's confirmation. Dismissal is disabled while the transaction is submitting.
 

@@ -9,6 +9,7 @@ import type {
   HoursStateDetail,
 } from "@/features/hours/hours-screen-types";
 import { deriveHourBalanceState } from "@/shared/hour-balance";
+import { getRejectionCode, isRejectedBeforeLedgerRead } from "./hour-request";
 
 export type BalanceFilter = SafeHourBalance["state"] | "all";
 export type MovementDirection = "CREDIT" | "DEBIT";
@@ -83,59 +84,40 @@ const hoursErrorMessages: Record<string, string> = {
     "No se pudo completar la operación. Intentar nuevamente.",
 };
 
-class HoursRequestError extends Error {
-  readonly code: string;
-
-  constructor(code: string) {
-    super(code);
-    this.name = "HoursRequestError";
-    this.code = code;
-  }
-}
-
-function getErrorCode(body: unknown) {
-  if (typeof body === "object" && body !== null && "error" in body) {
-    const code = (body as { error?: unknown }).error;
-
-    if (typeof code === "string") {
-      return code;
-    }
-  }
-
-  return "internal_server_error";
-}
-
-export async function requestJson<T>(input: RequestInfo | URL, init?: RequestInit) {
-  let response: Response;
-
-  try {
-    response = await fetch(input, {
-      ...init,
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        ...init?.headers,
-      },
-    });
-  } catch {
-    throw new HoursRequestError("internal_server_error");
-  }
-
-  const body = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new HoursRequestError(getErrorCode(body));
-  }
-
-  return body as T;
-}
-
 export function getHoursErrorMessage(error: unknown) {
-  if (error instanceof HoursRequestError) {
-    return hoursErrorMessages[error.code] ?? hoursErrorMessages.internal_server_error;
+  return hoursErrorMessages[getRejectionCode(error) ?? ""] ?? hoursErrorMessages.internal_server_error;
+}
+
+export interface MovementFailure {
+  title: string;
+  description: string;
+}
+
+/** `unconfirmed` means that an earlier attempt of the same submission has an unknown outcome. */
+export function describeMovementFailure(error: unknown, unconfirmed: boolean): MovementFailure {
+  const code = getRejectionCode(error);
+
+  if (code === null) {
+    return {
+      title: "No se pudo confirmar el registro.",
+      description:
+        "Intentar nuevamente con los mismos datos: si el movimiento ya se guardó, no se duplicará.",
+    };
   }
 
-  return hoursErrorMessages.internal_server_error;
+  if (code === "operation_conflict") {
+    return {
+      title: "El envío anterior ya se registró con otros datos.",
+      description: "Revisar los movimientos antes de registrar uno nuevo.",
+    };
+  }
+
+  return {
+    title: unconfirmed && isRejectedBeforeLedgerRead(code)
+      ? "No se pudo confirmar el registro."
+      : "No se registró ningún movimiento.",
+    description: getHoursErrorMessage(error),
+  };
 }
 
 export function formatDate(date: string) {

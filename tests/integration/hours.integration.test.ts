@@ -1078,4 +1078,82 @@ describe("hours integration", () => {
       .where(sql`${hourMovement.id} <> ${original!.id}`);
     expect(waited).toEqual([{ storedLater: true }, { storedLater: true }, { storedLater: true }]);
   });
+
+  it("adjusts, reads, and reverses a balance through the API without losing the original", async () => {
+    const { ada, admin, database, input } = await seedEmptyLedger();
+    const signedBalance = async () => {
+      const workspace = (await (await getAdminHours()).json()) as {
+        balances: Array<{ tutor: { id: string }; signedBalanceMinutes: number }>;
+      };
+      return workspace.balances.find((balance) => balance.tutor.id === ada.id)?.signedBalanceMinutes;
+    };
+    const reverse = async (movementId: string) => {
+      const response = await postAdminHourMovementReverse(
+        makeJsonRequest(`http://localhost/api/admin/hours/movements/${movementId}/reverse`, "POST"),
+        { params: Promise.resolve({ movementId }) },
+      );
+      return {
+        status: response.status,
+        body: (await response.json()) as { error?: string; original: { id: string }; reversal: { id: string } },
+      };
+    };
+    const storedMovement = (id: string) => database.select().from(hourMovement).where(eq(hourMovement.id, id));
+
+    await expect(signedBalance()).resolves.toBe(0);
+    const created = await submitMovement(input({ tutorIds: [ada.id] }));
+    expect(created.status).toBe(201);
+    const movementId = created.body.movements[0]!.id;
+    await expect(signedBalance()).resolves.toBe(60);
+    const [stored] = await storedMovement(movementId);
+    const beforeReversal = await countLedgerRows();
+    expect(beforeReversal).toEqual({ movements: 1, operations: 1, audits: 1 });
+
+    const tutorAccount = await provisionUser(
+      database,
+      { email: "ledger.tutor@example.test", name: "Ledger Tutor", role: "TUTOR", enabled: true },
+      { actorId: admin.id, source: "admin" },
+    );
+    const disabledAdmin = await provisionUser(
+      database,
+      { email: "ledger.disabled@example.test", name: "Disabled Admin", role: "ADMIN", enabled: false },
+      { actorId: admin.id, source: "admin" },
+    );
+    for (const [session, status] of [
+      [null, 401],
+      [{ user: { id: disabledAdmin.user.id, role: "ADMIN" } }, 401],
+      [{ user: { id: tutorAccount.user.id, role: "TUTOR" } }, 403],
+    ] as const) {
+      authMocks.getSession.mockResolvedValue(session);
+      expect((await submitMovement(input())).status).toBe(status);
+      expect((await reverse(movementId)).status).toBe(status);
+    }
+    authMocks.getSession.mockResolvedValue({ user: { id: admin.id, role: "ADMIN" } });
+    await expect(
+      reverseHourMovement(database, movementId, { actorId: admin.id, requestId: "x".repeat(256) }),
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.transactionFailed });
+    await expect(countLedgerRows()).resolves.toEqual(beforeReversal);
+    await expect(signedBalance()).resolves.toBe(60);
+
+    const attempts = await Promise.all([reverse(movementId), reverse(movementId)]);
+    const accepted = attempts.find(({ status }) => status === 201)!;
+    expect(attempts.find(({ status }) => status === 409)?.body).toEqual({
+      error: HOUR_ERROR_CODES.movementAlreadyReversed,
+    });
+    await expect(signedBalance()).resolves.toBe(0);
+    await expect(countLedgerRows()).resolves.toEqual({ movements: 2, operations: 1, audits: 2 });
+    await expect(storedMovement(movementId)).resolves.toEqual([stored]);
+    await expect(storedMovement(accepted.body.reversal.id)).resolves.toEqual([
+      expect.objectContaining({ direction: "DEBIT", durationMinutes: 60, reversalOfMovementId: movementId }),
+    ]);
+
+    const audits = await database
+      .select({ action: auditEvent.action, actorId: auditEvent.actorId, entityId: auditEvent.entityId })
+      .from(auditEvent)
+      .where(eq(auditEvent.entityType, "hour_movement"))
+      .orderBy(auditEvent.createdAt);
+    expect(audits).toEqual([
+      { action: "hour_movement.created", actorId: admin.id, entityId: movementId },
+      { action: "hour_movement.reversed", actorId: admin.id, entityId: accepted.body.reversal.id },
+    ]);
+  });
 });
