@@ -180,6 +180,17 @@ export async function requestJson<T>(input: RequestInfo | URL, init?: RequestIni
   return body as T;
 }
 
+export const weeklyHoursErrorMessage =
+  "Ingresar una cantidad entre 0,5 y 168 horas, en pasos de media hora.";
+
+export function weeklyHoursToMinutes(hours: string) {
+  return hours.trim() === "" ? null : Number(hours) * 60;
+}
+
+export function minutesToWeeklyHours(minutes: number | null | undefined) {
+  return minutes === null || minutes === undefined ? "" : String(minutes / 60);
+}
+
 export function statusLabel(status: SafeTutorListItem["status"]) {
   return status === "ACTIVE" ? "Activo" : "Inactivo";
 }

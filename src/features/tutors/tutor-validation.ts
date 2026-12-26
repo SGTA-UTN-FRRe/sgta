@@ -130,12 +130,16 @@ export const subjectAssignmentInputSchema = tutorSubjectAssignmentsSchema;
 export const recordStatusSchema = z.enum(["ACTIVE", "INACTIVE"]);
 export const tutorListStatusSchema = z.enum(["ALL", "ACTIVE", "INACTIVE"]);
 
+/** Half-hour steps, from half an hour to a whole week. */
+const weeklyRequiredMinutesSchema = z.number().int().min(30).max(10_080).multipleOf(30).nullable().optional();
+
 export const createTutorInputSchema = z
   .object({
     firstName: requiredText(MAX_NAME_LENGTH),
     lastName: optionalNullableText(MAX_NAME_LENGTH),
     preferredDisplayName: optionalNullableText(MAX_NAME_LENGTH),
     institutionalIdentifier: optionalNullableText(MAX_IDENTIFIER_LENGTH),
+    weeklyRequiredMinutes: weeklyRequiredMinutesSchema,
     applicationEmail: optionalNullableEmail,
     primaryCareerId: tutorIdSchema,
     subjectIds: subjectIdsSchema.default([]),
@@ -149,6 +153,7 @@ export const updateTutorInputSchema = z
     lastName: optionalNullableText(MAX_NAME_LENGTH),
     preferredDisplayName: optionalNullableText(MAX_NAME_LENGTH),
     institutionalIdentifier: optionalNullableText(MAX_IDENTIFIER_LENGTH),
+    weeklyRequiredMinutes: weeklyRequiredMinutesSchema,
     applicationEmail: optionalNullableEmail,
     primaryCareerId: tutorIdSchema.optional(),
     subjectIds: subjectIdsSchema.optional(),

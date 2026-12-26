@@ -52,6 +52,7 @@ function createTutor(
     };
     status: "ACTIVE" | "INACTIVE";
     subjectCount: number;
+    weeklyRequiredMinutes?: number;
     scholarshipReferences?: (typeof utnScholarship | typeof tutoringScholarship)[];
   },
 ) {
@@ -65,6 +66,7 @@ function createTutor(
     primaryCareer: input.career,
     scholarshipReferences: input.scholarshipReferences ?? [],
     subjectCount: input.subjectCount,
+    weeklyRequiredMinutes: input.weeklyRequiredMinutes ?? null,
     status: input.status,
     createdAt: "2026-09-17T00:00:00.000Z",
     updatedAt: "2026-09-17T00:00:00.000Z",
@@ -85,6 +87,7 @@ export const tutorsScreenData = {
       career: systemsCareer,
       status: "ACTIVE",
       subjectCount: 4,
+      weeklyRequiredMinutes: 450,
       scholarshipReferences: [tutoringScholarship, utnScholarship],
     }),
     createTutor({

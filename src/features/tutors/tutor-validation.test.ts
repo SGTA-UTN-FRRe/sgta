@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   createTutorInputSchema,
+  updateTutorInputSchema,
   createCareerInputSchema,
   updateCareerInputSchema,
   normalizeInstitutionalIdentifier,
@@ -42,6 +43,17 @@ describe("tutor validation boundary", () => {
         unexpected: true,
       }),
     ).toThrow();
+  });
+
+  it("accepts weekly hours in half-hour steps, or none", () => {
+    const base = { firstName: "Ada", primaryCareerId: "11111111-1111-4111-8111-111111111111" };
+    for (const weeklyRequiredMinutes of [30, 450, 10_080, null, undefined]) {
+      expect(parseCreateTutorInput({ ...base, weeklyRequiredMinutes }).weeklyRequiredMinutes).toBe(weeklyRequiredMinutes);
+    }
+    for (const weeklyRequiredMinutes of [0, 15, 45, -30, 30.5, 10_110, "450"]) {
+      expect(createTutorInputSchema.safeParse({ ...base, weeklyRequiredMinutes }).success).toBe(false);
+      expect(updateTutorInputSchema.safeParse({ weeklyRequiredMinutes }).success).toBe(false);
+    }
   });
 
   it("accepts a missing surname and normalizes blank values to null", () => {

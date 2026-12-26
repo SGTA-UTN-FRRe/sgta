@@ -473,6 +473,7 @@ describe("Tutor self-service integration", () => {
       tutor: { displayName: "Ada" },
     });
     expect(JSON.stringify(routeSummaryBody)).not.toContain("tutorId");
+    expect(JSON.stringify(routeSummaryBody)).not.toContain("weeklyRequired");
     expect(JSON.stringify(routeSummaryBody)).not.toContain(secondIdentity.email);
 
     const routeScheduleResponse = await getTutorSchedule(

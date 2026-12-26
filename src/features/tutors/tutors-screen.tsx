@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import type { SafeTutorDetail, SafeTutorListItem } from "./tutor-service";
 import type { TutorsCatalogOptions, TutorsScreenData, TutorsScreenState } from "./tutor-screen-types";
 import type { FilterStatus, SheetMode, SheetState, StatusRequest, TutorFormValues, TutorFormSubmitOptions } from "./tutor-presentation-types";
-import { TutorRequestError, getTutorErrorMessage, getFieldErrors, requestJson, matchesTutorFilters, findStateData, formatTutorCount } from "./tutor-screen-utils";
+import { TutorRequestError, getTutorErrorMessage, getFieldErrors, requestJson, matchesTutorFilters, findStateData, formatTutorCount,
+  weeklyHoursToMinutes,
+} from "./tutor-screen-utils";
 import { EmptyState, PageHeader, SystemState } from "@/shared/components";
 import { cn } from "@/shared/utils";
 import { TutorList, ActionLink } from "./tutor-table";
@@ -273,6 +275,7 @@ export function TutorsScreen({
         lastName: values.lastName,
         preferredDisplayName: cleanOptional(values.preferredDisplayName),
         institutionalIdentifier: cleanOptional(values.institutionalIdentifier),
+        weeklyRequiredMinutes: weeklyHoursToMinutes(values.weeklyRequiredHours),
         applicationEmail: cleanOptional(values.applicationEmail),
       };
       const payload =

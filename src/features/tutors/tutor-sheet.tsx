@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import type { SafeTutorDetail, SafeTutorListItem } from "./tutor-service";
 import type { TutorsCatalogOptions } from "./tutor-screen-types";
 import type { TutorFormValues, TutorFormSubmitOptions, SheetMode } from "./tutor-presentation-types";
-import { TutorRequestError, getTutorErrorMessage } from "./tutor-screen-utils";
+import { TutorRequestError, getTutorErrorMessage, minutesToWeeklyHours } from "./tutor-screen-utils";
 import { TutorFormFields } from "./tutor-form-fields";
 import { ActionLink } from "./tutor-table";
 import { movementHistoryHref } from "@/features/hours/hour-navigation";
@@ -19,6 +19,7 @@ function formValuesForTutor(
     lastName: tutor?.lastName ?? "",
     preferredDisplayName: tutor?.preferredDisplayName ?? "",
     institutionalIdentifier: tutor?.institutionalIdentifier ?? "",
+    weeklyRequiredHours: minutesToWeeklyHours(tutor?.weeklyRequiredMinutes),
     applicationEmail:
       tutor !== undefined && "applicationAccount" in tutor
         ? tutor.applicationAccount?.email ?? ""
@@ -78,6 +79,7 @@ export function TutorSheet({
   );
   const [subjectsChanged, setSubjectsChanged] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [weeklyHoursInvalid, setWeeklyHoursInvalid] = useState(false);
 
   useEffect(() => {
     if (!open || mode === null) {
@@ -91,6 +93,7 @@ export function TutorSheet({
     setBaseline(nextForm);
     setSubjectsChanged(false);
     setConfirmDiscard(false);
+    setWeeklyHoursInvalid(false);
   }, [detail, formKey, mode, open, tutor]);
 
   const isDirty = open && !formsEqual(form, baseline);
@@ -143,6 +146,7 @@ export function TutorSheet({
 
   function updateForm<K extends keyof TutorFormValues>(field: K, value: TutorFormValues[K]) {
     setForm((previous) => ({ ...previous, [field]: value }));
+    if (field === "weeklyRequiredHours") setWeeklyHoursInvalid(false);
   }
 
   function handleCareerChange(value: string) {
@@ -184,6 +188,9 @@ export function TutorSheet({
         : []),
       ...(form.institutionalIdentifier !== baseline.institutionalIdentifier
         ? ["institutionalIdentifier"]
+        : []),
+      ...(form.weeklyRequiredHours !== baseline.weeklyRequiredHours
+        ? ["weeklyRequiredMinutes"]
         : []),
       ...(form.applicationEmail !== baseline.applicationEmail ? ["applicationEmail"] : []),
       ...(form.primaryCareerId !== baseline.primaryCareerId ? ["primaryCareerId"] : []),
@@ -239,7 +246,8 @@ export function TutorSheet({
 
             <TutorFormFields {...{ catalogOptions, detailLoading, detailUnavailable, fieldErrors, form,
               isAdd, isView, record, scholarshipOptions, subjectOptions, updateForm,
-              handleCareerChange, toggleSubject, toggleScholarshipReference }} />
+              handleCareerChange, toggleSubject, toggleScholarshipReference, weeklyHoursInvalid,
+              onWeeklyHoursInvalid: () => setWeeklyHoursInvalid(true) }} />
           </div>
 
           <div className="border-t border-border bg-card px-6 py-4">

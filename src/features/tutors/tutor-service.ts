@@ -167,6 +167,7 @@ export type SafeTutorListItem = {
   primaryCareer: SafeCareer;
   scholarshipReferences: SafeScholarshipReference[];
   subjectCount: number;
+  weeklyRequiredMinutes: number | null;
   status: RecordStatus;
   createdAt: string;
   updatedAt: string;
@@ -326,6 +327,7 @@ function toSafeTutorListItem(
     lastName: string | null;
     preferredDisplayName: string | null;
     institutionalIdentifier: string | null;
+    weeklyRequiredMinutes: number | null;
     careerId: string;
     careerName: string;
     careerColor: CareerColor;
@@ -352,6 +354,7 @@ function toSafeTutorListItem(
     },
     scholarshipReferences,
     subjectCount,
+    weeklyRequiredMinutes: row.weeklyRequiredMinutes,
     status: row.status,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
@@ -632,6 +635,7 @@ async function getTutorRecord(db: SelectDatabase, tutorId: string) {
       lastName: tutor.lastName,
       preferredDisplayName: tutor.preferredDisplayName,
       institutionalIdentifier: tutor.institutionalIdentifier,
+      weeklyRequiredMinutes: tutor.weeklyRequiredMinutes,
       primaryCareerId: tutor.primaryCareerId,
       status: tutor.status,
       createdAt: tutor.createdAt,
@@ -744,6 +748,7 @@ export async function listTutors(
         lastName: tutor.lastName,
         preferredDisplayName: tutor.preferredDisplayName,
         institutionalIdentifier: tutor.institutionalIdentifier,
+        weeklyRequiredMinutes: tutor.weeklyRequiredMinutes,
         status: tutor.status,
         createdAt: tutor.createdAt,
         updatedAt: tutor.updatedAt,
@@ -1410,6 +1415,7 @@ export async function createTutor(
         normalizedInstitutionalIdentifier: normalizedNullableIdentifier(
           parsed.institutionalIdentifier,
         ),
+        weeklyRequiredMinutes: parsed.weeklyRequiredMinutes,
         primaryCareerId: parsed.primaryCareerId,
         status: "ACTIVE",
       })
@@ -1585,6 +1591,11 @@ export async function updateTutor(
         parsed.institutionalIdentifier,
       );
       changedFields.push("institutionalIdentifier");
+    }
+
+    if (parsed.weeklyRequiredMinutes !== undefined) {
+      values.weeklyRequiredMinutes = parsed.weeklyRequiredMinutes;
+      changedFields.push("weeklyRequiredMinutes");
     }
 
     if (parsed.primaryCareerId !== undefined) {
