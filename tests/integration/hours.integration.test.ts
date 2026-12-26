@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { POST as postAdminHourCreditReset } from "@/app/api/admin/hours/credit-resets/route";
 import { GET as getAdminHours } from "@/app/api/admin/hours/route";
 import {
   GET as getAdminHourMovements,
@@ -35,6 +36,7 @@ import {
   listHourBalances,
   listHourMovements,
   recordBulkHourMovement,
+  resetHourCredits,
   reverseHourMovement,
   transitionHourCategoryStatus,
 } from "@/features/hours/hour-service";
@@ -115,6 +117,25 @@ async function countLedgerRows() {
     database.$count(auditEvent, eq(auditEvent.entityType, "hour_movement")),
   ]);
   return { movements, operations, audits };
+}
+
+/** Signed active-period balance of each active Tutor, by first name. */
+async function readBalances() {
+  const { balances } = await getHourWorkspace(getIntegrationDatabase());
+  return Object.fromEntries(balances.map((balance) => [balance.tutor.formalName, balance.signedBalanceMinutes]));
+}
+
+/** Holds the ledger while requests queue behind it, in order, and then releases it. */
+async function queueBehindLedger<T extends unknown[]>(writes: { [K in keyof T]: () => Promise<T[K]> }) {
+  const queued: Array<Promise<unknown>> = [];
+  await getIntegrationDatabase().transaction(async (transaction) => {
+    await transaction.execute(sql`select pg_advisory_xact_lock(hashtext('sgta.hour-ledger'))`);
+    for (const write of writes) {
+      queued.push(write());
+      await waitForBlockedConnections(queued.length);
+    }
+  });
+  return (await Promise.allSettled(queued)) as { [K in keyof T]: PromiseSettledResult<T[K]> };
 }
 
 const movementIds = (movements: Array<{ id: string }>) => movements.map(({ id }) => id).sort();
@@ -1155,5 +1176,189 @@ describe("hours integration", () => {
       { action: "hour_movement.created", actorId: admin.id, entityId: movementId },
       { action: "hour_movement.reversed", actorId: admin.id, entityId: accepted.body.reversal.id },
     ]);
+  });
+
+  it("resets every positive balance once and leaves debts, zeros, and history unchanged", async () => {
+    const { ada, admin, category, database, grace, input } = await seedEmptyLedger();
+    const context = { actorId: admin.id };
+    const [{ primaryCareerId }] = await database.select().from(tutor).limit(1) as [typeof tutor.$inferSelect];
+    const [linus, retired] = await database
+      .insert(tutor)
+      .values(["Linus", "Retired"].map((firstName) => ({ firstName, primaryCareerId })))
+      .returning({ id: tutor.id });
+    const [closed] = await database
+      .insert(administrativeCycle)
+      .values({ name: "Closed ledger", startDate: "2026-03-01", endDate: "2026-07-31", status: "CLOSED" })
+      .returning({ id: administrativeCycle.id });
+    await recordBulkHourMovement(database, input({ tutorIds: [ada.id, retired!.id] }), context);
+    await recordBulkHourMovement(database, input({ tutorIds: [ada.id] }), context);
+    await recordBulkHourMovement(database, input({ tutorIds: [linus!.id], direction: "DEBIT" }), context);
+    await database.update(tutor).set({ status: "INACTIVE" }).where(eq(tutor.id, retired!.id));
+    await database.insert(hourMovement).values({
+      cycleId: closed!.id, tutorId: grace.id, categoryId: category.id, direction: "CREDIT",
+      durationMinutes: 30, movementDate: "2026-04-01", actorId: admin.id,
+    });
+    const storedMovements = () => database.select().from(hourMovement).orderBy(hourMovement.createdAt, hourMovement.id);
+    const earlier = await storedMovements();
+    const before = await countLedgerRows();
+    await expect(readBalances()).resolves.toEqual({ Ada: 120, Grace: 0, Linus: -60 });
+
+    const reset = {
+      operationId: randomUUID(), categoryId: category.id, movementDate: "2027-02-20", note: "Reset",
+      expectedBalances: [{ tutorId: ada.id, minutes: 120 }],
+    };
+    const submitReset = async (body: unknown) => {
+      const response = await postAdminHourCreditReset(
+        makeJsonRequest("http://localhost/api/admin/hours/credit-resets", "POST", body),
+      );
+      return {
+        status: response.status,
+        body: (await response.json()) as {
+          error?: string; resetTutors: number; offsetMinutes: number; movements: Array<{ id: string }>;
+        },
+      };
+    };
+
+    for (const expectedBalances of [
+      [{ tutorId: ada.id, minutes: 60 }],
+      [{ tutorId: grace.id, minutes: 120 }],
+      [{ tutorId: ada.id, minutes: 120 }, { tutorId: retired!.id, minutes: 60 }],
+    ]) {
+      await expect(submitReset({ ...reset, expectedBalances })).resolves.toEqual({
+        status: 409, body: { error: HOUR_ERROR_CODES.balancesChanged },
+      });
+    }
+    await expect(
+      resetHourCredits(database, reset, { actorId: admin.id, requestId: "x".repeat(256) }),
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.transactionFailed });
+    authMocks.getSession.mockResolvedValue(null);
+    expect((await submitReset(reset)).status).toBe(401);
+    const tutorAccount = await provisionUser(
+      database,
+      { email: "reset.tutor@example.test", name: "Reset Tutor", role: "TUTOR", enabled: true },
+      { actorId: admin.id, source: "admin" },
+    );
+    authMocks.getSession.mockResolvedValue({ user: { id: tutorAccount.user.id, role: "TUTOR" } });
+    expect((await submitReset(reset)).status).toBe(403);
+    authMocks.getSession.mockResolvedValue({ user: { id: admin.id, role: "ADMIN" } });
+    await expect(countLedgerRows()).resolves.toEqual(before);
+
+    const created = await submitReset(reset);
+    expect(created).toMatchObject({
+      status: 201,
+      body: {
+        resetTutors: 1, offsetMinutes: 120,
+        movements: [{
+          tutor: { id: ada.id }, cycle: null, direction: "DEBIT", durationMinutes: 120,
+          note: "Reset", movementDate: "2027-02-20", isCreditReset: true, reversalState: "CONFIRMED",
+        }],
+      },
+    });
+    await expect(readBalances()).resolves.toEqual({ Ada: 0, Grace: 0, Linus: -60 });
+    expect((await storedMovements()).slice(0, earlier.length)).toEqual(earlier);
+    const after = await countLedgerRows();
+    expect(after).toEqual({
+      movements: before.movements + 1, operations: before.operations + 1, audits: before.audits + 1,
+    });
+    await expect(
+      database
+        .select({ entityType: auditEvent.entityType, metadata: auditEvent.metadata })
+        .from(auditEvent)
+        .where(eq(auditEvent.action, "hour_credit_reset.created")),
+    ).resolves.toEqual([{
+      entityType: "hour_operation",
+      metadata: { tutorCount: 1, offsetMinutes: 120, categoryId: category.id, movementDate: "2027-02-20" },
+    }]);
+
+    const resetMovementId = created.body.movements[0]!.id;
+    await reverseHourMovement(database, resetMovementId, context);
+    const replay = await submitReset(reset);
+    expect(replay).toMatchObject({ status: 200, body: { resetTutors: 1, offsetMinutes: 120 } });
+    expect(movementIds(replay.body.movements)).toEqual([resetMovementId]);
+    await expect(submitReset({ ...reset, note: "Other" })).resolves.toMatchObject({
+      status: 409, body: { error: HOUR_ERROR_CODES.operationConflict },
+    });
+    await expect(database.$count(hourMovement)).resolves.toBe(after.movements + 1);
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 120 });
+  });
+
+  it("keeps an offset credit until its reset is reversed, and classifies both reset movements", async () => {
+    const { ada, admin, category, database, input } = await seedEmptyLedger();
+    const context = { actorId: admin.id };
+    const { movements: [credit] } = await recordBulkHourMovement(database, input({ tutorIds: [ada.id] }), context);
+    const { movements: [debit] } = await recordBulkHourMovement(
+      database, input({ tutorIds: [ada.id], direction: "DEBIT", duration: { hours: 0, minutes: 15 } }), context,
+    );
+    const { movements: [reset] } = await resetHourCredits(database, {
+      operationId: randomUUID(), categoryId: category.id, movementDate: "2027-02-20",
+      expectedBalances: [{ tutorId: ada.id, minutes: 45 }],
+    }, context);
+    const idsBySource = async (source: string) =>
+      movementIds((await listHourMovements(database, { source })).movements);
+
+    await expect(reverseHourMovement(database, credit!.id, context)).rejects.toMatchObject({
+      code: HOUR_ERROR_CODES.creditAlreadyReset,
+    });
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 0 });
+
+    const { reversal } = await reverseHourMovement(database, reset!.id, context);
+    expect(reversal.isCreditReset).toBe(true);
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 45 });
+    await expect(idsBySource("CREDIT_RESET")).resolves.toEqual(movementIds([reset!, reversal]));
+    await expect(idsBySource("MANUAL")).resolves.toEqual(movementIds([credit!, debit!]));
+    await expect(listHourMovements(database, { source: "CREDIT_RESET" })).resolves.toMatchObject({ total: 2 });
+
+    await reverseHourMovement(database, credit!.id, context);
+    await expect(readBalances()).resolves.toMatchObject({ Ada: -15 });
+  });
+
+  it("offsets a credit once when a reset competes with a reversal or with another reset", async () => {
+    const { ada, admin, category, database, input } = await seedEmptyLedger();
+    const context = { actorId: admin.id };
+    const credit = async () =>
+      (await recordBulkHourMovement(database, input({ tutorIds: [ada.id] }), context)).movements[0]!.id;
+    const reset = () => resetHourCredits(database, {
+      operationId: randomUUID(), categoryId: category.id, movementDate: "2027-02-20",
+      expectedBalances: [{ tutorId: ada.id, minutes: 60 }],
+    }, context);
+    const rejectedWith = (code: string) => ({ status: "rejected", reason: expect.objectContaining({ code }) });
+
+    const resetFirst = await credit();
+    const [, lateReversal] = await queueBehindLedger([reset, () => reverseHourMovement(database, resetFirst, context)]);
+    expect(lateReversal).toEqual(rejectedWith(HOUR_ERROR_CODES.creditAlreadyReset));
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 0 });
+
+    const reversedFirst = await credit();
+    const [, lateReset] = await queueBehindLedger([() => reverseHourMovement(database, reversedFirst, context), reset]);
+    expect(lateReset).toEqual(rejectedWith(HOUR_ERROR_CODES.balancesChanged));
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 0 });
+
+    await credit();
+    const [firstReset, secondReset] = await queueBehindLedger([reset, reset]);
+    expect(firstReset.status).toBe("fulfilled");
+    expect(secondReset).toEqual(rejectedWith(HOUR_ERROR_CODES.balancesChanged));
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 0 });
+  });
+
+  it("stores a credit that waited for a reset after it, so it stays and can be reversed", async () => {
+    const { ada, admin, category, database, input } = await seedEmptyLedger();
+    const context = { actorId: admin.id };
+    await recordBulkHourMovement(database, input({ tutorIds: [ada.id] }), context);
+
+    const [reset, waiting] = await queueBehindLedger([
+      () => resetHourCredits(database, {
+        operationId: randomUUID(), categoryId: category.id, movementDate: "2027-02-20",
+        expectedBalances: [{ tutorId: ada.id, minutes: 60 }],
+      }, context),
+      () => recordBulkHourMovement(database, input({ tutorIds: [ada.id], note: "Waiting credit" }), context),
+    ]);
+    if (reset.status === "rejected" || waiting.status === "rejected") throw new Error("Both writes must succeed.");
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 60 });
+    const [newest] = (await listHourMovements(database, {})).movements;
+    const waitingId = waiting.value.movements[0]!.id;
+    expect(newest!.id).toBe(waitingId);
+
+    await reverseHourMovement(database, waitingId, context);
+    await expect(readBalances()).resolves.toMatchObject({ Ada: 0 });
   });
 });

@@ -146,7 +146,7 @@ Dismissal: `Cancelar`, the close control, and Escape close the dialog and keep t
 `Ver movimientos` on a row opens a right sheet titled with the Tutor's formal name and described as `Movimientos del período actual. El saldo se calcula a partir de los movimientos confirmados.` It shows:
 
 1. `Saldo` with the BalanceStatus pattern.
-2. `Movimientos` with the total record count and the Tutor's newest 50 movements, newest first: date and category; direction, signed duration, and origin (`Carga manual`, or the activity kind of a movement from an earlier release); a status badge (`Confirmado`, `Revertido`, or `Reversión`); note (`Sin nota` when absent) and actor; the registered activity origin and date when present; and, for reversed movements, `El movimiento original se conserva sin editar y se muestra como revertido.`
+2. `Movimientos` with the total record count and the Tutor's newest 50 movements, newest first: date and category; direction, signed duration, and origin (`Carga manual`, `Reinicio de créditos`, or the activity kind of a movement from an earlier release); a status badge (`Confirmado`, `Revertido`, or `Reversión`); note (`Sin nota` when absent) and actor; the registered activity origin and date when present; and, for reversed movements, `El movimiento original se conserva sin editar y se muestra como revertido.`
 3. A footer with the history footer copy, `Se muestran los 50 movimientos más recientes.` when the Tutor has more, and a `Ver movimientos` link to Movimientos filtered by Tutor in the active period.
 
 Loading shows `Cargando movimientos…`; empty shows `Todavía no hay movimientos` with `Todavía no hay movimientos para este tutor en el período actual.`

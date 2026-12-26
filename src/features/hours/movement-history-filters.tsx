@@ -1,7 +1,7 @@
 import type { SafeHourCycle, SafeHourMovementFilterOptions } from "./hour-service";
 import { MAX_HISTORY_SEARCH_LENGTH } from "./hour-history-limits";
 import { FilterBar, type SelectFilter } from "@/shared/components/filter-bar";
-import { activePeriodLabel, activityKindLabels, directionLabels, formatClosedPeriodLabel, reversalLabels, type DirectionFilter, type HistoryFilterValues, type ReversalFilter, type SourceFilter } from "./movement-history-utils";
+import { activePeriodLabel, directionLabels, formatClosedPeriodLabel, reversalLabels, sourceLabels, type DirectionFilter, type HistoryFilterValues, type ReversalFilter, type SourceFilter } from "./movement-history-utils";
 
 interface HistoryFiltersProps {
   closedCycles: Pick<SafeHourCycle, "id" | "name">[];
@@ -47,7 +47,7 @@ export function HistoryFilters(props: HistoryFiltersProps) {
     },
     {
       id: "movement-history-source", label: "Origen", value: source === "ALL" ? "" : source,
-      options: [{ value: "", label: "Todos los orígenes" }, { value: "MANUAL", label: "Carga manual" }, ...Object.entries(activityKindLabels).map(([value, label]) => ({ value, label }))],
+      options: [{ value: "", label: "Todos los orígenes" }, ...Object.entries(sourceLabels).map(([value, label]) => ({ value, label }))],
       onChange: (value) => onChange({ source: (value || "ALL") as SourceFilter }),
     },
     {

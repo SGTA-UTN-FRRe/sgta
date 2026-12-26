@@ -77,6 +77,7 @@ const movementMarinaMeeting = {
     actor: { id: "99999999-9999-4999-8999-999999999999", displayName: "Administración" },
     createdAt: "2026-09-15T12:00:00.000Z",
   },
+  isCreditReset: false,
   reversalOfMovementId: null,
   reversalMovementId: null,
   reversalState: "CONFIRMED" as const,
