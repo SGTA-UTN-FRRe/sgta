@@ -4,22 +4,22 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 
 - Route: `/admin/hours`. Access: Admin.
 - Purpose and success condition: explain each Tutor's current hour status and register traceable individual or bulk movements, so the Admin knows who owes hours and records a justified change efficiently; every displayed balance can be explained by movement history.
-- Primary action: `Registrar movimiento`, which opens the movement dialog with the current draft; `Ajustar` on a row opens it with only that Tutor selected. Secondary: `Categorías`, which opens the hour category catalog sheet, `Ver movimientos` (links to [Movimientos](movements.md)), search, filters, and each row's contextual history. Reversing a confirmed movement happens in [Movimientos](movements.md); Horas shows reversal state read-only.
+- Primary action: `Registrar movimiento`, which opens the movement dialog with the current draft; `Ajustar` on a row opens it with only that Tutor selected. Secondary: `Categorías`, which opens the hour category catalog sheet, `Reiniciar créditos`, which opens the credit reset dialog, `Ver movimientos` (links to [Movimientos](movements.md)), search, filters, and each row's contextual history. Reversing a confirmed movement happens in [Movimientos](movements.md); Horas shows reversal state read-only.
 
 ## Content order
 
-1. Page header with the secondary `Categorías` and `Ver movimientos`, and `Registrar movimiento`.
+1. Page header with the secondary `Categorías`, `Reiniciar créditos`, and `Ver movimientos`, and `Registrar movimiento`. `Reiniciar créditos` appears only while a balance is above zero, regardless of the filters.
 2. Search and filters: `Buscar tutor`, `Estado` (`Todos`, `A favor`, `Sin deuda registrada`, `Debe horas`), `Categoría` (`Todas` or an active category), the result count, and `Limpiar filtros` while a search or filter is active. In Compact, `Estado` and `Categoría` move into the shared `Filtros` sheet.
 3. Tutor balance list: Tutor, Saldo, Estado, and the row actions `Ajustar` and `Ver movimientos`.
 4. Selected Tutor history, in a sheet.
-5. Movement dialog.
+5. Movement dialog and credit reset dialog.
 
 Balance rows carry the Tutor's formal name as a link to the Tutor registry, the career name as secondary text, the derived balance, and the derived state. The career appears as text, not as a career badge, because the hour read model carries no career color. Search matches the Tutor name and career. Balances and `Categoría` cover the active period: movements without a cycle and movements of a cycle that is still open. `Categoría` keeps Tutors with at least one movement of that category in the active period, however old. Movement history carries date, category, direction, duration, note, origin reference when meaningful, Admin actor, and reversal state, newest first by default. Durations use the shared duration format; source minutes stay intact internally.
 
 ## Wireframe
 
 ```text
-Horas        [Categorías] [Ver movimientos] [Registrar movimiento]
+Horas  [Categorías] [Reiniciar créditos] [Ver movimientos] [Registrar movimiento]
 Consultar saldos y registrar movimientos de horas.
 
 [Buscar tutor] [Estado] [Categoría]
@@ -44,7 +44,7 @@ Consultar saldos y registrar movimientos de horas.
 | empty | An active category and eligible Tutors but no balance with a category, because the active period has no movements. `hours-screen.test.tsx` renders it in "starts empty without movements and moves focus to the heading after the first one". | `Todavía no hay saldos` is visible. | `Todavía no hay saldos` with `Todavía no hay saldos cargados.` and `Registrar movimiento`. | `Registrar movimiento` opens the movement dialog. |
 | search-empty | Enter a search that matches no Tutor or career. `hours-screen.test.tsx` renders the state in "exposes loading, empty, search-empty, error, success, and required states". | `No encontramos saldos` is visible. | `No encontramos saldos` with `No hay resultados para la búsqueda actual.` and `Limpiar filtros`. Clearing announces `Se limpiaron la búsqueda y los filtros.` | `Limpiar filtros` restores the full list. |
 | error | The server read of balances or history fails. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | An alert reads `No se pudieron cargar las horas`. | A load failure shows `No se pudieron cargar las horas` with `Reintentar para volver a consultar los saldos.` and `Reintentar`. History loads show `No se pudo cargar el historial` with `Reintentar` inside the sheet. A failed submission shows its [outcome](#submission-outcomes) at the top of the dialog form and preserves the input. | `Reintentar` reads again; after a failed submission, submit the preserved form again. |
-| success | Submit `Registrar movimientos`. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers group and individual adjustments and reverses them from movement history". | A `status` reads `Movimiento registrado`. | `Movimiento registrado` with `Se registraron movimientos para <n> tutores. Categoría: <nombre>.`; if the refreshed view cannot load, the notice adds that Horas must be reloaded to show the updated balance. | None |
+| success | Submit `Registrar movimientos`. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers group and individual adjustments and reverses them from movement history". | A `status` reads `Movimiento registrado`. | `Movimiento registrado` with `Se registraron movimientos para <n> tutores. Categoría: <nombre>.`; if the refreshed view cannot load, the notice adds that Horas must be reloaded to show the updated balance. After a credit reset, `Créditos reiniciados` with `Se compensaron <duración> de <n> tutores.` | None |
 | required-action | No hour category is active. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | `Configurar categorías de horas` is visible. | An inline notice with its resolution action replaces the list: no active category (`Configurar categorías de horas`, `Crear o activar una categoría de horas antes de registrar movimientos.`, and `Configurar categorías`, which opens the `Categorías de horas` sheet), or no eligible Tutor (`No hay tutores elegibles`, `Revisar tutores`, a link to Tutores). The header shows the same action in place of `Registrar movimiento` and `Ver movimientos`, and keeps `Categorías` only beside `Revisar tutores`. Once a category is active, the list replaces the notice without reloading the page. Inside the dialog, `No hay categorías activas disponibles para registrar movimientos.` blocks the submission when the last active category is inactivated, and `No hay tutores elegibles disponibles para registrar movimientos.` replaces an empty Tutor list. | `Configurar categorías` opens the `Categorías de horas` sheet; `Revisar tutores` opens Tutores. |
 
 ## Copy
@@ -57,6 +57,7 @@ Consultar saldos y registrar movimientos de horas.
 | Secondary and row action | Ver movimientos |
 | Row adjustment | Ajustar |
 | Catalog action | Categorías |
+| Credit reset action | Reiniciar créditos |
 | Required action | `Configurar categorías de horas`; `Configurar categorías` |
 | Dialog submit | Registrar movimientos |
 | Owes label | Debe horas |
@@ -66,7 +67,7 @@ Consultar saldos y registrar movimientos de horas.
 | Empty | Todavía no hay saldos |
 | Search empty | No encontramos saldos |
 | Error | One of the [submission outcomes](#submission-outcomes) |
-| Success | Movimiento registrado |
+| Success | Movimiento registrado; Créditos reiniciados |
 | History empty | Todavía no hay movimientos |
 | History footer | El saldo se calcula a partir de los movimientos registrados y no se puede modificar directamente. |
 
@@ -141,6 +142,24 @@ Failure: bulk creation is atomic. All selected Tutor movements are created insid
 
 Dismissal: `Cancelar`, the close control, and Escape close the dialog and keep the draft for the rest of the visit, so dismissal needs no confirmation; focus returns to the trigger. While the open dialog has edits, reloading or leaving the site asks for the browser's confirmation. Dismissal is disabled while the transaction is submitting.
 
+## Dialog: Reiniciar créditos
+
+Offsets every balance in favor in one confirmed operation. It follows the layout, field, and dismissal rules of the movement dialog; the draft has no reload guard.
+
+1. Description: `Se registrará un débito por el saldo a favor de cada tutor. Las deudas y los saldos en cero no cambian.`
+2. `Saldos a favor`: every active Tutor with a balance above zero and the signed balance, including those hidden by the filters of the view.
+3. `Categoría` (preselected only when exactly one category is active), `Fecha` (today by default), and `Nota` (optional).
+4. `Resumen`: `1 tutor quedará en 0 min. Total a compensar: <duración>.` or `<n> tutores quedarán en 0 min. Total a compensar: <duración>.`
+5. `Cancelar` and the destructive `Confirmar reinicio`, which reads `Reiniciando…` while pending.
+
+Outcomes follow the [submission outcomes](#submission-outcomes), with `No se reinició ningún saldo.` in place of `No se registró ningún movimiento.` In addition:
+
+- When a balance changed after the dialog opened, nothing is recorded. The list is read again and the dialog shows `Los saldos cambiaron desde que se abrió esta confirmación.` with `Revisar la lista actualizada y confirmar nuevamente.`
+- When that read fails, the description is the reload notice of the success state instead.
+- When the updated list is empty, it reads `No hay saldos a favor para reiniciar.` and the confirmation is disabled.
+
+After success the action disappears with the last balance in favor, so the focus moves to the page title; after a dismissal it returns to the action. Movimientos shows each debit with the origin `Reinicio de créditos`, and reversing one restores that Tutor's balance.
+
 ## Sheet: contextual history
 
 `Ver movimientos` on a row opens a right sheet titled with the Tutor's formal name and described as `Movimientos del período actual. El saldo se calcula a partir de los movimientos confirmados.` It shows:
@@ -185,4 +204,5 @@ Confirmed movement values are never edited in place. `Revertir movimiento` lives
 - [ ] Bulk select all and deselect exceptions are efficient and accessible.
 - [ ] The transaction summary is explicit before submit.
 - [ ] Confirmed movements are corrected through traceable reversal, never value overwrite.
+- [ ] A credit reset shows every affected Tutor and amount before it is confirmed.
 - [ ] Compact and Wide flows are complete.

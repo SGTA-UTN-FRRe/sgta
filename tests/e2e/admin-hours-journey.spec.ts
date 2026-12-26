@@ -300,4 +300,68 @@ test.describe("authenticated Admin hour operations", () => {
     await expect(balance).toContainText("0 min");
     await expect(balance).toContainText("Sin deuda registrada");
   });
+
+  // Last on purpose: it offsets the seeded balances and then restores them for later journeys.
+  test("resets positive balances and restores them by reversing the reset", async ({ context, page }) => {
+    const debtNote = "E2E debt kept by the reset";
+    const signature = await makeSignature(E2E_ADMIN_SESSION_TOKEN, E2E_AUTH_SECRET);
+    await addE2ESessionCookie(context, `${E2E_ADMIN_SESSION_TOKEN}.${signature}`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin/hours");
+    const balanceOf = (name: string) =>
+      page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: name });
+    const expectBalances = async (ada: string, grace: string, marie: string) => {
+      await expect(balanceOf("Lovelace, Ada").getByText(ada, { exact: true })).toBeVisible();
+      await expect(balanceOf("Hopper, Grace").getByText(grace, { exact: true })).toBeVisible();
+      await expect(balanceOf("Curie, Marie").getByText(marie, { exact: true })).toBeVisible();
+    };
+
+    await balanceOf("Curie, Marie").getByRole("button", { name: "Ajustar horas de Curie, Marie" }).click();
+    const movementDialog = page.getByRole("dialog", { name: "Registrar movimiento" });
+    await movementDialog.getByRole("radio", { name: "Débito" }).click();
+    await movementDialog.getByLabel("Categoría").selectOption(E2E_MANUAL_CATEGORY_ID);
+    await movementDialog.getByLabel("Nota").fill(debtNote);
+    await movementDialog.getByRole("button", { name: "Registrar movimientos" }).click();
+    await expect(movementDialog).toBeHidden();
+    await expectBalances("+30 min", "+1 h", "−1 h");
+
+    const resetTrigger = page.getByRole("button", { name: "Reiniciar créditos" });
+    const resetDialog = page.getByRole("dialog", { name: "Reiniciar créditos" });
+    await expectAccessibleOverlay(page, { trigger: resetTrigger, overlay: resetDialog });
+    await activateWithKeyboard(page, resetTrigger);
+    await expect(resetDialog.getByRole("listitem")).toHaveText([/Hopper, Grace\s*\+1 h/, /Lovelace, Ada\s*\+30 min/]);
+    await expect(resetDialog.getByText("2 tutores quedarán en 0 min. Total a compensar: 1 h 30 min.")).toBeVisible();
+    await expect(resetDialog).toHaveCSS("opacity", "1");
+    expect(await collectSeriousAccessibilityViolations(page, "Credit reset dialog")).toEqual([]);
+    await selectWithKeyboard(page, resetDialog.getByLabel("Categoría"), E2E_MANUAL_CATEGORY_ID);
+    await activateWithKeyboard(page, resetDialog.getByRole("button", { name: "Confirmar reinicio" }));
+    await expect(page.getByRole("status").filter({ hasText: "Créditos reiniciados" }))
+      .toContainText("Se compensaron 1 h 30 min de 2 tutores.");
+    await expect(page.getByRole("heading", { level: 1, name: "Horas" })).toBeFocused();
+    await expect(resetTrigger).toHaveCount(0);
+    await expectBalances("0 min", "0 min", "−1 h");
+    await page.reload();
+    await expectBalances("0 min", "0 min", "−1 h");
+
+    await page.goto("/admin/hours/movements");
+    await page.getByLabel("Origen").selectOption({ label: "Reinicio de créditos" });
+    const history = page.getByRole("table", { name: "Historial de movimientos" });
+    const rows = history.locator("tr[data-movement-id]");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText("Reinicio de créditos");
+    const reversalDialog = page.getByRole("alertdialog", { name: "Revertir movimiento" });
+    for (const name of ["Lovelace, Ada", "Hopper, Grace"]) {
+      await history.getByRole("button", { name: `Revertir movimiento de ${name}` }).click();
+      await reversalDialog.getByRole("button", { name: "Confirmar reversión" }).click();
+      await expect(reversalDialog).toBeHidden();
+    }
+    await expect(rows).toHaveCount(4);
+    await page.getByLabel("Origen").selectOption({ label: "Carga manual" });
+    await rows.filter({ hasText: debtNote }).getByRole("button", { name: /^Revertir movimiento/ }).click();
+    await reversalDialog.getByRole("button", { name: "Confirmar reversión" }).click();
+    await expect(reversalDialog).toBeHidden();
+
+    await page.goto("/admin/hours");
+    await expectBalances("+30 min", "+1 h", "0 min");
+  });
 });

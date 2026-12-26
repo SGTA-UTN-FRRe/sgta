@@ -42,7 +42,7 @@ intended routes and interaction behavior.
 | `/login`, `/forbidden` | Google sign-in and access-denied state. | Public pages. |
 | `/admin`, `/admin/*` | Overview, Tutors and subject coverage, schedules, hours and movement history; reference catalogs open in sheets inside Tutors, subject coverage, and hours. | Enabled Admin. |
 | `/tutor`, `/tutor/*` | Active-period summary, schedule, hours. | Enabled Tutor; owner resolved from the signed-in identity. |
-| `/api/admin/*` | Users, Tutors and subject coverage, schedules/plans/assignments, hours/movements/reversals, and the reference catalogs under `/api/admin/settings/*` (careers, subjects, scholarship references, hour categories). | Server-authorized Admin. |
+| `/api/admin/*` | Users, Tutors and subject coverage, schedules/plans/assignments, hours/movements/reversals/credit resets, and the reference catalogs under `/api/admin/settings/*` (careers, subjects, scholarship references, hour categories). | Server-authorized Admin. |
 | `/api/tutor/*` | Summary, schedule, hours. | Server-authorized, owner-scoped Tutor. |
 | `/api/auth/*` | Better Auth catch-all handler for sign-in, sessions, and sign-out. | Better Auth and provisioned identity policy. |
 
@@ -92,6 +92,12 @@ Creations and reversals share the transaction-scoped advisory lock
 `sgta.hour-ledger`, taken before any row lock. They set `created_at` with
 `clock_timestamp()` after they hold it, so the stored order matches the order in
 which writes really happened.
+
+A credit reset takes the same lock exclusively, so no hour write runs between its
+check and its movements. The request carries the balances the Admin confirmed; the
+server reads the positive balances under the lock and rejects the reset with
+`balances_changed` when any Tutor or amount differs. A credit stored before an
+unreversed reset movement of the same Tutor cannot be reversed.
 
 The `consultation_import_run`, `consultation_staging`, `consultation`, and
 `consultation_duplicate_candidate` tables hold archived records from a retired

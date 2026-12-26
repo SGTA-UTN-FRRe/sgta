@@ -7,7 +7,11 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/shared/components/empty-state";
 import { PageHeader } from "@/shared/components/page-header";
 import { SystemState } from "@/shared/components/system-state";
-import type { SafeHourBalance, SafeHourBulkMovementResult, SafeHourMovementPage } from "./hour-service";
+import { formatDuration } from "@/shared/format-duration";
+import { HourCreditResetDialog } from "./hour-credit-reset-dialog";
+import type {
+  SafeHourBalance, SafeHourBulkMovementResult, SafeHourCreditResetResult, SafeHourMovement, SafeHourMovementPage,
+} from "./hour-service";
 import type { HoursScreenData, HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 import { ActionLink, HoursNotice } from "./hours-notice";
 import { HoursFilters } from "./hours-filters";
@@ -18,13 +22,10 @@ import { HourCategorySheet } from "./hour-category-sheet";
 import { movementHistoryHref } from "./hour-navigation";
 import { getRejectionCode, requestJson } from "./hour-request";
 import {
-  applyMovementsToBalances, defaultStateDetails, describeMovementFailure, filterBalances, formatTutorCount, getHoursErrorMessage,
-  isMovementDraftDirty, newMovementDraft, reconcileMovementDraft, type MovementDraft, type MovementFailure,
-  tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
+  applyMovementsToBalances, defaultStateDetails, describeSubmissionFailure, filterBalances, formatTutorCount, getHoursErrorMessage,
+  isMovementDraftDirty, newMovementDraft, reconcileMovementDraft, type MovementDraft, type SubmissionFailure,
+  refreshFailedMessage, tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
 } from "./hours-screen-utils";
-
-const refreshFailedMessage =
-  "No se pudo actualizar la vista completa; volver a cargar Horas para consultar el saldo actualizado.";
 
 export interface HoursScreenProps {
   data: HoursScreenData;
@@ -48,13 +49,14 @@ export function HoursScreen({
   const [status, setStatus] = useState<BalanceFilter>("all");
   const [category, setCategory] = useState("");
   const [announcement, setAnnouncement] = useState<string | null>(null);
-  const [movementFailure, setMovementFailure] = useState<MovementFailure | null>(null);
+  const [movementFailure, setMovementFailure] = useState<SubmissionFailure | null>(null);
   const [movementDialogOpen, setMovementDialogOpen] = useState(false);
   const [historyBalance, setHistoryBalance] = useState<SafeHourBalance | null>(null);
   const [historyPage, setHistoryPage] = useState<SafeHourMovementPage | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [mutationSuccess, setMutationSuccess] = useState(false);
+  const [creditResetOpen, setCreditResetOpen] = useState(false);
+  const [successTitle, setSuccessTitle] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => newMovementDraft(data.categories, data.defaultMovementDate));
   const [categoryCatalogOpen, setCategoryCatalogOpen] = useState(false);
   const [categoryCatalogChanged, setCategoryCatalogChanged] = useState(false);
@@ -62,10 +64,15 @@ export function HoursScreen({
   const operationIdRef = useRef<string | null>(null);
   const unconfirmedRef = useRef(false);
   const movementTriggerRef = useRef<HTMLElement | null>(null);
+  const creditResetTriggerRef = useRef<HTMLElement | null>(null);
   const categoryTriggerRef = useRef<HTMLElement | null>(null);
   const historyTriggerRef = useRef<HTMLElement | null>(null);
   const historyRequestRef = useRef<AbortController | null>(null);
 
+  const credits = useMemo(
+    () => workspace.balances.filter((balance) => balance.signedBalanceMinutes > 0),
+    [workspace.balances],
+  );
   const withoutMovements = workspace.balances.every((balance) => balance.categoryIds.length === 0);
   // Activating the first category from the sheet resolves the missing-category notice in place.
   const categoriesResolved =
@@ -77,7 +84,7 @@ export function HoursScreen({
   const baseState = categoriesResolved && !tutorsMissing ? "default" : state;
   const baseStateDetail = categoriesResolved ? (tutorsMissing ? tutorsRequiredStateDetail : undefined) : stateDetail;
   const screenState =
-    baseState !== "default" ? baseState : mutationSuccess ? "success" : withoutMovements ? "empty" : "default";
+    baseState !== "default" ? baseState : successTitle !== null ? "success" : withoutMovements ? "empty" : "default";
   const stateData = baseStateDetail ?? defaultStateDetails[screenState];
   const filteredBalances = useMemo(
     () => filterBalances(workspace.balances, { category, search, status }),
@@ -108,7 +115,7 @@ export function HoursScreen({
   const openMovementDialog = useCallback((trigger: HTMLElement) => {
     movementTriggerRef.current = trigger;
     setAnnouncement(null);
-    setMutationSuccess(false);
+    setSuccessTitle(null);
     setMovementFailure(null);
     setMovementDialogOpen(true);
   }, []);
@@ -188,6 +195,37 @@ export function HoursScreen({
     return nextWorkspace;
   }, [workspace.categories]);
 
+  /** Shows stored movements at once; the server's balances replace them when they can be read. */
+  const applyMovements = useCallback(async (movements: SafeHourMovement[]) => {
+    setWorkspace((current) => ({
+      ...current,
+      balances: applyMovementsToBalances(current.balances, movements),
+    }));
+
+    try {
+      return { categories: (await refreshWorkspace()).categories, warning: null };
+    } catch {
+      return { categories: workspace.categories, warning: refreshFailedMessage };
+    }
+  }, [refreshWorkspace, workspace.categories]);
+
+  const openCreditReset = useCallback((trigger: HTMLElement) => {
+    creditResetTriggerRef.current = trigger;
+    setAnnouncement(null);
+    setSuccessTitle(null);
+    setCreditResetOpen(true);
+  }, []);
+
+  const handleCreditReset = useCallback(async (result: SafeHourCreditResetResult) => {
+    const summary = `Se compensaron ${formatDuration(result.offsetMinutes)} de ${formatTutorCount(result.resetTutors)}.`;
+    // Closes before the refresh, because the confirmed list is empty from here on.
+    setCreditResetOpen(false);
+    setAnnouncement(summary);
+    setSuccessTitle("Créditos reiniciados");
+    const { warning } = await applyMovements(result.movements);
+    if (warning !== null) setAnnouncement(`${summary} ${warning}`);
+  }, [applyMovements]);
+
   const openCategoryCatalog = useCallback((trigger: HTMLElement) => {
     categoryTriggerRef.current = trigger;
     setCategoryCatalogOpen(true);
@@ -239,7 +277,7 @@ export function HoursScreen({
         );
       } catch (error) {
         const code = getRejectionCode(error);
-        setMovementFailure(describeMovementFailure(error, unconfirmedRef.current));
+        setMovementFailure(describeSubmissionFailure(error, unconfirmedRef.current, "No se registró ningún movimiento."));
         setSubmitting(false);
 
         if (code === null) {
@@ -257,36 +295,19 @@ export function HoursScreen({
         return;
       }
 
-      setWorkspace((current) => ({
-        ...current,
-        balances: applyMovementsToBalances(current.balances, result.movements),
-      }));
-
-      let refreshWarning: string | null = null;
-      let categories = workspace.categories;
-
-      try {
-        ({ categories } = await refreshWorkspace());
-      } catch {
-        refreshWarning = refreshFailedMessage;
-      }
-
+      const { categories, warning } = await applyMovements(result.movements);
       const categoryName = workspace.categories.find((option) => option.id === draft.categoryId)?.name;
       const mutationAnnouncement = `Se registraron movimientos para ${formatTutorCount(result.movements.length)}. Categoría: ${categoryName}.`;
 
-      setAnnouncement(
-        refreshWarning === null
-          ? mutationAnnouncement
-          : `${mutationAnnouncement} ${refreshWarning}`,
-      );
-      setMutationSuccess(true);
+      setAnnouncement([mutationAnnouncement, warning].filter(Boolean).join(" "));
+      setSuccessTitle("Movimiento registrado");
       operationIdRef.current = null;
       unconfirmedRef.current = false;
       setDraft(newMovementDraft(categories, data.defaultMovementDate));
       setSubmitting(false);
       closeMovementDialog();
     },
-    [closeMovementDialog, data.defaultMovementDate, draft, refreshWorkspace, submitting, workspace.categories],
+    [applyMovements, closeMovementDialog, data.defaultMovementDate, draft, refreshWorkspace, submitting, workspace.categories],
   );
 
   const headerStateDetail = stateData ?? defaultStateDetails.error!;
@@ -328,6 +349,11 @@ export function HoursScreen({
     ) : (
       <>
         {categoryCatalogAction}
+        {credits.length > 0 && <Button
+          aria-haspopup="dialog" onClick={(event) => openCreditReset(event.currentTarget)} type="button" variant="outline"
+        >
+          Reiniciar créditos
+        </Button>}
         <ActionLink href={movementHistoryHref()} label="Ver movimientos" size="default" />
       </>
     );
@@ -353,7 +379,7 @@ export function HoursScreen({
               announcement ?? "La transacción se completó y el saldo se actualizó."
             }
             icon={<CheckCircle2 aria-hidden="true" className="h-5 w-5" />}
-            title="Movimiento registrado"
+            title={successTitle ?? "Movimiento registrado"}
             tone="success"
           />
         )}
@@ -473,6 +499,17 @@ export function HoursScreen({
         open={movementDialogOpen}
         returnFocusRef={movementTriggerRef}
         submitting={submitting}
+      />
+
+      <HourCreditResetDialog
+        categories={workspace.categories}
+        credits={credits}
+        defaultDate={data.defaultMovementDate}
+        onClose={() => setCreditResetOpen(false)}
+        onRefresh={refreshWorkspace}
+        onReset={handleCreditReset}
+        open={creditResetOpen}
+        returnFocusRef={creditResetTriggerRef}
       />
 
       <HourCategorySheet
