@@ -1,3 +1,5 @@
+import { addCalendarDays } from "./argentina-business-time";
+
 export type EffectiveSchedulePlanKind = "REGULAR" | "SPECIAL";
 export type EffectiveScheduleRecordStatus = "ACTIVE" | "INACTIVE";
 export type EffectiveScheduleAssignmentPattern = "WEEKDAY" | "DATE";
@@ -92,4 +94,30 @@ export function selectAssignmentsForDate<
         left.startMinutes - right.startMinutes ||
         left.id.localeCompare(right.id),
     );
+}
+
+export type PlannedDutyCandidate = EffectiveScheduleAssignmentCandidate & {
+  tutorId: string;
+  endMinutes: number;
+};
+
+/** Planned minutes per Tutor from Monday to Sunday; the caller passes only active duties. */
+export function sumPlannedMinutesByTutor(
+  plans: readonly EffectiveSchedulePlanCandidate[],
+  assignments: readonly PlannedDutyCandidate[],
+  weekStart: string,
+) {
+  const minutesByTutor = new Map<string, number>();
+
+  for (let day = 0; day < 7; day += 1) {
+    const date = addCalendarDays(weekStart, day);
+    const plan = selectEffectiveSchedulePlan(plans, date);
+    if (plan === null) continue;
+
+    for (const { tutorId, startMinutes, endMinutes } of selectAssignmentsForDate(assignments, plan.id, date)) {
+      minutesByTutor.set(tutorId, (minutesByTutor.get(tutorId) ?? 0) + endMinutes - startMinutes);
+    }
+  }
+
+  return minutesByTutor;
 }

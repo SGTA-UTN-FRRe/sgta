@@ -32,14 +32,14 @@ const careers = [
 ];
 
 const tutors = [
-  { firstName: "Lucía", lastName: "Benítez", careerIndex: 0 },
-  { firstName: "Martín", lastName: "Acosta", careerIndex: 1 },
-  { firstName: "Valentina", lastName: "Romero", careerIndex: 2 },
-  { firstName: "Joaquín", lastName: "Duarte", careerIndex: 3 },
-  { firstName: "Camila", lastName: "Ferreyra", careerIndex: 4 },
-  { firstName: "Tomás", lastName: "Quiroga", careerIndex: 0 },
-  { firstName: "Florencia", lastName: "Medina", careerIndex: 1 },
-  { firstName: "Agustín", lastName: "Sosa", careerIndex: 2 },
+  { firstName: "Lucía", lastName: "Benítez", careerIndex: 0, weeklyRequiredMinutes: 480 },
+  { firstName: "Martín", lastName: "Acosta", careerIndex: 1, weeklyRequiredMinutes: 600 },
+  { firstName: "Valentina", lastName: "Romero", careerIndex: 2, weeklyRequiredMinutes: 720 },
+  { firstName: "Joaquín", lastName: "Duarte", careerIndex: 3, weeklyRequiredMinutes: 960 },
+  { firstName: "Camila", lastName: "Ferreyra", careerIndex: 4, weeklyRequiredMinutes: 1200 },
+  { firstName: "Tomás", lastName: "Quiroga", careerIndex: 0, weeklyRequiredMinutes: 1080 },
+  { firstName: "Florencia", lastName: "Medina", careerIndex: 1, weeklyRequiredMinutes: null },
+  { firstName: "Agustín", lastName: "Sosa", careerIndex: 2, weeklyRequiredMinutes: 450 },
 ];
 
 export async function seedDemoDatabase(database: Database) {
@@ -72,6 +72,7 @@ export async function seedDemoDatabase(database: Database) {
     id: demoId(100 + index), firstName: record.firstName, lastName: record.lastName,
     preferredDisplayName: record.firstName, primaryCareerId: demoId(10 + record.careerIndex),
     applicationUserId: index === 0 ? DEMO_TUTOR_USER_ID : null,
+    weeklyRequiredMinutes: record.weeklyRequiredMinutes,
     institutionalIdentifier: `DEMO-${index + 1}`, normalizedInstitutionalIdentifier: `demo-${index + 1}`,
     ...timestamps,
   })));

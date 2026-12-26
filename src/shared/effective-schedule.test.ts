@@ -12,6 +12,7 @@ import {
   MultipleActiveSpecialPlansError,
   selectAssignmentsForDate,
   selectEffectiveSchedulePlan,
+  sumPlannedMinutesByTutor,
   type EffectiveScheduleAssignmentCandidate,
   type EffectiveSchedulePlanCandidate,
 } from "./effective-schedule";
@@ -302,5 +303,50 @@ describe("selectAssignmentsForDate", () => {
 
       expect(selfServiceDayAssignments).toEqual(sharedDayAssignments);
     }
+  });
+});
+
+describe("sumPlannedMinutesByTutor", () => {
+  const weekStart = "2027-04-05";
+  const duty = (id: string, planId: string, tutorId: string, minutes: number, day: number | string) => ({
+    ...makeAssignment({
+      id,
+      planId,
+      ...(typeof day === "string"
+        ? { pattern: "DATE" as const, weekday: null, assignmentDate: day }
+        : { weekday: day }),
+    }),
+    tutorId,
+    endMinutes: 540 + minutes,
+  });
+
+  it("uses the special plan on its days and the regular plan on the rest, from Monday to Sunday", () => {
+    const plans = [
+      makePlan({ id: "regular" }),
+      makePlan({ id: "special", kind: "SPECIAL", validFrom: "2027-04-07", validTo: "2027-04-08" }),
+    ];
+    const duties = [
+      duty("monday", "regular", "ada", 120, 1),
+      duty("replaced", "regular", "ada", 240, 3),
+      duty("sunday", "regular", "ada", 60, 7),
+      duty("special-date", "special", "ada", 30, "2027-04-07"),
+      duty("special-outside", "special", "ada", 90, "2027-04-09"),
+      duty("previous-sunday", "regular", "ada", 90, "2027-04-04"),
+      duty("next-monday", "regular", "ada", 90, "2027-04-12"),
+      duty("other-tutor", "special", "grace", 45, 4),
+      duty("only-replaced", "regular", "hedy", 45, 4),
+    ];
+
+    expect(sumPlannedMinutesByTutor(plans, duties, weekStart)).toEqual(
+      new Map([["ada", 210], ["grace", 45]]),
+    );
+  });
+
+  it("counts nothing without an effective plan and rejects an ambiguous week", () => {
+    const duties = [duty("monday", "special-1", "ada", 120, 1)];
+    expect(sumPlannedMinutesByTutor([], duties, weekStart)).toEqual(new Map());
+
+    const overlapping = ["special-1", "special-2"].map((id) => makePlan({ id, kind: "SPECIAL" }));
+    expect(() => sumPlannedMinutesByTutor(overlapping, duties, weekStart)).toThrow(MultipleActiveSpecialPlansError);
   });
 });

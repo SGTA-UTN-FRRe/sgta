@@ -15,7 +15,7 @@ export type BalanceFilter = SafeHourBalance["state"] | "all";
 export type MovementDirection = "CREDIT" | "DEBIT";
 export type HourWorkspaceResponse = Pick<
   HoursScreenData,
-  "balances" | "eligibleTutors" | "categories"
+  "balances" | "weekStart" | "eligibleTutors" | "categories"
 >;
 
 export const directionLabels = {
@@ -30,6 +30,7 @@ export const emptyHoursScreenData: HoursScreenData = {
   categoryFilterLabel: "Categoría",
   defaultMovementDate: "",
   balances: [],
+  weekStart: "",
   eligibleTutors: [],
   categories: [],
 };
@@ -225,10 +226,10 @@ export function reconcileMovementDraft(
   };
 }
 
-export function applyMovementsToBalances(
-  balances: SafeHourBalance[],
+export function applyMovementsToBalances<Balance extends SafeHourBalance>(
+  balances: Balance[],
   movements: SafeHourMovement[],
-) {
+): Balance[] {
   return balances.map((balance) => {
     const own = movements.filter((movement) => movement.tutor.id === balance.tutor.id);
 
@@ -257,8 +258,8 @@ function normalizeSearchValue(value: string) {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-export function filterBalances(
-  balances: SafeHourBalance[],
+export function filterBalances<Balance extends SafeHourBalance>(
+  balances: Balance[],
   { category, search, status }: { category: string; search: string; status: BalanceFilter },
 ) {
   const normalizedSearch = normalizeSearchValue(search.trim());

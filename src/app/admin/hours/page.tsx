@@ -29,12 +29,14 @@ async function HoursWorkspace() {
   let initialErrorMessage: string | undefined;
 
   try {
-    const workspace = await getHourWorkspace(getDatabase());
+    const today = getArgentinaBusinessDate(getServerNow());
+    const workspace = await getHourWorkspace(getDatabase(), today);
 
     data = {
       ...emptyHoursScreenData,
-      defaultMovementDate: getArgentinaBusinessDate(getServerNow()),
+      defaultMovementDate: today,
       balances: workspace.balances,
+      weekStart: workspace.weekStart,
       eligibleTutors: workspace.eligibleTutors,
       categories: workspace.categories,
     };

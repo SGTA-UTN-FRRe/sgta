@@ -8,9 +8,11 @@ import {
   count,
   desc,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lte,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -20,6 +22,8 @@ import { z } from "zod";
 import { isInActivePeriodSql } from "@/db/active-period";
 import { recordAuditEvent } from "@/db/audit-core";
 import type { Database } from "@/db/client-core";
+import { addCalendarDays } from "@/shared/argentina-business-time";
+import { getIsoWeekday, sumPlannedMinutesByTutor } from "@/shared/effective-schedule";
 import { formatTutorName } from "@/shared/tutor-name";
 import {
   calculateSignedHourMinutes,
@@ -35,6 +39,8 @@ import {
   hourCategory,
   hourMovement,
   hourOperation,
+  scheduleAssignment,
+  schedulePlan,
   tutor,
   tutorCycleMembership,
   user,
@@ -243,8 +249,19 @@ export type SafeHourReversalResult = {
   reversal: SafeHourMovement;
 };
 
+export type SafeHourWorkspaceBalance = SafeHourBalance & {
+  /** Planned office time against the weekly obligation; it never changes the balance. */
+  weeklyLoad: {
+    /** `null` when the schedule could not be read or resolved. */
+    plannedMinutes: number | null;
+    requiredMinutes: number | null;
+  };
+};
+
 export type SafeHourWorkspace = {
-  balances: SafeHourBalance[];
+  balances: SafeHourWorkspaceBalance[];
+  /** Monday of the week that `weeklyLoad` compares. */
+  weekStart: string;
   eligibleTutors: SafeHourTutor[];
   categories: SafeHourCategory[];
 };
@@ -1453,20 +1470,77 @@ export async function listHourMovements(
   return runQuery(() => listHourMovementsInternal(db, parsed));
 }
 
+async function getPlannedMinutesByTutor(db: SelectDatabase, weekStart: string) {
+  const plans = await db
+    .select({
+      id: schedulePlan.id,
+      kind: schedulePlan.kind,
+      status: schedulePlan.status,
+      validFrom: schedulePlan.validFrom,
+      validTo: schedulePlan.validTo,
+      updatedAt: schedulePlan.updatedAt,
+    })
+    .from(schedulePlan)
+    .where(
+      and(
+        isInActivePeriodSql(schedulePlan.cycleId),
+        eq(schedulePlan.status, "ACTIVE"),
+        lte(schedulePlan.validFrom, addCalendarDays(weekStart, 6)),
+        gte(schedulePlan.validTo, weekStart),
+      ),
+    );
+  const duties = await db
+    .select({
+      id: scheduleAssignment.id,
+      planId: scheduleAssignment.planId,
+      tutorId: scheduleAssignment.tutorId,
+      pattern: scheduleAssignment.pattern,
+      weekday: scheduleAssignment.weekday,
+      assignmentDate: scheduleAssignment.assignmentDate,
+      startMinutes: scheduleAssignment.startMinutes,
+      endMinutes: scheduleAssignment.endMinutes,
+    })
+    .from(scheduleAssignment)
+    .where(
+      and(
+        inArray(scheduleAssignment.planId, plans.map((plan) => plan.id)),
+        eq(scheduleAssignment.status, "ACTIVE"),
+        eq(scheduleAssignment.kind, "DUTY"),
+      ),
+    );
+
+  return sumPlannedMinutesByTutor(plans, duties, weekStart);
+}
+
+/** `today` is the Argentina business date; its week is the one compared with the obligation. */
 export async function getHourWorkspace(
   db: SelectDatabase,
+  today: string,
 ): Promise<SafeHourWorkspace> {
+  const weekStart = addCalendarDays(today, 1 - getIsoWeekday(today));
+
   return runQuery(async () => {
-    const [categories, eligibleTutors, balances] = await Promise.all([
+    const [categories, eligibleTutors, balances, obligations, plannedMinutes] = await Promise.all([
       listHourCategoriesInternal(db, "ACTIVE"),
       listEligibleHourTutorsInternal(db),
       listHourBalancesInternal(db, { kind: "active" }, { activeOnly: true }),
+      db.select({ tutorId: tutor.id, minutes: tutor.weeklyRequiredMinutes }).from(tutor),
+      // The comparison is informative: without a readable schedule the balances still load.
+      getPlannedMinutesByTutor(db, weekStart).catch(() => null),
     ]);
+    const requiredMinutes = new Map(obligations.map(({ tutorId, minutes }) => [tutorId, minutes]));
 
     return {
       categories,
       eligibleTutors,
-      balances,
+      balances: balances.map((balance) => ({
+        ...balance,
+        weeklyLoad: {
+          plannedMinutes: plannedMinutes === null ? null : plannedMinutes.get(balance.tutor.id) ?? 0,
+          requiredMinutes: requiredMinutes.get(balance.tutor.id) ?? null,
+        },
+      })),
+      weekStart,
     };
   });
 }

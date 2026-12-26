@@ -1,5 +1,5 @@
 import type {
-  SafeHourBalance,
+  SafeHourWorkspaceBalance,
   SafeHourCategory,
   SafeHourTutor,
 } from "@/features/hours/hour-service";
@@ -29,7 +29,9 @@ export interface HoursScreenData {
   categoryFilterLabel: string;
   /** Argentina business date of the server instant, `YYYY-MM-DD`. */
   defaultMovementDate: string;
-  balances: SafeHourBalance[];
+  balances: SafeHourWorkspaceBalance[];
+  /** Monday of the compared week, `YYYY-MM-DD`; empty until the balances load. */
+  weekStart: string;
   eligibleTutors: SafeHourTutor[];
   categories: SafeHourCategory[];
 }

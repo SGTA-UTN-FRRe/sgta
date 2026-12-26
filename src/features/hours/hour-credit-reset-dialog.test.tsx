@@ -17,7 +17,7 @@ const withMinutes = (minutes: number[]) => [first, second, third].map((balance, 
 }));
 const data = { ...hoursScreenData, balances: withMinutes([90, 30, -60]) };
 const workspace = (minutes: number[]) => Response.json({
-  balances: withMinutes(minutes), eligibleTutors: data.eligibleTutors, categories: data.categories,
+  balances: withMinutes(minutes), weekStart: data.weekStart, eligibleTutors: data.eligibleTutors, categories: data.categories,
 });
 const resetResult = {
   resetTutors: 2,

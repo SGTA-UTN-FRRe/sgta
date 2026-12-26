@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, test, waitForHydration } from "./fixtures";
 import { makeSignature } from "better-auth/crypto";
 
@@ -19,6 +20,9 @@ import {
   selectWithKeyboard,
   setCheckboxWithKeyboard,
 } from "./keyboard-helpers";
+
+/** The first cell after the Tutor is `Saldo`; `Semana` also shows durations. */
+const balanceCell = (row: Locator) => row.getByRole("cell").first();
 
 test.describe("authenticated Admin hour operations", () => {
   test("registers group and individual adjustments and reverses them from movement history", async ({
@@ -112,16 +116,22 @@ test.describe("authenticated Admin hour operations", () => {
       page.getByRole("list", { name: "Saldos de horas" }).getByRole("listitem").filter({ hasText: "Lovelace, Ada" }),
     ).toContainText("2 h");
 
+    const balanceTable = page.getByRole("table", { name: "Saldos de horas" });
+    const balanceOf = (name: string) => balanceTable.getByRole("row").filter({ hasText: name });
+
     await page.setViewportSize({ width: 820, height: 900 });
-    await expect(
-      page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: "Lovelace, Ada" }),
-    ).toContainText("2 h");
+    await expect(balanceOf("Lovelace, Ada")).toContainText("2 h");
+
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect.poll(() => balanceTable.evaluate((table) => {
+      const container = table.parentElement;
+      return container ? container.scrollWidth - container.clientWidth : null;
+    })).toBe(0);
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    const primaryBalance = page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: "Lovelace, Ada" });
+    const primaryBalance = balanceOf("Lovelace, Ada");
     await expect(primaryBalance).toContainText("2 h");
 
-    const balanceOf = (name: string) => page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: name });
     const adjustSecondary = balanceOf("Hopper, Grace").getByRole("button", { name: "Ajustar horas de Hopper, Grace" });
     await activateWithKeyboard(page, adjustSecondary);
     await expect(movementDialog.getByText("1 de 3 tutores seleccionados.", { exact: true })).toBeVisible();
@@ -133,8 +143,8 @@ test.describe("authenticated Admin hour operations", () => {
     await expect(page.getByRole("status").filter({ hasText: "Movimiento registrado" }))
       .toContainText("Se registraron movimientos para 1 tutor. Categoría: Manual credit.");
     await expect(adjustSecondary).toBeFocused();
-    await expect(balanceOf("Hopper, Grace")).toContainText("+1 h 30 min");
-    await expect(balanceOf("Curie, Marie")).toContainText("0 min");
+    await expect(balanceCell(balanceOf("Hopper, Grace"))).toHaveText("+1 h 30 min");
+    await expect(balanceCell(balanceOf("Curie, Marie"))).toHaveText("0 min");
     await expectAccessibleOverlay(page, {
       trigger: primaryBalance.getByRole("button", { name: "Ver movimientos de Lovelace, Ada" }),
       overlay: page.getByRole("dialog", { name: "Lovelace, Ada" }),
@@ -250,9 +260,9 @@ test.describe("authenticated Admin hour operations", () => {
       await expect(row).toHaveCount(0);
     }
     await page.goto("/admin/hours");
-    await expect(balanceOf("Lovelace, Ada")).toContainText("+30 min");
-    await expect(balanceOf("Hopper, Grace")).toContainText("+1 h");
-    await expect(balanceOf("Curie, Marie")).toContainText("0 min");
+    await expect(balanceCell(balanceOf("Lovelace, Ada"))).toHaveText("+30 min");
+    await expect(balanceCell(balanceOf("Hopper, Grace"))).toHaveText("+1 h");
+    await expect(balanceCell(balanceOf("Curie, Marie"))).toHaveText("0 min");
     expect(accessibilityViolations, accessibilityViolations.join("\n\n")).toEqual([]);
   });
 
@@ -263,7 +273,7 @@ test.describe("authenticated Admin hour operations", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/admin/hours");
     const balance = page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: "Curie, Marie" });
-    await expect(balance).toContainText("0 min");
+    await expect(balanceCell(balance)).toHaveText("0 min");
 
     await balance.getByRole("button", { name: "Ajustar horas de Curie, Marie" }).click();
     const movementDialog = page.getByRole("dialog", { name: "Registrar movimiento" });
@@ -297,7 +307,7 @@ test.describe("authenticated Admin hour operations", () => {
     await expect(rows.getByRole("link", { name: "Ver movimiento original" })).toBeVisible();
 
     await page.goto("/admin/hours");
-    await expect(balance).toContainText("0 min");
+    await expect(balanceCell(balance)).toHaveText("0 min");
     await expect(balance).toContainText("Sin deuda registrada");
   });
 
@@ -311,9 +321,9 @@ test.describe("authenticated Admin hour operations", () => {
     const balanceOf = (name: string) =>
       page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: name });
     const expectBalances = async (ada: string, grace: string, marie: string) => {
-      await expect(balanceOf("Lovelace, Ada").getByText(ada, { exact: true })).toBeVisible();
-      await expect(balanceOf("Hopper, Grace").getByText(grace, { exact: true })).toBeVisible();
-      await expect(balanceOf("Curie, Marie").getByText(marie, { exact: true })).toBeVisible();
+      await expect(balanceCell(balanceOf("Lovelace, Ada"))).toHaveText(ada);
+      await expect(balanceCell(balanceOf("Hopper, Grace"))).toHaveText(grace);
+      await expect(balanceCell(balanceOf("Curie, Marie"))).toHaveText(marie);
     };
 
     await balanceOf("Curie, Marie").getByRole("button", { name: "Ajustar horas de Curie, Marie" }).click();

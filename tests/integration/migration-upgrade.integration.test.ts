@@ -587,7 +587,7 @@ async function expectRetainedServicesReconcile(db: DatabaseHandle["db"], pool: P
   await expect(updateSchedulePlan(db, scopedIds.closedPlan, { name: "Edited closed" }, actor))
     .rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
 
-  const hourWorkspace = await getHourWorkspace(db);
+  const hourWorkspace = await getHourWorkspace(db, "2027-03-03");
   expect(hourWorkspace.balances).toEqual(expect.arrayContaining([
     expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.firstTutor }), signedBalanceMinutes: -60 }),
     expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.secondTutor }), signedBalanceMinutes: 0 }),
