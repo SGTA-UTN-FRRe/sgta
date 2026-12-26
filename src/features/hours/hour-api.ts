@@ -188,30 +188,10 @@ function normalizeStatusQuery(value: string) {
   return value.trim().toUpperCase();
 }
 
-function getQueryObject(request: Request) {
-  const searchParams = new URL(request.url).searchParams;
-  const input: Record<string, unknown> = {};
-
-  for (const [key, value] of searchParams.entries()) {
-    if (
-      key !== "cycleId" &&
-      key !== "tutorId" &&
-      key !== "categoryId" &&
-      key !== "offset" &&
-      key !== "limit"
-    ) {
-      input[key] = value;
-      continue;
-    }
-
-    input[key] = value;
-  }
-
-  return input;
-}
-
 export function parseHourMovementHistoryQuery(request: Request) {
-  return hourMovementHistoryInputSchema.safeParse(getQueryObject(request));
+  return hourMovementHistoryInputSchema.safeParse(
+    Object.fromEntries(new URL(request.url).searchParams),
+  );
 }
 
 export function parseHourCategoryListQuery(request: Request) {

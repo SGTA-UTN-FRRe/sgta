@@ -97,21 +97,28 @@ describe("Admin hour movement collection routes", () => {
 
   it("parses movement history filters before querying", async () => {
     mocks.requireApiRole.mockResolvedValue(admin);
-    mocks.listHourMovements.mockResolvedValue([movement]);
+    const page = {
+      movements: [movement], total: 1, nextCursor: null, filterOptions: { tutors: [], categories: [] },
+    };
+    mocks.listHourMovements.mockResolvedValue(page);
 
     const response = await GET(
       new Request(
-        `http://localhost/api/admin/hours/movements?cycleId=${ids.cycleId}&tutorId=${ids.tutorId}&categoryId=${ids.categoryId}&offset=5&limit=20`,
+        `http://localhost/api/admin/hours/movements?cycleId=${ids.cycleId}&tutorId=${ids.tutorId}&categoryId=${ids.categoryId}&direction=DEBIT&source=RECOVERY&reversal=REVERSED&search=%20c%C3%A9sar%20&cursor=${movement.id}&limit=20`,
       ),
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ movements: [movement] });
+    await expect(response.json()).resolves.toEqual(page);
     expect(mocks.listHourMovements).toHaveBeenCalledWith({}, {
       cycleId: ids.cycleId,
       tutorId: ids.tutorId,
       categoryId: ids.categoryId,
-      offset: 5,
+      direction: "DEBIT",
+      source: "RECOVERY",
+      reversal: "REVERSED",
+      search: "césar",
+      cursor: movement.id,
       limit: 20,
     });
   });
@@ -119,9 +126,15 @@ describe("Admin hour movement collection routes", () => {
   it("rejects unknown query and body fields before invoking the service", async () => {
     mocks.requireApiRole.mockResolvedValue(admin);
 
-    const invalidQuery = await GET(
-      new Request("http://localhost/api/admin/hours/movements?unexpected=true"),
-    );
+    for (const query of [
+      "unexpected=true", "offset=5", "limit=201", "cursor=last", "source=IMPORTED",
+      `search=${"a".repeat(101)}`,
+    ]) {
+      const invalidQuery = await GET(
+        new Request(`http://localhost/api/admin/hours/movements?${query}`),
+      );
+      expect(invalidQuery.status, query).toBe(400);
+    }
     const invalidBody = await POST(
       requestWithBody({ ...validBody, unexpected: true }),
     );
@@ -129,7 +142,6 @@ describe("Admin hour movement collection routes", () => {
       requestWithBody({ ...validBody, cycleId: ids.cycleId }),
     );
 
-    expect(invalidQuery.status).toBe(400);
     expect(invalidBody.status).toBe(400);
     expect(cycleBody.status).toBe(400);
     expect(mocks.listHourMovements).not.toHaveBeenCalled();

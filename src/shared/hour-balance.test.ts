@@ -4,7 +4,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 vi.mock("server-only", () => ({}));
 
 import { hourMovement } from "@/db/schema";
-import { hoursScreenData } from "@/features/hours/hours-screen.fixtures";
+import { hourMovements, hoursScreenData } from "@/features/hours/hours-screen.fixtures";
 import { applyMovementsToBalances } from "@/features/hours/hours-screen-utils";
 import { calculateTutorSelfServiceBalance } from "@/features/tutor-self-service/tutor-self-service-service";
 
@@ -89,7 +89,7 @@ describe("signedHourMovementMinutesSql", () => {
 describe("shared hour balance consistency", () => {
   it("produces identical balances and states across shared helpers, hours UI utils, and tutor self-service", () => {
     const [baseBalance] = hoursScreenData.balances;
-    const [baseMovement] = hoursScreenData.history;
+    const [baseMovement] = hourMovements;
     if (baseBalance === undefined || baseMovement === undefined) {
       throw new Error("Expected populated hours fixture entries.");
     }
