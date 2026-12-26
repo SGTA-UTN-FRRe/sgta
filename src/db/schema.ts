@@ -39,6 +39,11 @@ export const hourMovementDirectionEnum = pgEnum("hour_movement_direction", [
   "DEBIT",
 ]);
 
+export const hourOperationKindEnum = pgEnum("hour_operation_kind", [
+  "MOVEMENT",
+  "CREDIT_RESET",
+]);
+
 export const activityKindEnum = pgEnum("activity_kind", [
   "MEETING",
   "WORKSHOP",
@@ -658,6 +663,36 @@ export const activity = pgTable(
   ],
 );
 
+/** One submission of an Admin. Its key makes a repeated request return the first result. */
+export const hourOperation = pgTable(
+  "hour_operation",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    kind: hourOperationKindEnum("kind").notNull(),
+    /** Identifier created by the client for this submission. */
+    clientKey: uuid("client_key").notNull(),
+    /** SHA-256 of the parsed input, which tells a repeated request from a reused identifier. */
+    fingerprint: text("fingerprint").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "hour_operation_fingerprint_check",
+      sql`${table.fingerprint} ~ '^[0-9a-f]{64}$'`,
+    ),
+    uniqueIndex("hour_operation_actor_kind_client_key_unique").on(
+      table.actorId,
+      table.kind,
+      table.clientKey,
+    ),
+  ],
+);
+
 export const hourMovement = pgTable(
   "hour_movement",
   {
@@ -682,6 +717,10 @@ export const hourMovement = pgTable(
       (): AnyPgColumn => hourMovement.id,
       { onDelete: "restrict" },
     ),
+    /** Submission that created the movement; null for reversals and earlier movements. */
+    operationId: uuid("operation_id").references(() => hourOperation.id, {
+      onDelete: "restrict",
+    }),
     actorId: text("actor_id")
       .notNull()
       .references(() => user.id, { onDelete: "restrict" }),
@@ -710,6 +749,7 @@ export const hourMovement = pgTable(
     index("hour_movement_movement_date_idx").on(table.movementDate),
     index("hour_movement_category_idx").on(table.categoryId),
     index("hour_movement_activity_idx").on(table.activityId),
+    index("hour_movement_operation_idx").on(table.operationId),
     uniqueIndex("hour_movement_reversal_unique")
       .on(table.reversalOfMovementId)
       .where(sql`${table.reversalOfMovementId} IS NOT NULL`),
@@ -1178,6 +1218,10 @@ export type HourCategory = typeof hourCategory.$inferSelect;
 export type NewHourCategory = typeof hourCategory.$inferInsert;
 export type Activity = typeof activity.$inferSelect;
 export type NewActivity = typeof activity.$inferInsert;
+export type HourOperationKind =
+  (typeof hourOperationKindEnum.enumValues)[number];
+export type HourOperation = typeof hourOperation.$inferSelect;
+export type NewHourOperation = typeof hourOperation.$inferInsert;
 export type HourMovement = typeof hourMovement.$inferSelect;
 export type NewHourMovement = typeof hourMovement.$inferInsert;
 export type ConsultationImportRun = typeof consultationImportRun.$inferSelect;

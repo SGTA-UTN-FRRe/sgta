@@ -64,7 +64,7 @@ describe("PostgreSQL foundation integration", () => {
         SELECT table_name
         FROM information_schema.tables
         WHERE table_schema = 'public'
-          AND table_name IN ('user', 'session', 'account', 'verification', 'administrative_cycle', 'audit_event', 'career', 'subject', 'scholarship_reference', 'tutor', 'tutor_subject', 'tutor_cycle_membership', 'tutor_scholarship_reference', 'schedule_plan', 'schedule_assignment', 'hour_category', 'activity', 'hour_movement', 'consultation_import_run', 'consultation_staging', 'consultation', 'consultation_duplicate_candidate')
+          AND table_name IN ('user', 'session', 'account', 'verification', 'administrative_cycle', 'audit_event', 'career', 'subject', 'scholarship_reference', 'tutor', 'tutor_subject', 'tutor_cycle_membership', 'tutor_scholarship_reference', 'schedule_plan', 'schedule_assignment', 'hour_category', 'activity', 'hour_movement', 'hour_operation', 'consultation_import_run', 'consultation_staging', 'consultation', 'consultation_duplicate_candidate')
         ORDER BY table_name
       `),
     );
@@ -110,7 +110,9 @@ describe("PostgreSQL foundation integration", () => {
             'hour_movement_category_idx',
             'hour_movement_cycle_tutor_date_idx',
             'hour_movement_movement_date_idx',
+            'hour_movement_operation_idx',
             'hour_movement_reversal_unique',
+            'hour_operation_actor_kind_client_key_unique',
             'schedule_assignment_date_idx',
             'schedule_assignment_plan_status_idx',
             'schedule_assignment_tutor_status_idx',
@@ -144,8 +146,10 @@ describe("PostgreSQL foundation integration", () => {
             'hour_movement_actor_id_user_id_fk',
             'hour_movement_category_id_hour_category_id_fk',
             'hour_movement_cycle_id_administrative_cycle_id_fk',
+            'hour_movement_operation_id_hour_operation_id_fk',
             'hour_movement_reversal_of_movement_id_hour_movement_id_fk',
             'hour_movement_tutor_id_tutor_id_fk',
+            'hour_operation_actor_id_user_id_fk',
             'schedule_assignment_plan_id_schedule_plan_id_fk',
             'schedule_assignment_tutor_id_tutor_id_fk',
             'schedule_plan_cycle_id_administrative_cycle_id_fk',
@@ -207,6 +211,7 @@ describe("PostgreSQL foundation integration", () => {
             'hour_movement_duration_minutes_positive_check',
             'hour_movement_note_not_blank_check',
             'hour_movement_not_self_reversal_check',
+            'hour_operation_fingerprint_check',
             'schedule_assignment_pattern_check',
             'schedule_assignment_time_range_check',
             'schedule_assignment_weekday_check',
@@ -233,7 +238,7 @@ describe("PostgreSQL foundation integration", () => {
         SELECT type.typname, enum.enumlabel
         FROM pg_type AS type
         JOIN pg_enum AS enum ON enum.enumtypid = type.oid
-        WHERE type.typname IN ('user_role', 'administrative_cycle_status', 'record_status', 'hour_movement_direction', 'activity_kind', 'schedule_plan_kind', 'schedule_assignment_pattern', 'schedule_assignment_kind', 'schedule_modality', 'consultation_source_provider', 'consultation_classification', 'consultation_staging_status', 'consultation_import_run_status', 'consultation_duplicate_decision', 'consultation_anomaly_code')
+        WHERE type.typname IN ('user_role', 'administrative_cycle_status', 'record_status', 'hour_movement_direction', 'hour_operation_kind', 'activity_kind', 'schedule_plan_kind', 'schedule_assignment_pattern', 'schedule_assignment_kind', 'schedule_modality', 'consultation_source_provider', 'consultation_classification', 'consultation_staging_status', 'consultation_import_run_status', 'consultation_duplicate_decision', 'consultation_anomaly_code')
         ORDER BY type.typname, enum.enumsortorder
       `),
     );
@@ -251,6 +256,7 @@ describe("PostgreSQL foundation integration", () => {
       "consultation_staging",
       "hour_category",
       "hour_movement",
+      "hour_operation",
       "schedule_assignment",
       "schedule_plan",
       "scholarship_reference",
@@ -263,7 +269,7 @@ describe("PostgreSQL foundation integration", () => {
       "user",
       "verification",
     ]);
-    expect(migrations[0]?.migration_count).toBe("18");
+    expect(migrations[0]?.migration_count).toBe("19");
     expect(enumValues).toEqual([
       { typname: "activity_kind", enumlabel: "MEETING" },
       { typname: "activity_kind", enumlabel: "WORKSHOP" },
@@ -303,6 +309,8 @@ describe("PostgreSQL foundation integration", () => {
       { typname: "consultation_staging_status", enumlabel: "DUPLICATE" },
       { typname: "hour_movement_direction", enumlabel: "CREDIT" },
       { typname: "hour_movement_direction", enumlabel: "DEBIT" },
+      { typname: "hour_operation_kind", enumlabel: "MOVEMENT" },
+      { typname: "hour_operation_kind", enumlabel: "CREDIT_RESET" },
       { typname: "record_status", enumlabel: "ACTIVE" },
       { typname: "record_status", enumlabel: "INACTIVE" },
       { typname: "schedule_assignment_kind", enumlabel: "DUTY" },
@@ -347,7 +355,9 @@ describe("PostgreSQL foundation integration", () => {
       "hour_movement_category_idx",
       "hour_movement_cycle_tutor_date_idx",
       "hour_movement_movement_date_idx",
+      "hour_movement_operation_idx",
       "hour_movement_reversal_unique",
+      "hour_operation_actor_kind_client_key_unique",
       "schedule_assignment_date_idx",
       "schedule_assignment_plan_status_idx",
       "schedule_assignment_tutor_status_idx",
@@ -372,8 +382,10 @@ describe("PostgreSQL foundation integration", () => {
       "hour_movement_actor_id_user_id_fk",
       "hour_movement_category_id_hour_category_id_fk",
       "hour_movement_cycle_id_administrative_cycle_id_fk",
+      "hour_movement_operation_id_hour_operation_id_fk",
       "hour_movement_reversal_of_movement_id_hour_movement_id_fk",
       "hour_movement_tutor_id_tutor_id_fk",
+      "hour_operation_actor_id_user_id_fk",
       "schedule_assignment_plan_id_schedule_plan_id_fk",
       "schedule_assignment_tutor_id_tutor_id_fk",
       "schedule_plan_cycle_id_administrative_cycle_id_fk",
@@ -449,6 +461,7 @@ describe("PostgreSQL foundation integration", () => {
       "hour_movement_duration_minutes_positive_check",
       "hour_movement_not_self_reversal_check",
       "hour_movement_note_not_blank_check",
+      "hour_operation_fingerprint_check",
       "schedule_assignment_pattern_check",
       "schedule_assignment_time_range_check",
       "schedule_assignment_weekday_check",
