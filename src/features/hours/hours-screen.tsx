@@ -8,7 +8,7 @@ import { EmptyState } from "@/shared/components/empty-state";
 import { PageHeader } from "@/shared/components/page-header";
 import { SystemState } from "@/shared/components/system-state";
 import type { SafeHourBalance, SafeHourBulkMovementResult, SafeHourMovementPage } from "./hour-service";
-import type { HourMovementOperation, HoursScreenData, HoursScreenState, HoursStateDetail } from "./hours-screen-types";
+import type { HoursScreenData, HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 import { ActionLink, HoursNotice } from "./hours-notice";
 import { HoursFilters } from "./hours-filters";
 import { BalanceList } from "./hours-table";
@@ -17,8 +17,7 @@ import { MovementHistorySheet } from "./movement-history-sheet";
 import { HourCategorySheet } from "./hour-category-sheet";
 import { movementHistoryHref } from "./hour-navigation";
 import {
-  applyMovementsToBalances, defaultStateDetails, filterBalances, firstMovementCategoryId,
-  formatActivityKind, formatTutorCount, getHoursErrorMessage,
+  applyMovementsToBalances, defaultStateDetails, filterBalances, formatTutorCount, getHoursErrorMessage,
   requestJson, tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
 } from "./hours-screen-utils";
 
@@ -54,11 +53,8 @@ export function HoursScreen({
   const [selectedTutorIds, setSelectedTutorIds] = useState<string[]>(() =>
     data.eligibleTutors.map((tutor) => tutor.id),
   );
-  const [operation, setOperation] = useState<HourMovementOperation>("MOVEMENT");
   const [direction, setDirection] = useState<"CREDIT" | "DEBIT">("CREDIT");
-  const [movementCategory, setMovementCategory] = useState(() =>
-    firstMovementCategoryId(data.categories),
-  );
+  const [movementCategory, setMovementCategory] = useState(data.categories[0]?.id ?? "");
   const [durationHours, setDurationHours] = useState("01");
   const [durationMinutes, setDurationMinutes] = useState("30");
   const [movementDate, setMovementDate] = useState(data.defaultMovementDate);
@@ -89,9 +85,8 @@ export function HoursScreen({
   );
   const hasActiveFilters = Boolean(search || category || status !== "all");
   const movementDraftDirty =
-    operation !== "MOVEMENT" ||
     direction !== "CREDIT" ||
-    movementCategory !== firstMovementCategoryId(workspace.categories) ||
+    movementCategory !== (workspace.categories[0]?.id ?? "") ||
     durationHours !== "01" ||
     durationMinutes !== "30" ||
     movementDate !== data.defaultMovementDate ||
@@ -201,42 +196,6 @@ export function HoursScreen({
     );
   }, []);
 
-  const handleOperationChange = useCallback(
-    (nextOperation: HourMovementOperation) => {
-      setOperation(nextOperation);
-
-      if (nextOperation === "RECOVERY") {
-        setDirection("CREDIT");
-        setMovementCategory(
-          workspace.categories.find((option) => option.activityKind === "RECOVERY")?.id ?? "",
-        );
-        return;
-      }
-
-      const currentCategory = workspace.categories.find(
-        (option) => option.id === movementCategory,
-      );
-      setMovementCategory(
-        currentCategory?.activityKind === "RECOVERY"
-          ? firstMovementCategoryId(workspace.categories)
-          : movementCategory,
-      );
-    },
-    [movementCategory, workspace.categories],
-  );
-
-  const handleCategoryChange = useCallback(
-    (nextCategory: string) => {
-      setMovementCategory(nextCategory);
-      const selected = workspace.categories.find((option) => option.id === nextCategory);
-
-      if (selected?.activityKind) {
-        setDirection("CREDIT");
-      }
-    },
-    [workspace.categories],
-  );
-
   const refreshWorkspace = useCallback(async () => {
     const nextWorkspace = await requestJson<HourWorkspaceResponse>("/api/admin/hours");
     setWorkspace(nextWorkspace);
@@ -258,7 +217,7 @@ export function HoursScreen({
       setMovementCategory((current) =>
         nextWorkspace.categories.some((option) => option.id === current)
           ? current
-          : firstMovementCategoryId(nextWorkspace.categories),
+          : (nextWorkspace.categories[0]?.id ?? ""),
       );
     } catch {
       setAnnouncement(
@@ -280,14 +239,13 @@ export function HoursScreen({
 
       const payload = {
         categoryId: movementCategory,
-        direction: operation === "RECOVERY" ? "CREDIT" : direction,
+        direction,
         duration: {
           hours: Number(durationHours),
           minutes: Number(durationMinutes),
         },
         movementDate,
         note: movementNote.trim() === "" ? null : movementNote.trim(),
-        operation,
         tutorIds: selectedTutorIds,
       } as const;
 
@@ -321,16 +279,8 @@ export function HoursScreen({
           "No se pudo actualizar la vista completa; volver a cargar Horas para consultar el saldo actualizado.";
       }
 
-      const selectedCategory = workspace.categories.find(
-        (option) => option.id === movementCategory,
-      );
-      const origin = result.origin
-        ? formatActivityKind(result.origin.kind)
-        : selectedCategory?.activityKind
-          ? formatActivityKind(selectedCategory.activityKind)
-          : "Carga manual";
-      const affectedCount = result.movements.length;
-      const mutationAnnouncement = `Se registraron movimientos para ${formatTutorCount(affectedCount)}. Origen: ${origin}.`;
+      const categoryName = workspace.categories.find((option) => option.id === movementCategory)?.name;
+      const mutationAnnouncement = `Se registraron movimientos para ${formatTutorCount(result.movements.length)}. Categoría: ${categoryName}.`;
 
       setAnnouncement(
         refreshWarning === null
@@ -338,9 +288,8 @@ export function HoursScreen({
           : `${mutationAnnouncement} ${refreshWarning}`,
       );
       setMutationSuccess(true);
-      setOperation("MOVEMENT");
       setDirection("CREDIT");
-      setMovementCategory(firstMovementCategoryId(workspace.categories));
+      setMovementCategory(workspace.categories[0]?.id ?? "");
       setDurationHours("01");
       setDurationMinutes("30");
       setMovementDate(data.defaultMovementDate);
@@ -357,7 +306,6 @@ export function HoursScreen({
       movementCategory,
       movementDate,
       movementNote,
-      operation,
       refreshWorkspace,
       selectedTutorIds,
       submitting,
@@ -548,19 +496,17 @@ export function HoursScreen({
         durationMinutes={durationMinutes}
         errorMessage={operationError}
         note={movementNote}
-        onCategoryChange={handleCategoryChange}
+        onCategoryChange={setMovementCategory}
         onClose={closeMovementDialog}
         onDateChange={setMovementDate}
         onDirectionChange={setDirection}
         onDurationHoursChange={setDurationHours}
         onDurationMinutesChange={setDurationMinutes}
         onNoteChange={setMovementNote}
-        onOperationChange={handleOperationChange}
         onSubmit={handleMovementSubmit}
         onToggleAll={handleToggleAll}
         onToggleTutor={handleToggleTutor}
         open={movementDialogOpen}
-        operation={operation}
         selectedTutorIds={selectedTutorIds}
         submitting={submitting}
         returnFocusRef={movementTriggerRef}

@@ -10,13 +10,13 @@ import { FormField } from "@/shared/components/form-field";
 import { SystemState } from "@/shared/components/system-state";
 import { formatDuration } from "@/shared/format-duration";
 import { BulkTutorSelector } from "./bulk-tutor-selector";
-import type { HourMovementOperation, HoursScreenData } from "./hours-screen-types";
-import { directionLabels, formatActivityKind, formatDate, formatTutorCount, parseDurationMinutes, type MovementDirection } from "./hours-screen-utils";
+import type { HoursScreenData } from "./hours-screen-types";
+import { directionLabels, formatDate, formatTutorCount, parseDurationMinutes, type MovementDirection } from "./hours-screen-utils";
 
 export function MovementDialog({ category, data, date, direction, durationHours, durationMinutes,
   errorMessage, note, onCategoryChange, onClose, onDateChange, onDirectionChange,
-  onDurationHoursChange, onDurationMinutesChange, onNoteChange, onOperationChange,
-  onSubmit, onToggleAll, onToggleTutor, operation, open, selectedTutorIds, submitting, returnFocusRef,
+  onDurationHoursChange, onDurationMinutesChange, onNoteChange,
+  onSubmit, onToggleAll, onToggleTutor, open, selectedTutorIds, submitting, returnFocusRef,
 }: {
   category: string;
   data: HoursScreenData;
@@ -33,11 +33,9 @@ export function MovementDialog({ category, data, date, direction, durationHours,
   onDurationHoursChange: (value: string) => void;
   onDurationMinutesChange: (value: string) => void;
   onNoteChange: (value: string) => void;
-  onOperationChange: (value: HourMovementOperation) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onToggleAll: () => void;
   onToggleTutor: (id: string) => void;
-  operation: HourMovementOperation;
   open: boolean;
   selectedTutorIds: string[];
   submitting: boolean;
@@ -55,15 +53,9 @@ export function MovementDialog({ category, data, date, direction, durationHours,
     }
   }, [errorMessage]);
   const selectedCategory = data.categories.find((entry) => entry.id === category);
-  const availableCategories = data.categories.filter((entry) => operation === "RECOVERY"
-    ? entry.activityKind === "RECOVERY" : entry.activityKind !== "RECOVERY");
   const durationTotal = parseDurationMinutes(durationHours, durationMinutes);
-  const canUseDebit = selectedCategory?.activityKind === null || selectedCategory === undefined;
-  const canSubmit = Boolean(category && date && selectedTutorIds.length > 0 && durationTotal > 0
-    && (operation !== "RECOVERY" || selectedCategory?.activityKind === "RECOVERY"));
-  const operationLabel = operation === "RECOVERY" ? "Reconocer recuperación" : "Registrar movimiento";
-  const selectedOrigin = selectedCategory?.activityKind ? formatActivityKind(selectedCategory.activityKind) : "Carga manual";
-  const summary = `${operationLabel} · ${directionLabels[direction]} · ${selectedCategory?.name ?? "Sin categoría"} · ${selectedOrigin} · ${formatDuration(durationTotal)} · ${formatTutorCount(selectedTutorIds.length)} · ${date ? formatDate(date) : "Sin fecha"}`;
+  const canSubmit = Boolean(category && date && selectedTutorIds.length > 0 && durationTotal > 0);
+  const summary = `Registrar movimiento · ${directionLabels[direction]} · ${selectedCategory?.name ?? "Sin categoría"} · ${formatDuration(durationTotal)} · ${formatTutorCount(selectedTutorIds.length)} · ${date ? formatDate(date) : "Sin fecha"}`;
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !submitting) onClose(); }}>
       <DialogContent compactLayout="fullscreen" className="flex flex-col overflow-clip p-0"
@@ -77,32 +69,21 @@ export function MovementDialog({ category, data, date, direction, durationHours,
             {errorMessage && <div ref={errorRef} tabIndex={-1}>
               <SystemState variant="error" title="No se pudo completar la operación. Intentar nuevamente." description={errorMessage} />
             </div>}
-            <FormField id="movement-operation" label="Tipo de registro">
-              <RadioGroup aria-labelledby="movement-operation-label" className="grid-cols-1 sm:grid-cols-2" value={operation}
-                disabled={submitting} onValueChange={(value) => onOperationChange(value as HourMovementOperation)}>
-                <RadioGroupItem variant="segment" value="MOVEMENT">Movimiento</RadioGroupItem>
-                <RadioGroupItem variant="segment" value="RECOVERY">Reconocer recuperación</RadioGroupItem>
-              </RadioGroup>
-            </FormField>
-            <FormField id="movement-direction" label="Dirección"
-              description={selectedCategory?.activityKind ? `Las categorías de ${formatActivityKind(selectedCategory.activityKind).toLocaleLowerCase("es-AR")} requieren un crédito.` : undefined}>
+            <FormField id="movement-direction" label="Dirección">
               <RadioGroup aria-labelledby="movement-direction-label" className="grid-cols-2" value={direction}
                 disabled={submitting} onValueChange={(value) => onDirectionChange(value as MovementDirection)}>
                 <RadioGroupItem variant="segment" value="CREDIT">Crédito</RadioGroupItem>
-                <RadioGroupItem variant="segment" value="DEBIT" disabled={!canUseDebit || operation === "RECOVERY"}>Débito</RadioGroupItem>
+                <RadioGroupItem variant="segment" value="DEBIT">Débito</RadioGroupItem>
               </RadioGroup>
             </FormField>
             <FormField id="movement-category" label="Categoría">
               <NativeSelect value={category} onChange={(event) => onCategoryChange(event.target.value)} required
-                disabled={submitting || !availableCategories.length}>
-                <NativeSelectOption value="">{operation === "RECOVERY" && !availableCategories.length ? "No hay categoría de recuperación activa" : "Seleccionar categoría"}</NativeSelectOption>
-                {availableCategories.map((entry) => <NativeSelectOption key={entry.id} value={entry.id}>
-                  {entry.name}{entry.activityKind ? ` · ${formatActivityKind(entry.activityKind)}` : ""}
-                </NativeSelectOption>)}
+                disabled={submitting || !data.categories.length}>
+                <NativeSelectOption value="">Seleccionar categoría</NativeSelectOption>
+                {data.categories.map((entry) => <NativeSelectOption key={entry.id} value={entry.id}>{entry.name}</NativeSelectOption>)}
               </NativeSelect>
             </FormField>
-            {!availableCategories.length && <SystemState variant="required-action" title={operation === "RECOVERY"
-              ? "No hay categoría de recuperación activa" : "No hay categorías activas disponibles para registrar movimientos."} />}
+            {!data.categories.length && <SystemState variant="required-action" title="No hay categorías activas disponibles para registrar movimientos." />}
             <fieldset>
               <legend className="mb-3 font-semibold">Duración</legend>
               <div className="grid gap-3 md:grid-cols-2">
@@ -134,7 +115,7 @@ export function MovementDialog({ category, data, date, direction, durationHours,
               <Button disabled={submitting} onClick={onClose} type="button" variant="outline">Cancelar</Button>
               <Button disabled={submitting || !canSubmit} type="submit">
                 {submitting ? <RefreshCw aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}
-                {operation === "RECOVERY" ? "Reconocer recuperación" : "Registrar movimientos"}
+                Registrar movimientos
               </Button>
             </div>
           </div>

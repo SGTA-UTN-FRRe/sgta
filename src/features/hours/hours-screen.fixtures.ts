@@ -13,7 +13,6 @@ export const closedCycle = {
 const categoryMeeting = {
   id: "33333333-3333-4333-8333-333333333333",
   name: "Reunión de equipo",
-  activityKind: "MEETING" as const,
   status: "ACTIVE" as const,
   createdAt: "2026-08-01T00:00:00.000Z",
   updatedAt: "2026-08-01T00:00:00.000Z",
@@ -23,21 +22,18 @@ const categoryGuard = {
   ...categoryMeeting,
   id: "44444444-4444-4444-8444-444444444444",
   name: "Guardia",
-  activityKind: null,
 };
 
 const categoryExtraordinary = {
   ...categoryMeeting,
   id: "55555555-5555-4555-8555-555555555555",
   name: "Actividad extraordinaria",
-  activityKind: "EXTRAORDINARY" as const,
 };
 
 const categoryRecovery = {
   ...categoryMeeting,
   id: "12121212-1212-4121-8121-121212121212",
   name: "Recuperación de guardia",
-  activityKind: "RECOVERY" as const,
 };
 
 const tutorMarina = {

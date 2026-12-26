@@ -596,6 +596,7 @@ export const hourCategory = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
     normalizedName: text("normalized_name").notNull(),
+    /** History from earlier releases, whose categories could create an activity. No longer read or written. */
     activityKind: activityKindEnum("activity_kind"),
     status: recordStatusEnum("status").notNull().default("ACTIVE"),
     createdAt: timestamp("created_at", { withTimezone: true })

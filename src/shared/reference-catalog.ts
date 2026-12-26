@@ -21,25 +21,11 @@ const sharedCatalogMessages: Record<string, string> = {
 
 export class CatalogRequestError extends Error {
   readonly code: string;
-  /** Request fields named by validation issues, such as `activityKind`. */
-  readonly issuePaths: readonly string[];
-
-  constructor(code: string, issuePaths: readonly string[] = []) {
+  constructor(code: string) {
     super(code);
     this.name = "CatalogRequestError";
     this.code = code;
-    this.issuePaths = issuePaths;
   }
-}
-
-function readIssuePaths(issues: unknown) {
-  if (!Array.isArray(issues)) return [];
-
-  return issues.flatMap((issue) => {
-    if (typeof issue !== "object" || issue === null || !("path" in issue)) return [];
-    const path = (issue as { path?: unknown }).path;
-    return Array.isArray(path) ? path.filter((part): part is string => typeof part === "string") : [];
-  });
 }
 
 /** Reads a JSON catalog endpoint and raises the API error code as a `CatalogRequestError`. */
@@ -58,10 +44,9 @@ export async function requestCatalogJson<T>(input: string, init?: RequestInit): 
   const body: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const error = typeof body === "object" && body !== null ? (body as { error?: unknown; issues?: unknown }) : {};
+    const error = typeof body === "object" && body !== null ? (body as { error?: unknown }) : {};
     throw new CatalogRequestError(
       typeof error.error === "string" ? error.error : "internal_server_error",
-      readIssuePaths(error.issues),
     );
   }
 

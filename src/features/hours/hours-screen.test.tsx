@@ -97,7 +97,7 @@ describe("HoursScreen", () => {
     expect(within(dialog).getByLabelText("Nota")).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "Registrar movimiento · Crédito · Reunión de equipo · Reunión · 1 h 30 min · 3 tutores · 01/08/2026",
+        "Registrar movimiento · Crédito · Reunión de equipo · 1 h 30 min · 3 tutores · 01/08/2026",
       ),
     ).toBeInTheDocument();
 
@@ -108,7 +108,7 @@ describe("HoursScreen", () => {
     await user.click(within(dialog).getByRole("radio", { name: "Débito" }));
 
     expect(
-      within(dialog).getByText(/Débito · Guardia · Carga manual · 1 h 30 min · 3 tutores · 01\/08\/2026/),
+      within(dialog).getByText(/Débito · Guardia · 1 h 30 min · 3 tutores · 01\/08\/2026/),
     ).toBeInTheDocument();
   });
 
@@ -133,24 +133,23 @@ describe("HoursScreen", () => {
     expect(within(dialog).getByLabelText("Nota")).toHaveValue("Reunión de cierre");
   });
 
-  it("supports activity credit and explicit recovery recognition", async () => {
+  it("offers every active category by name, as a credit or a debit", async () => {
     const user = userEvent.setup();
     render(<HoursScreen data={data} />);
     await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
 
     const dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
-    await user.click(within(dialog).getByRole("radio", { name: "Reconocer recuperación" }));
-
-    const recoveryCategory = data.categories.find(
-      (category) => category.activityKind === "RECOVERY",
-    )!;
-    expect(within(dialog).getByLabelText("Categoría")).toHaveValue(recoveryCategory.id);
-    expect(
-      within(dialog).getByText(
-        /Reconocer recuperación · Crédito · Recuperación de guardia · Recuperación/,
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByRole("radio", { name: "Débito" })).toBeDisabled();
+    expect(within(dialog).queryByText("Tipo de registro")).not.toBeInTheDocument();
+    const category = within(dialog).getByLabelText("Categoría");
+    expect(within(category).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Seleccionar categoría", ...data.categories.map(({ name }) => name),
+    ]);
+    await user.click(within(dialog).getByRole("radio", { name: "Débito" }));
+    for (const { id, name } of data.categories) {
+      await user.selectOptions(category, id);
+      expect(within(dialog).getByText(new RegExp(`^Registrar movimiento · Débito · ${name} · 1 h 30 min`))).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Registrar movimientos" })).toBeEnabled();
+    }
   });
 
   it("announces mixed selection and keeps the bulk selection explicit", async () => {
@@ -207,10 +206,7 @@ describe("HoursScreen", () => {
     fetchMock
       .mockResolvedValueOnce(
         Response.json(
-          {
-            origin: recordedMovement.origin,
-            movements: [recordedMovement],
-          },
+          { movements: [recordedMovement] },
           { status: 201 },
         ),
       )
@@ -226,8 +222,8 @@ describe("HoursScreen", () => {
     await user.click(screen.getByRole("button", { name: "Registrar movimientos" }));
 
     await waitFor(() =>
-      expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Origen:"))).toHaveTextContent(
-        "Se registraron movimientos para 1 tutor. Origen: Reunión.",
+      expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Categoría:"))).toHaveTextContent(
+        "Se registraron movimientos para 1 tutor. Categoría: Reunión de equipo.",
       ),
     );
     expect(screen.queryByRole("dialog", { name: "Registrar movimiento" })).not.toBeInTheDocument();
@@ -243,7 +239,6 @@ describe("HoursScreen", () => {
       duration: { hours: 1, minutes: 30 },
       movementDate: "2026-08-01",
       note: null,
-      operation: "MOVEMENT",
       tutorIds: data.eligibleTutors.map((tutor) => tutor.id),
     });
   });
@@ -264,7 +259,7 @@ describe("HoursScreen", () => {
     const movement = hourMovements[1];
     fetchMock
       .mockResolvedValueOnce(
-        Response.json({ origin: movement.origin, movements: [movement] }, { status: 201 }),
+        Response.json({ movements: [movement] }, { status: 201 }),
       )
       .mockResolvedValueOnce(Response.json(workspaceResponse()));
     const balances = data.balances.map((balance) => ({ ...balance, categoryIds: [] }));
@@ -295,10 +290,7 @@ describe("HoursScreen", () => {
     fetchMock
       .mockResolvedValueOnce(
         Response.json(
-          {
-            origin: recordedMovement.origin,
-            movements: [recordedMovement],
-          },
+          { movements: [recordedMovement] },
           { status: 201 },
         ),
       )
@@ -309,9 +301,9 @@ describe("HoursScreen", () => {
     await user.click(screen.getByRole("button", { name: "Registrar movimientos" }));
 
     await waitFor(() =>
-      expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Origen:"))).toHaveTextContent(/Origen: Reun/),
+      expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Categoría:"))).toHaveTextContent(/Categoría: Reunión de equipo/),
     );
-    expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Origen:"))).toHaveTextContent(/No se pudo actualizar/);
+    expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Categoría:"))).toHaveTextContent(/No se pudo actualizar/);
     expect(screen.getAllByText("+4 h")).not.toHaveLength(0);
   });
 

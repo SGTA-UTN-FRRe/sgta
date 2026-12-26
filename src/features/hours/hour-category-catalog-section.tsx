@@ -4,7 +4,6 @@ import { type FormEvent, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { DataTable } from "@/shared/components/data-table";
 import { FormField } from "@/shared/components/form-field";
 import {
@@ -16,11 +15,10 @@ import {
 import { sortByName, upsertById, type ReferenceCatalog } from "@/shared/reference-catalog";
 import { saveHourCategory, toggleHourCategoryStatus } from "./hour-category-api";
 import type { SafeHourCategory } from "./hour-service";
-import { activityKinds, formatActivityKind, type ActivityKind } from "./hours-screen-utils";
 
-type HourCategoryForm = { id: string | null; name: string; activityKind: ActivityKind | "" };
+type HourCategoryForm = { id: string | null; name: string };
 
-const EMPTY_FORM: HourCategoryForm = { id: null, name: "", activityKind: "" };
+const EMPTY_FORM: HourCategoryForm = { id: null, name: "" };
 const nameFieldId = "hour-category-catalog-name";
 
 export function HourCategoryCatalogSection({
@@ -41,11 +39,7 @@ export function HourCategoryCatalogSection({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const saved = await catalog.run(
-      () =>
-        saveHourCategory(form.id, {
-          activityKind: form.activityKind === "" ? null : form.activityKind,
-          name: form.name,
-        }),
+      () => saveHourCategory(form.id, form.name),
       form.id === null
         ? "La categoría de horas se creó correctamente."
         : "La categoría de horas se actualizó correctamente.",
@@ -81,22 +75,6 @@ export function HourCategoryCatalogSection({
               value={form.name}
             />
           </FormField>
-          <FormField id="hour-category-catalog-origin" label="Origen de actividad (opcional)">
-            <NativeSelect
-              disabled={disabled}
-              onChange={(event) =>
-                setForm((previous) => ({ ...previous, activityKind: event.target.value as ActivityKind | "" }))
-              }
-              value={form.activityKind}
-            >
-              <option value="">Sin origen de actividad</option>
-              {activityKinds.map((activityKind) => (
-                <option key={activityKind} value={activityKind}>
-                  {formatActivityKind(activityKind)}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button disabled={disabled} size="sm" type="submit">
@@ -124,12 +102,6 @@ export function HourCategoryCatalogSection({
       ) : (
         <DataTable
           columns={[
-            {
-              id: "origin",
-              header: "Origen de actividad",
-              cell: (category) =>
-                category.activityKind === null ? "Sin origen de actividad" : formatActivityKind(category.activityKind),
-            },
             { id: "status", header: "Estado", cell: (category) => <CatalogStatusBadge status={category.status} /> },
           ]}
           getRowKey={(category) => category.id}
@@ -141,7 +113,7 @@ export function HourCategoryCatalogSection({
                 aria-label={`Editar categoría ${category.name}`}
                 disabled={disabled}
                 onClick={() => {
-                  setForm({ id: category.id, name: category.name, activityKind: category.activityKind ?? "" });
+                  setForm({ id: category.id, name: category.name });
                   catalog.clearFeedback();
                 }}
                 size="sm"

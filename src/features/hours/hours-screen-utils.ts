@@ -1,6 +1,5 @@
 import type {
   SafeHourBalance,
-  SafeHourCategory,
   SafeHourMovement,
 } from "@/features/hours/hour-service";
 import type {
@@ -11,7 +10,6 @@ import type {
 import { deriveHourBalanceState } from "@/shared/hour-balance";
 
 export type BalanceFilter = SafeHourBalance["state"] | "all";
-export type ActivityKind = NonNullable<SafeHourCategory["activityKind"]>;
 export type MovementDirection = "CREDIT" | "DEBIT";
 export type HourWorkspaceResponse = Pick<
   HoursScreenData,
@@ -22,13 +20,6 @@ export const directionLabels = {
   CREDIT: "Crédito",
   DEBIT: "Débito",
 } as const;
-
-const activityKindLabels: Record<ActivityKind, string> = {
-  MEETING: "Reunión",
-  WORKSHOP: "Taller",
-  EXTRAORDINARY: "Extraordinaria",
-  RECOVERY: "Recuperación",
-};
 
 export const emptyHoursScreenData: HoursScreenData = {
   description: "Consultar saldos y registrar movimientos de horas.",
@@ -80,16 +71,12 @@ export const defaultStateDetails: Partial<Record<HoursScreenState, HoursStateDet
 };
 
 const hoursErrorMessages: Record<string, string> = {
-  activity_credit_required:
-    "Las actividades y recuperaciones sólo pueden registrarse como crédito.",
   forbidden: "La cuenta no tiene permisos para registrar movimientos de horas.",
   inactive_category: "La categoría seleccionada ya no está activa.",
   inactive_tutor: "Uno de los tutores seleccionados ya no está activo.",
   invalid_request: "Revisar los datos del movimiento antes de intentar nuevamente.",
   no_active_categories: "No hay categorías activas disponibles para registrar movimientos.",
   no_eligible_tutors: "No hay tutores elegibles disponibles para registrar movimientos.",
-  recovery_category_required:
-    "Seleccionar una categoría activa configurada para recuperación.",
   unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",
   internal_server_error:
     "No se pudo completar la operación. Intentar nuevamente.",
@@ -179,22 +166,6 @@ export function parseDurationMinutes(hours: string, minutes: string) {
   }
 
   return parsedHours * 60 + parsedMinutes;
-}
-
-export const activityKinds = Object.keys(activityKindLabels) as ActivityKind[];
-
-export function formatActivityKind(kind: ActivityKind) {
-  return activityKindLabels[kind];
-}
-
-export function firstMovementCategoryId(categories: SafeHourCategory[]) {
-  return categories.find((category) => category.activityKind !== "RECOVERY")?.id ?? "";
-}
-
-export function formatMovementOrigin(movement: SafeHourMovement) {
-  return movement.origin === null
-    ? "Carga manual"
-    : formatActivityKind(movement.origin.kind);
 }
 
 export function applyMovementsToBalances(

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getAdminHours } from "@/app/api/admin/hours/route";
@@ -19,6 +19,7 @@ import {
   administrativeCycle,
   auditEvent,
   career,
+  hourCategory,
   hourMovement,
   tutor,
   tutorCycleMembership,
@@ -29,7 +30,6 @@ import {
   HOUR_ERROR_CODES,
   listHourBalances,
   listHourMovements,
-  recognizeRecovery,
   recordBulkHourMovement,
   reverseHourMovement,
   transitionHourCategoryStatus,
@@ -64,7 +64,7 @@ beforeEach(async () => {
 });
 
 describe("hours integration", () => {
-  it("reconstructs cycle-free hour balances and preserves activity, recovery, and reversal history", async () => {
+  it("reconstructs cycle-free hour balances and preserves stored activity origins and reversal history", async () => {
     const database = getIntegrationDatabase();
     const { admin } = await seedIdentities();
     const [createdCareer] = await database
@@ -98,22 +98,22 @@ describe("hours integration", () => {
 
     const meetingCategory = await createHourCategory(
       database,
-      { name: "Team meeting", activityKind: "MEETING" },
+      { name: "Team meeting" },
       { actorId: admin.id, requestId: "category-meeting" },
     );
     const recoveryCategory = await createHourCategory(
       database,
-      { name: "Recovery", activityKind: "RECOVERY" },
+      { name: "Recovery" },
       { actorId: admin.id, requestId: "category-recovery" },
     );
     const workshopCategory = await createHourCategory(
       database,
-      { name: "Workshop", activityKind: "WORKSHOP" },
+      { name: "Workshop" },
       { actorId: admin.id, requestId: "category-workshop" },
     );
     const extraordinaryCategory = await createHourCategory(
       database,
-      { name: "Extraordinary", activityKind: "EXTRAORDINARY" },
+      { name: "Extraordinary" },
       { actorId: admin.id, requestId: "category-extraordinary" },
     );
     const manualCategory = await createHourCategory(
@@ -126,11 +126,11 @@ describe("hours integration", () => {
     expect(workspace).not.toHaveProperty("currentCycle");
     expect(workspace).toMatchObject({
       categories: expect.arrayContaining([
-        expect.objectContaining({ id: meetingCategory.id, activityKind: "MEETING" }),
-        expect.objectContaining({ id: recoveryCategory.id, activityKind: "RECOVERY" }),
-        expect.objectContaining({ id: workshopCategory.id, activityKind: "WORKSHOP" }),
-        expect.objectContaining({ id: extraordinaryCategory.id, activityKind: "EXTRAORDINARY" }),
-        expect.objectContaining({ id: manualCategory.id, activityKind: null }),
+        expect.objectContaining({ id: meetingCategory.id }),
+        expect.objectContaining({ id: recoveryCategory.id }),
+        expect.objectContaining({ id: workshopCategory.id }),
+        expect.objectContaining({ id: extraordinaryCategory.id }),
+        expect.objectContaining({ id: manualCategory.id }),
       ]),
     });
     expect(workspace.eligibleTutors).toHaveLength(2);
@@ -158,63 +158,47 @@ describe("hours integration", () => {
     expect(bulk.movements).toHaveLength(2);
     expect(bulk).not.toHaveProperty("cycle");
     expect(bulk.movements.every((movement) => movement.cycle === null)).toBe(true);
-    await expect(
-      database.select({ cycleId: activity.cycleId }).from(activity),
-    ).resolves.toEqual([{ cycleId: null }]);
-    expect(bulk.origin).toMatchObject({
-      kind: "MEETING",
-      durationMinutes: 90,
-      actor: { id: admin.id, displayName: "Integration Admin" },
-    });
+    expect(bulk.movements.every((movement) => movement.origin === null)).toBe(true);
+    await expect(database.select({ id: activity.id }).from(activity)).resolves.toEqual([]);
 
-    const workshop = await recordBulkHourMovement(
-      database,
-      {
-                tutorIds: [domainTutors[1]!.id],
-        categoryId: workshopCategory.id,
-        direction: "CREDIT",
-        duration: { durationMinutes: 45 },
-        movementDate: "2027-02-15",
-        note: "Workshop activity credit",
-      },
-      { actorId: admin.id, requestId: "bulk-workshop" },
-    );
-    expect(workshop.origin).toMatchObject({
-      kind: "WORKSHOP",
-      durationMinutes: 45,
-    });
+    // Earlier releases created an activity for each of these movements.
+    const storedOrigins = [
+      { kind: "MEETING", category: meetingCategory, tutorId: domainTutors[1]!.id, durationMinutes: 15 },
+      { kind: "WORKSHOP", category: workshopCategory, tutorId: domainTutors[1]!.id, durationMinutes: 45 },
+      { kind: "EXTRAORDINARY", category: extraordinaryCategory, tutorId: domainTutors[0]!.id, durationMinutes: 20 },
+      { kind: "RECOVERY", category: recoveryCategory, tutorId: domainTutors[0]!.id, durationMinutes: 30 },
+    ] as const;
+    const storedMovementIds = new Map<string, string>();
+    for (const { category, durationMinutes, kind, tutorId } of storedOrigins) {
+      await database
+        .update(hourCategory)
+        .set({ activityKind: kind })
+        .where(eq(hourCategory.id, category.id));
+      const [storedActivity] = await database
+        .insert(activity)
+        .values({ kind, activityDate: "2027-02-15", durationMinutes, note: `Stored ${kind}`, actorId: admin.id })
+        .returning({ id: activity.id });
+      const [storedMovement] = await database
+        .insert(hourMovement)
+        .values({
+          tutorId, categoryId: category.id, direction: "CREDIT", durationMinutes,
+          movementDate: "2027-02-15", note: `Stored ${kind}`, activityId: storedActivity!.id, actorId: admin.id,
+        })
+        .returning({ id: hourMovement.id });
+      storedMovementIds.set(kind, storedMovement!.id);
 
-    const extraordinary = await recordBulkHourMovement(
-      database,
-      {
-                tutorIds: [domainTutors[0]!.id],
-        categoryId: extraordinaryCategory.id,
-        direction: "CREDIT",
-        duration: { durationMinutes: 20 },
-        movementDate: "2027-02-16",
-        note: "Extraordinary activity credit",
-      },
-      { actorId: admin.id, requestId: "bulk-extraordinary" },
-    );
-    expect(extraordinary.origin).toMatchObject({
-      kind: "EXTRAORDINARY",
-      durationMinutes: 20,
-    });
-
-    const recovery = await recognizeRecovery(
-      database,
-      {
-                tutorIds: [domainTutors[0]!.id],
-        categoryId: recoveryCategory.id,
-        direction: "CREDIT",
-        duration: { durationMinutes: 30 },
-        movementDate: "2027-02-16",
-        note: "Explicit recovery recognition",
-      },
-      { actorId: admin.id, requestId: "recovery" },
-    );
-
-    expect(recovery.origin).toMatchObject({ kind: "RECOVERY" });
+      await expect(listHourMovements(database, { source: kind })).resolves.toMatchObject({
+        total: 1,
+        movements: [{
+          id: storedMovement!.id,
+          direction: "CREDIT",
+          durationMinutes,
+          note: `Stored ${kind}`,
+          origin: { id: storedActivity!.id, kind, durationMinutes, actor: { id: admin.id, displayName: "Integration Admin" } },
+        }],
+      });
+    }
+    await expect(listHourMovements(database, { source: "MANUAL" })).resolves.toMatchObject({ total: 2 });
 
     await expect(
       recordBulkHourMovement(
@@ -243,13 +227,6 @@ describe("hours integration", () => {
           ),
         ),
     ).resolves.toEqual([]);
-    await expect(
-      database
-        .select({ id: activity.id })
-        .from(activity)
-        .where(eq(activity.note, "Rollback should not persist")),
-    ).resolves.toEqual([]);
-
     const firstMovement = bulk.movements.find(
       (movement) => movement.tutor.id === domainTutors[0]!.id,
     )!;
@@ -352,17 +329,31 @@ describe("hours integration", () => {
       reverseHourMovement(database, reversal.reversal.id, { actorId: admin.id }),
     ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.reversalTargetInvalid });
 
+    const storedReversal = await reverseHourMovement(
+      database,
+      storedMovementIds.get("RECOVERY")!,
+      { actorId: admin.id },
+    );
+    expect(storedReversal.original.origin).toMatchObject({ kind: "RECOVERY" });
+    expect(storedReversal.reversal).toMatchObject({
+      direction: "DEBIT",
+      durationMinutes: 30,
+      origin: { id: storedReversal.original.origin!.id, kind: "RECOVERY" },
+    });
+    await expect(listHourMovements(database, { source: "RECOVERY" })).resolves.toMatchObject({ total: 2 });
+    await expect(database.select({ id: activity.id }).from(activity)).resolves.toHaveLength(storedOrigins.length);
+
     const balances = await listHourBalances(database, { kind: "active" });
     expect(balances).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           tutor: expect.objectContaining({ id: domainTutors[0]!.id }),
-          signedBalanceMinutes: 50,
+          signedBalanceMinutes: 20,
           state: "inFavor",
         }),
         expect.objectContaining({
           tutor: expect.objectContaining({ id: domainTutors[1]!.id }),
-          signedBalanceMinutes: 135,
+          signedBalanceMinutes: 150,
           state: "inFavor",
         }),
       ]),
@@ -378,7 +369,7 @@ describe("hours integration", () => {
     const meetingHistory = history.filter(
       (movement) => movement.category.id === meetingCategory.id,
     );
-    expect(meetingHistory).toHaveLength(3);
+    expect(meetingHistory).toHaveLength(4);
     expect(meetingHistory.every((movement) => movement.category.status === "INACTIVE")).toBe(
       true,
     );
@@ -409,14 +400,54 @@ describe("hours integration", () => {
         .filter((event) => event.entityType === "hour_movement")
         .every((event) => event.actorId === admin.id),
     ).toBe(true);
-    expect(
-      hourEvents
-        .filter((event) => event.entityType === "activity")
-        .every((event) => event.actorId === admin.id),
-    ).toBe(true);
+    expect(hourEvents.some((event) => event.entityType === "activity")).toBe(false);
     expect(hourEvents.some((event) => event.requestId === "bulk-meeting")).toBe(true);
     expect(JSON.stringify(hourEvents)).not.toContain("password");
     expect(JSON.stringify(hourEvents)).not.toContain("token");
+  });
+
+  it("records any active category as a credit or a debit without creating an activity", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const [createdCareer] = await database
+      .insert(career)
+      .values({ name: "Category Systems", normalizedName: "category systems" })
+      .returning({ id: career.id });
+    const tutors = await database
+      .insert(tutor)
+      .values(["Ada", "Grace"].map((firstName) => ({ firstName, primaryCareerId: createdCareer!.id })))
+      .returning({ id: tutor.id });
+    const categories = await database
+      .insert(hourCategory)
+      .values(([null, "MEETING", "WORKSHOP", "EXTRAORDINARY", "RECOVERY"] as const).map((activityKind) => ({
+        name: `Category ${activityKind}`, normalizedName: `category ${activityKind}`.toLowerCase(), activityKind,
+      })))
+      .returning({ id: hourCategory.id });
+
+    for (const { id: categoryId } of categories) {
+      for (const direction of ["CREDIT", "DEBIT"] as const) {
+        const { movements } = await recordBulkHourMovement(
+          database,
+          {
+            tutorIds: tutors.map(({ id }) => id), categoryId, direction,
+            duration: { durationMinutes: 60 }, movementDate: "2027-02-15",
+          },
+          { actorId: admin.id },
+        );
+        expect(movements).toHaveLength(tutors.length);
+        for (const movement of movements) {
+          expect(movement).toMatchObject({ category: { id: categoryId }, direction, durationMinutes: 60, origin: null });
+        }
+      }
+    }
+
+    const stored = await database
+      .select({ activityId: hourMovement.activityId })
+      .from(hourMovement)
+      .where(inArray(hourMovement.tutorId, tutors.map(({ id }) => id)));
+    expect(stored).toHaveLength(categories.length * 2 * tutors.length);
+    expect(stored.every(({ activityId }) => activityId === null)).toBe(true);
+    await expect(database.select({ id: activity.id }).from(activity)).resolves.toEqual([]);
   });
 
   it("enforces Admin authorization across the live hour API boundaries", async () => {
@@ -500,7 +531,7 @@ describe("hours integration", () => {
       makeJsonRequest(
         "http://localhost/api/admin/settings/hour-categories",
         "POST",
-        { name: "Route meeting", activityKind: "MEETING" },
+        { name: "Route meeting" },
       ),
     );
     expect(categoryResponse.status).toBe(201);

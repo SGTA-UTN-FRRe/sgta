@@ -11,7 +11,6 @@ import {
 } from "@/features/hours/hour-api";
 import {
   listHourMovements,
-  recognizeRecovery,
   recordBulkHourMovement,
 } from "@/features/hours/hour-service";
 
@@ -51,21 +50,12 @@ export async function POST(request: Request) {
     return invalidHourRequestResponse(parsedBody.error);
   }
 
-  const { operation, ...movementInput } = parsedBody.data;
-
   try {
-    const result =
-      operation === "RECOVERY"
-        ? await recognizeRecovery(
-            getDatabase(),
-            movementInput,
-            getHourRequestContext(request, authorization.id),
-          )
-        : await recordBulkHourMovement(
-            getDatabase(),
-            movementInput,
-            getHourRequestContext(request, authorization.id),
-          );
+    const result = await recordBulkHourMovement(
+      getDatabase(),
+      parsedBody.data,
+      getHourRequestContext(request, authorization.id),
+    );
 
     return hourJsonResponse(result, 201);
   } catch (error) {

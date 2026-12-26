@@ -99,8 +99,8 @@ test.describe("authenticated Admin hour operations", () => {
     );
 
     await expect(
-      page.getByRole("status").filter({ hasText: "Origen: Reunión" }),
-    ).toContainText("Origen: Reunión");
+      page.getByRole("status").filter({ hasText: "Categoría: Meeting credit" }),
+    ).toContainText("Categoría: Meeting credit");
     await expect(
       page.getByRole("list", { name: "Saldos de horas" }).getByRole("listitem").filter({ hasText: "Lovelace, Ada" }),
     ).toContainText("2 h");

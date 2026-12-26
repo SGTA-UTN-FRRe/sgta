@@ -50,10 +50,8 @@ import {
   parseRecordBulkHourMovementInput,
   parseUpdateHourCategoryInput,
   normalizeHourCategoryName,
-  type ParsedCreateHourCategoryInput,
   type ParsedHourMovementHistoryInput,
   type ParsedRecordBulkHourMovementInput,
-  type ParsedUpdateHourCategoryInput,
 } from "./hour-validation";
 
 const movementActor = alias(user, "hour_movement_actor");
@@ -73,8 +71,6 @@ export const HOUR_ERROR_CODES = {
   inactiveCategory: "inactive_category",
   duplicateCategoryName: "duplicate_category_name",
   statusAlreadySet: "status_already_set",
-  activityCreditRequired: "activity_credit_required",
-  recoveryCategoryRequired: "recovery_category_required",
   movementNotFound: "movement_not_found",
   movementAlreadyReversed: "movement_already_reversed",
   reversalTargetInvalid: "reversal_target_invalid",
@@ -141,7 +137,6 @@ export type SafeHourCycle = {
 export type SafeHourCategory = {
   id: string;
   name: string;
-  activityKind: ActivityKind | null;
   status: RecordStatus;
   createdAt: string;
   updatedAt: string;
@@ -149,7 +144,7 @@ export type SafeHourCategory = {
 
 export type SafeHourCategoryReference = Pick<
   SafeHourCategory,
-  "id" | "name" | "activityKind" | "status"
+  "id" | "name" | "status"
 >;
 
 export type SafeHourTutor = {
@@ -218,7 +213,6 @@ export type SafeHourMovementPage = {
 };
 
 export type SafeHourBulkMovementResult = {
-  origin: SafeHourActivityOrigin | null;
   movements: SafeHourMovement[];
 };
 
@@ -251,7 +245,6 @@ type HourCycleRow = {
 type HourCategoryRow = {
   id: string;
   name: string;
-  activityKind: ActivityKind | null;
   status: RecordStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -266,7 +259,6 @@ type HourMovementRow = {
   careerName: string;
   categoryId: string;
   categoryName: string;
-  categoryActivityKind: ActivityKind | null;
   categoryStatus: RecordStatus;
   cycleId: string | null;
   cycleName: string | null;
@@ -302,7 +294,6 @@ const hourCycleSelection = {
 const hourCategorySelection = {
   id: hourCategory.id,
   name: hourCategory.name,
-  activityKind: hourCategory.activityKind,
   status: hourCategory.status,
   createdAt: hourCategory.createdAt,
   updatedAt: hourCategory.updatedAt,
@@ -326,7 +317,6 @@ function toSafeCategory(row: HourCategoryRow): SafeHourCategory {
   return {
     id: row.id,
     name: row.name,
-    activityKind: row.activityKind,
     status: row.status,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
@@ -669,7 +659,6 @@ async function getMovementRows(
       careerName: career.name,
       categoryId: hourCategory.id,
       categoryName: hourCategory.name,
-      categoryActivityKind: hourCategory.activityKind,
       categoryStatus: hourCategory.status,
       cycleId: administrativeCycle.id,
       cycleName: administrativeCycle.name,
@@ -869,7 +858,6 @@ function toSafeMovement(
     category: {
       id: row.categoryId,
       name: row.categoryName,
-      activityKind: row.categoryActivityKind,
       status: row.categoryStatus,
     },
     cycle,
@@ -1102,21 +1090,8 @@ async function getMovementById(
   return movement;
 }
 
-function createCategoryValues(
-  parsed: ParsedCreateHourCategoryInput | ParsedUpdateHourCategoryInput,
-  existingName?: string,
-) {
-  const displayName =
-    parsed.name === undefined
-      ? existingName
-      : parsed.name.normalize("NFKC").trim().replace(/\s+/g, " ");
-
-  if (displayName === undefined) {
-    throw new HourServiceError(
-      HOUR_ERROR_CODES.validationError,
-      "The hour category name is required.",
-    );
-  }
+function createCategoryValues(name: string) {
+  const displayName = name.normalize("NFKC").trim().replace(/\s+/g, " ");
 
   return {
     name: displayName,
@@ -1210,12 +1185,10 @@ export async function createHourCategory(
 
   return runMutation(db, async (transaction) => {
     const actor = await requireActor(transaction, context.actorId);
-    const categoryValues = createCategoryValues(parsed);
     const [created] = await transaction
       .insert(hourCategory)
       .values({
-        ...categoryValues,
-        activityKind: parsed.activityKind,
+        ...createCategoryValues(parsed.name),
         status: "ACTIVE",
       })
       .returning({ id: hourCategory.id });
@@ -1232,10 +1205,7 @@ export async function createHourCategory(
       action: "hour_category.created",
       entityType: "hour_category",
       entityId: created.id,
-      metadata: {
-        activityKind: parsed.activityKind,
-        status: "ACTIVE",
-      },
+      metadata: { status: "ACTIVE" },
       requestId: context.requestId ?? null,
       ipAddress: context.ipAddress ?? null,
     });
@@ -1265,24 +1235,9 @@ export async function updateHourCategory(
       );
     }
 
-    const values: Partial<typeof hourCategory.$inferInsert> = {
-      updatedAt: new Date(),
-    };
-    const changedFields: string[] = [];
-
-    if (parsed.name !== undefined) {
-      Object.assign(values, createCategoryValues(parsed, existing.name));
-      changedFields.push("name");
-    }
-
-    if (parsed.activityKind !== undefined) {
-      values.activityKind = parsed.activityKind;
-      changedFields.push("activityKind");
-    }
-
     await transaction
       .update(hourCategory)
-      .set(values)
+      .set({ ...createCategoryValues(parsed.name), updatedAt: new Date() })
       .where(eq(hourCategory.id, parsedCategoryId));
 
     await recordAuditEvent(transaction, {
@@ -1290,7 +1245,7 @@ export async function updateHourCategory(
       action: "hour_category.updated",
       entityType: "hour_category",
       entityId: parsedCategoryId,
-      metadata: { changedFields },
+      metadata: { changedFields: ["name"] },
       requestId: context.requestId ?? null,
       ipAddress: context.ipAddress ?? null,
     });
@@ -1410,7 +1365,6 @@ export async function recordHourMovementInTransaction(
   db: HourMutationDatabase,
   parsed: ParsedRecordBulkHourMovementInput,
   context: HourMutationContext,
-  requiredActivityKind?: ActivityKind,
 ): Promise<SafeHourBulkMovementResult> {
   const actorId = context.actorId?.trim();
 
@@ -1424,71 +1378,7 @@ export async function recordHourMovementInTransaction(
   const actor = await requireActor(db, actorId);
   const category = await requireActiveCategory(db, parsed.categoryId);
 
-  if (
-    requiredActivityKind !== undefined &&
-    category.activityKind !== requiredActivityKind
-  ) {
-    throw new HourServiceError(
-      HOUR_ERROR_CODES.recoveryCategoryRequired,
-      "The selected category is not configured for recovery recognition.",
-      {
-        details: {
-          categoryId: category.id,
-          requiredActivityKind,
-        },
-      },
-    );
-  }
-
-  if (category.activityKind !== null && parsed.direction !== "CREDIT") {
-    throw new HourServiceError(
-      HOUR_ERROR_CODES.activityCreditRequired,
-      "Activity and recovery origins require a credit movement.",
-      { details: { categoryId: category.id } },
-    );
-  }
-
   await requireEligibleTutors(db, parsed.tutorIds);
-
-  let activityId: string | null = null;
-  if (category.activityKind !== null) {
-    const [createdActivity] = await db
-      .insert(activity)
-      .values({
-        cycleId: null,
-        kind: category.activityKind,
-        activityDate: parsed.movementDate,
-        durationMinutes: parsed.duration,
-        note: parsed.note,
-        actorId: actor.id,
-      })
-      .returning({ id: activity.id });
-
-    if (createdActivity === undefined) {
-      throw new HourServiceError(
-        HOUR_ERROR_CODES.transactionFailed,
-        "The activity origin could not be created.",
-      );
-    }
-
-    activityId = createdActivity.id;
-
-    await recordAuditEvent(db, {
-      actorId: actor.id,
-      action: "activity.created",
-      entityType: "activity",
-      entityId: activityId,
-      metadata: {
-        cycleId: null,
-        kind: category.activityKind,
-        activityDate: parsed.movementDate,
-        durationMinutes: parsed.duration,
-        movementCount: parsed.tutorIds.length,
-      },
-      requestId: context.requestId ?? null,
-      ipAddress: context.ipAddress ?? null,
-    });
-  }
 
   const createdMovements = await db
     .insert(hourMovement)
@@ -1501,7 +1391,7 @@ export async function recordHourMovementInTransaction(
         durationMinutes: parsed.duration,
         movementDate: parsed.movementDate,
         note: parsed.note,
-        activityId,
+        activityId: null,
         reversalOfMovementId: null,
         actorId: actor.id,
       })),
@@ -1526,7 +1416,7 @@ export async function recordHourMovementInTransaction(
       direction: parsed.direction,
       durationMinutes: parsed.duration,
       movementDate: parsed.movementDate,
-      activityId,
+      activityId: null,
       reversalOfMovementId: null,
     });
   }
@@ -1543,18 +1433,15 @@ export async function recordHourMovementInTransaction(
     );
   }
 
-  return {
-    origin: movements[0]?.origin ?? null,
-    movements,
-  };
+  return { movements };
 }
 
-async function recordBulkHourMovementInternal(
+export async function recordBulkHourMovement(
   db: Database,
-  parsed: ParsedRecordBulkHourMovementInput,
-  context: HourMutationContext,
-  requiredActivityKind?: ActivityKind,
+  input: unknown,
+  context: HourMutationContext = {},
 ): Promise<SafeHourBulkMovementResult> {
+  const parsed = parseServiceInput(parseRecordBulkHourMovementInput, input);
   const actorId = context.actorId?.trim();
 
   if (actorId === undefined || actorId.length === 0) {
@@ -1565,31 +1452,8 @@ async function recordBulkHourMovementInternal(
   }
 
   return runMutation(db, (transaction) =>
-    recordHourMovementInTransaction(
-      transaction,
-      parsed,
-      context,
-      requiredActivityKind,
-    ),
+    recordHourMovementInTransaction(transaction, parsed, context),
   );
-}
-
-export async function recordBulkHourMovement(
-  db: Database,
-  input: unknown,
-  context: HourMutationContext = {},
-): Promise<SafeHourBulkMovementResult> {
-  const parsed = parseServiceInput(parseRecordBulkHourMovementInput, input);
-  return recordBulkHourMovementInternal(db, parsed, context);
-}
-
-export async function recognizeRecovery(
-  db: Database,
-  input: unknown,
-  context: HourMutationContext = {},
-): Promise<SafeHourBulkMovementResult> {
-  const parsed = parseServiceInput(parseRecordBulkHourMovementInput, input);
-  return recordBulkHourMovementInternal(db, parsed, context, "RECOVERY");
 }
 
 export async function reverseHourMovementInTransaction(

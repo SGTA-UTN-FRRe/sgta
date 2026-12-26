@@ -14,7 +14,7 @@ import {
   hourCategoryStatusSchema,
   hourIdSchema,
   hourMovementHistoryInputSchema,
-  recordHourMovementRequestSchema,
+  recordBulkHourMovementInputSchema,
 } from "./hour-validation";
 
 const noStoreHeaders = { "Cache-Control": "no-store" };
@@ -28,12 +28,10 @@ const notFoundCodes: HourServiceErrorCode[] = [
 ];
 
 const conflictCodes: HourServiceErrorCode[] = [
-  HOUR_ERROR_CODES.activityCreditRequired,
   HOUR_ERROR_CODES.cycleNotOpen,
   HOUR_ERROR_CODES.inactiveCategory,
   HOUR_ERROR_CODES.inactiveTutor,
   HOUR_ERROR_CODES.movementAlreadyReversed,
-  HOUR_ERROR_CODES.recoveryCategoryRequired,
   HOUR_ERROR_CODES.reversalTargetInvalid,
   HOUR_ERROR_CODES.statusAlreadySet,
   HOUR_ERROR_CODES.duplicateCategoryName,
@@ -57,7 +55,7 @@ export const HOUR_API_ERROR_CODES = {
   noEligibleTutors: "no_eligible_tutors",
 } as const;
 
-export const hourMovementRequestSchema = recordHourMovementRequestSchema;
+export const hourMovementRequestSchema = recordBulkHourMovementInputSchema;
 
 export function hourJsonResponse(
   body: Record<string, unknown>,
