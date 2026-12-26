@@ -1,4 +1,4 @@
-import { Clock3 } from "lucide-react";
+import { Clock3, Diff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { TutorProfileLink } from "@/features/tutors/tutor-profile-link";
@@ -7,7 +7,7 @@ import { DataTable } from "@/shared/components/data-table";
 import { BalanceStatusBadge, BalanceValue } from "./balance-status";
 import type { SafeHourBalance } from "./hour-service";
 
-export type OpenBalanceHistory = (balance: SafeHourBalance, trigger: HTMLElement) => void;
+export type OpenBalanceAction = (balance: SafeHourBalance, trigger: HTMLElement) => void;
 
 function BalanceIdentity({ balance }: { balance: SafeHourBalance }) {
   return (
@@ -23,11 +23,13 @@ function BalanceIdentity({ balance }: { balance: SafeHourBalance }) {
 export function BalanceList({
   balances,
   loading = false,
+  onAdjust,
   onHistory,
 }: {
   balances: SafeHourBalance[];
   loading?: boolean;
-  onHistory: OpenBalanceHistory;
+  onAdjust: OpenBalanceAction;
+  onHistory: OpenBalanceAction;
 }) {
   return (
     <div className="mt-4 rounded-xl bg-card p-3 shadow-xs md:p-4">
@@ -56,17 +58,30 @@ export function BalanceList({
         loading={loading}
         loadingLabel="Cargando saldos"
         rowActions={(balance) => (
-          <Button
-            aria-haspopup="dialog"
-            aria-label={`Ver movimientos de ${balance.tutor.formalName}`}
-            onClick={(event) => onHistory(balance, event.currentTarget)}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <Clock3 aria-hidden="true" />
-            Ver movimientos
-          </Button>
+          <div className="flex flex-col items-end gap-2 md:max-lg:py-2 lg:flex-row lg:items-center lg:justify-end">
+            <Button
+              aria-haspopup="dialog"
+              aria-label={`Ajustar horas de ${balance.tutor.formalName}`}
+              onClick={(event) => onAdjust(balance, event.currentTarget)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Diff aria-hidden="true" />
+              Ajustar
+            </Button>
+            <Button
+              aria-haspopup="dialog"
+              aria-label={`Ver movimientos de ${balance.tutor.formalName}`}
+              onClick={(event) => onHistory(balance, event.currentTarget)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Clock3 aria-hidden="true" />
+              Ver movimientos
+            </Button>
+          </div>
         )}
         rows={balances}
       />

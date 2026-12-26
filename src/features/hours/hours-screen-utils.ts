@@ -1,5 +1,6 @@
 import type {
   SafeHourBalance,
+  SafeHourCategory,
   SafeHourMovement,
 } from "@/features/hours/hour-service";
 import type {
@@ -166,6 +167,73 @@ export function parseDurationMinutes(hours: string, minutes: string) {
   }
 
   return parsedHours * 60 + parsedMinutes;
+}
+
+/** Quick durations of the movement dialog, in minutes; any other one is typed. */
+export const quickDurations = [30, 60, 120] as const;
+export type DurationChoice = `${(typeof quickDurations)[number]}` | "other";
+
+export interface MovementDraft {
+  categoryId: string;
+  date: string;
+  direction: MovementDirection;
+  durationChoice: DurationChoice;
+  /** Typed parts, which always hold the duration of the current choice. */
+  hours: string;
+  minutes: string;
+  note: string;
+  tutorIds: string[];
+}
+
+/** A category is chosen in advance only when there is no other one. */
+function defaultCategoryId(categories: SafeHourCategory[]) {
+  return categories.length === 1 ? categories[0].id : "";
+}
+
+export function durationDraft(choice: DurationChoice): Partial<MovementDraft> {
+  if (choice === "other") return { durationChoice: choice };
+
+  const total = Number(choice);
+  return { durationChoice: choice, hours: String(Math.floor(total / 60)), minutes: String(total % 60) };
+}
+
+export function newMovementDraft(categories: SafeHourCategory[], date: string): MovementDraft {
+  return {
+    categoryId: defaultCategoryId(categories),
+    date,
+    direction: "CREDIT",
+    durationChoice: "60",
+    hours: "1",
+    minutes: "0",
+    note: "",
+    tutorIds: [],
+  };
+}
+
+export function isMovementDraftDirty(
+  { tutorIds, ...draft }: MovementDraft,
+  categories: SafeHourCategory[],
+  date: string,
+) {
+  const defaults = newMovementDraft(categories, date);
+  return tutorIds.length > 0
+    || Object.entries(draft).some(([field, value]) => value !== defaults[field as keyof typeof draft]);
+}
+
+/** Keeps the draft after a refresh, without the Tutors and the category that are no longer offered. */
+export function reconcileMovementDraft(
+  draft: MovementDraft,
+  previousCategories: SafeHourCategory[],
+  { categories, eligibleTutors }: HourWorkspaceResponse,
+): MovementDraft {
+  const chosen = draft.categoryId !== defaultCategoryId(previousCategories)
+    && categories.some(({ id }) => id === draft.categoryId);
+
+  return {
+    ...draft,
+    categoryId: chosen ? draft.categoryId : defaultCategoryId(categories),
+    tutorIds: draft.tutorIds.filter((tutorId) => eligibleTutors.some(({ id }) => id === tutorId)),
+  };
 }
 
 export function applyMovementsToBalances(

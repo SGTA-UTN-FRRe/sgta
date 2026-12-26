@@ -4,20 +4,23 @@ import { makeSignature } from "better-auth/crypto";
 import {
   E2E_ADMIN_SESSION_TOKEN,
   E2E_AUTH_SECRET,
+  E2E_MANUAL_CATEGORY_ID,
   E2E_MEETING_CATEGORY_ID,
   E2E_PRIMARY_TUTOR_ID,
+  E2E_SECONDARY_TUTOR_ID,
 } from "./e2e-test-data";
 import { collectSeriousAccessibilityViolations } from "./accessibility-helpers";
 import { addE2ESessionCookie } from "./session-cookie";
 import {
   activateWithKeyboard,
   expectAccessibleOverlay,
+  focusWithKeyboard,
   selectWithKeyboard,
   setCheckboxWithKeyboard,
 } from "./keyboard-helpers";
 
 test.describe("authenticated Admin hour operations", () => {
-  test("registers selected meeting credit and reverses it from movement history", async ({
+  test("registers group and individual adjustments and reverses them from movement history", async ({
     context,
     page,
   }) => {
@@ -57,26 +60,29 @@ test.describe("authenticated Admin hour operations", () => {
     const selectAll = movementDialog.getByRole("checkbox", {
       name: "Seleccionar todos",
     });
-    const exceptionTutor = movementDialog.getByRole("checkbox", {
-      name: "Seleccionar a Hopper, Grace",
-    });
-    const selectedTutor = movementDialog.getByRole("checkbox", {
-      name: "Seleccionar a Curie, Marie",
-    });
+    const tutorCheckbox = (name: string) => movementDialog.getByRole("checkbox", { name: `Seleccionar a ${name}` });
+    const submitMovement = movementDialog.getByRole("button", { name: "Registrar movimientos" });
 
-    await setCheckboxWithKeyboard(page, exceptionTutor, false);
-    await setCheckboxWithKeyboard(page, selectedTutor, false);
-    await setCheckboxWithKeyboard(page, selectAll, true);
-    await setCheckboxWithKeyboard(page, exceptionTutor, false);
-    await setCheckboxWithKeyboard(page, selectedTutor, false);
     await expect(selectAll).not.toBeChecked();
-    await expect(
-      movementDialog.getByRole("checkbox", {
-        name: "Seleccionar a Lovelace, Ada",
-      }),
-    ).toBeChecked();
-    await expect(exceptionTutor).not.toBeChecked();
-    await expect(selectedTutor).not.toBeChecked();
+    await expect(movementDialog.getByText("Seleccionar al menos un tutor.")).toBeVisible();
+    await expect(submitMovement).toBeDisabled();
+    await setCheckboxWithKeyboard(page, selectAll, true);
+    await setCheckboxWithKeyboard(page, tutorCheckbox("Curie, Marie"), false);
+    await expect(selectAll).not.toBeChecked();
+    await expect(tutorCheckbox("Lovelace, Ada")).toBeChecked();
+    await expect(tutorCheckbox("Hopper, Grace")).toBeChecked();
+    await expect(tutorCheckbox("Curie, Marie")).not.toBeChecked();
+
+    await focusWithKeyboard(page, movementDialog.getByRole("radio", { name: "1 h", exact: true }));
+    await page.keyboard.press("ArrowRight");
+    await expect(movementDialog.getByRole("radio", { name: "2 h", exact: true })).toBeFocused();
+    const otherDuration = movementDialog.getByRole("radio", { name: "Otra" });
+    await page.keyboard.press("ArrowRight");
+    await expect(otherDuration).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(otherDuration).toBeChecked();
+    await movementDialog.getByLabel("Horas").fill("1");
+    await movementDialog.getByLabel("Minutos").fill("30");
 
     await selectWithKeyboard(page, movementDialog.getByLabel("Categoría"), E2E_MEETING_CATEGORY_ID);
     await page.setViewportSize({ width: 390, height: 640 });
@@ -99,8 +105,8 @@ test.describe("authenticated Admin hour operations", () => {
     );
 
     await expect(
-      page.getByRole("status").filter({ hasText: "Categoría: Meeting credit" }),
-    ).toContainText("Categoría: Meeting credit");
+      page.getByRole("status").filter({ hasText: "Movimiento registrado" }),
+    ).toContainText("Se registraron movimientos para 2 tutores. Categoría: Meeting credit.");
     await expect(
       page.getByRole("list", { name: "Saldos de horas" }).getByRole("listitem").filter({ hasText: "Lovelace, Ada" }),
     ).toContainText("2 h");
@@ -113,6 +119,21 @@ test.describe("authenticated Admin hour operations", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     const primaryBalance = page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: "Lovelace, Ada" });
     await expect(primaryBalance).toContainText("2 h");
+
+    const balanceOf = (name: string) => page.getByRole("table", { name: "Saldos de horas" }).getByRole("row").filter({ hasText: name });
+    const adjustSecondary = balanceOf("Hopper, Grace").getByRole("button", { name: "Ajustar horas de Hopper, Grace" });
+    await activateWithKeyboard(page, adjustSecondary);
+    await expect(movementDialog.getByText("1 de 3 tutores seleccionados.", { exact: true })).toBeVisible();
+    await expect(tutorCheckbox("Hopper, Grace")).toBeChecked();
+    await movementDialog.getByRole("radio", { name: "Débito" }).click();
+    await movementDialog.getByLabel("Categoría").selectOption(E2E_MANUAL_CATEGORY_ID);
+    await movementDialog.getByLabel("Nota").fill("E2E individual adjustment");
+    await submitMovement.click();
+    await expect(page.getByRole("status").filter({ hasText: "Movimiento registrado" }))
+      .toContainText("Se registraron movimientos para 1 tutor. Categoría: Manual credit.");
+    await expect(adjustSecondary).toBeFocused();
+    await expect(balanceOf("Hopper, Grace")).toContainText("+1 h 30 min");
+    await expect(balanceOf("Curie, Marie")).toContainText("0 min");
     await expectAccessibleOverlay(page, {
       trigger: primaryBalance.getByRole("button", { name: "Ver movimientos de Lovelace, Ada" }),
       overlay: page.getByRole("dialog", { name: "Lovelace, Ada" }),
@@ -213,6 +234,22 @@ test.describe("authenticated Admin hour operations", () => {
       trigger: page.getByRole("button", { name: /^Filtros/ }),
       overlay: page.getByRole("dialog", { name: "Filtros" }),
     });
+
+    // Restores every balance, because later journeys read the same database.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByLabel("Tutor", { exact: true }).selectOption(E2E_SECONDARY_TUTOR_ID);
+    for (const note of ["E2E individual adjustment", "E2E meeting credit"]) {
+      const row = page.getByRole("table", { name: "Historial de movimientos" })
+        .locator('tr[data-reversal-state="CONFIRMED"]').filter({ hasText: note });
+      await row.getByRole("button", { name: /^Revertir movimiento/ }).click();
+      await reversalDialog.getByRole("button", { name: "Confirmar reversión" }).click();
+      await expect(reversalDialog).toBeHidden();
+      await expect(row).toHaveCount(0);
+    }
+    await page.goto("/admin/hours");
+    await expect(balanceOf("Lovelace, Ada")).toContainText("+30 min");
+    await expect(balanceOf("Hopper, Grace")).toContainText("+1 h");
+    await expect(balanceOf("Curie, Marie")).toContainText("0 min");
     expect(accessibilityViolations, accessibilityViolations.join("\n\n")).toEqual([]);
   });
 });

@@ -20,6 +20,17 @@ function workspaceResponse(overrides: Partial<typeof data> = {}) {
   };
 }
 
+const everyTutor = data.eligibleTutors.map(({ id }) => id);
+
+/** Opens the dialog and completes what has no default: the category and the Tutors. */
+async function openCompleteDraft(user: ReturnType<typeof userEvent.setup>, trigger = screen.getAllByRole("button", { name: "Registrar movimiento" })[0]) {
+  await user.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
+  await user.selectOptions(within(dialog).getByLabelText("Categoría"), data.categories[0].id);
+  await user.click(within(dialog).getByRole("checkbox", { name: "Seleccionar todos" }));
+  return dialog;
+}
+
 describe("HoursScreen", () => {
   beforeEach(() => {
     fetchMock.mockReset();
@@ -82,34 +93,125 @@ describe("HoursScreen", () => {
     expect(screen.getAllByText("Funes, Lucía")).not.toHaveLength(0);
   });
 
-  it("opens the transaction dialog with a complete confirmation summary", async () => {
+  it("starts without a category or Tutors and shows a complete summary once both are chosen", async () => {
     const user = userEvent.setup();
     render(<HoursScreen data={data} />);
 
     await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
 
     const dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
+    const submit = within(dialog).getByRole("button", { name: "Registrar movimientos" });
     expect(within(dialog).getByText("Dirección")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Categoría")).toHaveValue(data.categories[0].id);
-    expect(within(dialog).getByLabelText("Horas")).toHaveValue(1);
-    expect(within(dialog).getByLabelText("Minutos")).toHaveValue(30);
+    expect(within(dialog).getByLabelText("Categoría")).toHaveValue("");
+    expect(within(dialog).getByRole("radio", { name: "1 h" })).toBeChecked();
+    expect(within(dialog).queryByLabelText("Horas")).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText("Fecha")).toHaveValue("2026-08-01");
     expect(within(dialog).getByLabelText("Nota")).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(
-        "Registrar movimiento · Crédito · Reunión de equipo · 1 h 30 min · 3 tutores · 01/08/2026",
-      ),
-    ).toBeInTheDocument();
+    for (const checkbox of within(dialog).getAllByRole("checkbox")) expect(checkbox).not.toBeChecked();
 
-    await user.selectOptions(
-      within(dialog).getByLabelText("Categoría"),
-      data.categories.find((category) => category.name === "Guardia")!.id,
-    );
+    await user.selectOptions(within(dialog).getByLabelText("Categoría"), data.categories[0].id);
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Seleccionar al menos un tutor.");
+    expect(submit).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("checkbox", { name: "Seleccionar todos" }));
+    expect(submit).toBeEnabled();
+    expect(
+      within(dialog).getByText("Registrar movimiento · Crédito · Reunión de equipo · 1 h · 3 tutores · 01/08/2026"),
+    ).toBeInTheDocument();
+  });
+
+  it("offers quick durations and fills the typed one with the last choice", async () => {
+    const user = userEvent.setup();
+    render(<HoursScreen data={data} />);
+    const dialog = await openCompleteDraft(user);
+
+    await user.click(within(dialog).getByRole("radio", { name: "30 min" }));
+    expect(within(dialog).getByText(/· 30 min · 3 tutores/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("radio", { name: "2 h" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Otra" }));
+    expect(within(dialog).getByLabelText("Horas")).toHaveValue(2);
+    expect(within(dialog).getByLabelText("Minutos")).toHaveValue(0);
+
+    await user.clear(within(dialog).getByLabelText("Minutos"));
+    await user.type(within(dialog).getByLabelText("Minutos"), "15");
+    expect(within(dialog).getByText(/· 2 h 15 min · 3 tutores/)).toBeInTheDocument();
+    await user.clear(within(dialog).getByLabelText("Horas"));
+    await user.clear(within(dialog).getByLabelText("Minutos"));
+    expect(within(dialog).getByRole("button", { name: "Registrar movimientos" })).toBeDisabled();
+  });
+
+  it("preselects the category only while it is the only active one", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<HoursScreen data={{ ...data, categories: [data.categories[1]] }} />);
+    await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
+    expect(screen.getByRole("dialog")).toContainElement(screen.getByDisplayValue(data.categories[1].name));
+    unmount();
+    render(<HoursScreen data={data} />);
+    await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
+    expect(within(screen.getByRole("dialog")).getByLabelText("Categoría")).toHaveValue("");
+  });
+
+  it("adjusts one Tutor from its row and keeps the rest of the draft", async () => {
+    const user = userEvent.setup();
+    const tomas = data.eligibleTutors[1];
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ movements: [{ ...hourMovements[2], tutor: tomas }] }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(workspaceResponse()));
+    render(<HoursScreen data={data} />);
+
+    let dialog = await openCompleteDraft(user);
+    await user.type(within(dialog).getByLabelText("Nota"), "Cierre semanal");
+    await user.keyboard("{Escape}");
+
+    const adjust = screen.getAllByRole("button", { name: `Ajustar horas de ${tomas.formalName}` })[0];
+    await user.click(adjust);
+    dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
+    expect(within(dialog).getByRole("checkbox", { name: `Seleccionar a ${tomas.formalName}` })).toBeChecked();
+    expect(within(dialog).getByRole("status")).toHaveTextContent("1 de 3 tutores seleccionados.");
+    expect(within(dialog).getByLabelText("Nota")).toHaveValue("Cierre semanal");
+
     await user.click(within(dialog).getByRole("radio", { name: "Débito" }));
+    await user.click(within(dialog).getByRole("button", { name: "Registrar movimientos" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toMatchObject({
+      direction: "DEBIT", duration: { hours: 1, minutes: 0 }, note: "Cierre semanal", tutorIds: [tomas.id],
+    });
+    await waitFor(() => expect(adjust).toHaveFocus());
 
-    expect(
-      within(dialog).getByText(/Débito · Guardia · 1 h 30 min · 3 tutores · 01\/08\/2026/),
-    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
+    dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Seleccionar al menos un tutor.");
+    expect(within(dialog).getByLabelText("Nota")).toHaveValue("");
+    expect(within(dialog).getByLabelText("Categoría")).toHaveValue("");
+  });
+
+  it("keeps the selection when the workspace is read again, without Tutors who are no longer eligible", async () => {
+    const user = userEvent.setup();
+    const category = data.categories[0];
+    fetchMock.mockImplementation(async (input: string) => {
+      if (input === "/api/admin/settings/hour-categories?status=ALL") return Response.json({ categories: data.categories });
+      if (input === "/api/admin/hours") {
+        return Response.json(workspaceResponse({
+          categories: data.categories.slice(1), eligibleTutors: data.eligibleTutors.slice(1),
+        }));
+      }
+      return Response.json({ category: { ...category, status: "INACTIVE" } });
+    });
+    render(<HoursScreen data={data} />);
+    await openCompleteDraft(user);
+    await user.click(screen.getByRole("checkbox", { name: "Seleccionar a Funes, Lucía" }));
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Categorías" }));
+    await user.click((await screen.findAllByRole("button", { name: `Inactivar categoría ${category.name}` }))[0]);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/admin/hours", expect.anything()));
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
+    const dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent("1 de 2 tutores seleccionados.");
+    expect(within(dialog).getByRole("checkbox", { name: "Seleccionar a Acosta, Tomás" })).toBeChecked();
+    expect(within(dialog).getByLabelText("Categoría")).toHaveValue("");
   });
 
   it("keeps the movement draft after dismissal and guards reloads while the dialog has edits", async () => {
@@ -141,13 +243,14 @@ describe("HoursScreen", () => {
     const dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
     expect(within(dialog).queryByText("Tipo de registro")).not.toBeInTheDocument();
     const category = within(dialog).getByLabelText("Categoría");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Seleccionar todos" }));
     expect(within(category).getAllByRole("option").map((option) => option.textContent)).toEqual([
       "Seleccionar categoría", ...data.categories.map(({ name }) => name),
     ]);
     await user.click(within(dialog).getByRole("radio", { name: "Débito" }));
     for (const { id, name } of data.categories) {
       await user.selectOptions(category, id);
-      expect(within(dialog).getByText(new RegExp(`^Registrar movimiento · Débito · ${name} · 1 h 30 min`))).toBeInTheDocument();
+      expect(within(dialog).getByText(new RegExp(`^Registrar movimiento · Débito · ${name} · 1 h · 3 tutores`))).toBeInTheDocument();
       expect(within(dialog).getByRole("button", { name: "Registrar movimientos" })).toBeEnabled();
     }
   });
@@ -165,6 +268,8 @@ describe("HoursScreen", () => {
       name: "Seleccionar a Benítez, Marina",
     });
 
+    expect(selectAll).not.toBeChecked();
+    await user.click(selectAll);
     expect(selectAll).toBeChecked();
     await user.click(firstTutor);
 
@@ -182,6 +287,7 @@ describe("HoursScreen", () => {
     render(<HoursScreen data={data} />);
     await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
     const dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Seleccionar todos" }));
     await user.type(within(dialog).getByRole("searchbox", { name: "Buscar tutor" }), "Marina");
     expect(within(dialog).queryByRole("checkbox", { name: "Seleccionar a Funes, Lucía" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("status")).toHaveTextContent("3 de 3 tutores seleccionados; la selección incluye los tutores ocultos por la búsqueda");
@@ -218,7 +324,7 @@ describe("HoursScreen", () => {
       );
 
     render(<HoursScreen data={data} />);
-    await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
+    await openCompleteDraft(user);
     await user.click(screen.getByRole("button", { name: "Registrar movimientos" }));
 
     await waitFor(() =>
@@ -236,10 +342,10 @@ describe("HoursScreen", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({
       categoryId: data.categories[0].id,
       direction: "CREDIT",
-      duration: { hours: 1, minutes: 30 },
+      duration: { hours: 1, minutes: 0 },
       movementDate: "2026-08-01",
       note: null,
-      tutorIds: data.eligibleTutors.map((tutor) => tutor.id),
+      tutorIds: everyTutor,
     });
   });
 
@@ -270,7 +376,7 @@ describe("HoursScreen", () => {
     expect(screen.getByRole("searchbox", { name: "Buscar tutor" })).toBeDisabled();
 
     const [, emptyAction] = screen.getAllByRole("button", { name: "Registrar movimiento" });
-    await user.click(emptyAction);
+    await openCompleteDraft(user, emptyAction);
     await user.click(screen.getByRole("button", { name: "Registrar movimientos" }));
 
     expect(await screen.findByText("Movimiento registrado")).toBeInTheDocument();
@@ -297,7 +403,7 @@ describe("HoursScreen", () => {
       .mockRejectedValueOnce(new Error("refresh unavailable"));
 
     render(<HoursScreen data={data} />);
-    await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
+    await openCompleteDraft(user);
     await user.click(screen.getByRole("button", { name: "Registrar movimientos" }));
 
     await waitFor(() =>
@@ -314,8 +420,7 @@ describe("HoursScreen", () => {
     );
 
     render(<HoursScreen data={data} />);
-    await user.click(screen.getByRole("button", { name: "Registrar movimiento" }));
-    const dialog = screen.getByRole("dialog", { name: "Registrar movimiento" });
+    const dialog = await openCompleteDraft(user);
     const note = within(dialog).getByLabelText("Nota");
     await user.type(note, "Reintentar con el mismo contexto");
     await user.click(within(dialog).getByRole("button", { name: "Registrar movimientos" }));
