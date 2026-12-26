@@ -10,11 +10,11 @@ status: active
 
 Help Tutorías at UTN FRRe prepare and share a weekly schedule, record and correct hour adjustments, and find tutors by career and subject. Keep existing spreadsheets useful on their own.
 
-**Current phase:** First calendar workflow
+**Current phase:** Core product completion
 
 ## Current focus
 
-Finish the first calendar workflow on the simplified foundation. An Admin can copy a plan into one week, adjust it without changing the original and export it as an image. The [remaining work](#remaining-work) is checking that image on a phone, the team visibility rule and a trial with coordination. The retained workflows run without mandatory administrative cycles, share one implementation of effective schedules and hour balances, and manage their reference catalogs beside the screens that use them. Then complete the remaining retained workflows.
+Complete the retained workflows on the simplified foundation. [Hour adjustments and history](#hour-adjustments-and-history) come first, then the [visual direction](#visual-direction) decision. The remaining areas in [Outcomes and acceptance](#outcomes-and-acceptance) follow, each after its own decisions.
 
 The new forms for [2027 data capture](#2027-data-capture) need no application code and can run alongside the current phase.
 
@@ -56,8 +56,7 @@ Integration with SGTA is later work under [Surveys and reporting](#phase-surveys
 
 | Phase | Outcome | Depends on |
 | --- | --- | --- |
-| First calendar workflow | Coordination can prepare, change and share one week without maintaining a second copy by hand. | None |
-| Core product completion | The team can manage calendars, hour balances, tutors and access in a recoverable internal environment. | First calendar workflow |
+| Core product completion | The team can manage calendars, hour balances, tutors and access in a recoverable internal environment. | None |
 | Visual renewal | Every retained view follows one approved warm, calm and accessible direction. | Core product completion, including its approved [visual direction](#visual-direction) |
 | GETs and activities | The team can plan a GET or another activity, share it and record what happened. | Visual renewal |
 | Surveys and reporting | The area can produce its reports from reviewed records with defined figures. | GETs and activities. Production readiness also applies to identified student data. |
@@ -68,39 +67,6 @@ Integration with SGTA is later work under [Surveys and reporting](#phase-surveys
 GETs and activities, Surveys and reporting, and Tutor portal and in-app capture are expansion phases. Start one only when the team can describe who uses it, what repeated work it replaces and how to verify the result. None is a prerequisite for the core or for production. Each must work independently, preserve external tools and pass authorization, privacy and regression checks. No external publication follows from this roadmap.
 
 Later phases state only their objective, limits and exit criteria. Define their detailed scope when they are planned. Unplanned outcomes wait in [Deferred](#deferred).
-
-## Phase: First calendar workflow
-
-### Objective
-
-Let coordination prepare next week's schedule, handle a change and distribute a readable version without maintaining another copy by hand. Start with the existing schedule editor.
-
-### Delivered scope
-
-The maintainer set this scope from known gaps in the schedule editor instead of the exercise planned earlier: each week was rebuilt by hand from a base week, and there was no image to share. These results are verified with synthetic data only:
-
-- An Admin can copy any active plan into one editable week, from Monday to Sunday, and reopen it later. Changes to the copy leave the original plan, hour balances and movement history unchanged.
-- An Admin can export any saved week as a PNG. It contains the week, days, shift times, display names, career and virtual modality, and excludes formal names, contacts, balances and notes. It matches the saved week after a reload.
-- A maintainer can repeat the workflow with the [weekly calendar demonstration](TESTING.md#weekly-calendar-demonstration).
-
-A copied week stays active until an Admin archives it.
-
-### Remaining work
-
-1. **Phone check.** Confirm that the exported image is legible when it is shared in WhatsApp and opened on a phone.
-2. **Team visibility.** Let enabled team members open the same designated week in a private read-only view. Reuse the current Tutor schedule surface where possible. The existing view is owner-scoped. Approve the team visibility rule and update the UI specification before widening it. Expose only the agreed schedule fields. Keep editing, other people’s private details and personal hour records out of the team view.
-3. **Coordination trial.** When coordination is available, ask one person to prepare, change and share a week without coaching. Confirm the shareable fields with coordination before exposing any real roster. Compare time with the current method and record help, duplicate work, missing details and willingness to repeat next week. Keep observations anonymous. If the image still needs manual reconstruction, fix that obstacle before widening the calendar scope. If scheduling offers little benefit, prioritize the next observed bottleneck. Only real use can establish adoption.
-
-### Limits
-
-Keep the trial limited to the weekly workflow. Evaluate broader calendar needs separately. Defer platform-specific image layouts, such as Instagram, until a concrete need is observed, and keep posting and social account management outside SGTA. Anonymous student access and a public calendar require a separate publishing decision. Do not introduce a recurrence engine or connect shift edits to hour mutations.
-
-### Exit criteria
-
-- The exported image is confirmed legible on a phone.
-- If team visibility is approved, the exported image and private team view must use the same saved week. Verify the latest shift after a refresh, denied anonymous and disabled access, and rejected Tutor edit requests. Existing personal views remain owner-scoped. The team visibility rule can stay pending without blocking the export.
-- Review changed views at 390, 768 and 1440 px, including keyboard use and visible focus. Regenerate affected README images.
-- The coordination trial is recorded. Development can continue while institutional validation is pending.
 
 ## Phase: Core product completion
 
@@ -128,11 +94,11 @@ Decide the direction after the hours work and before building independent calend
 
 | Area | Required behavior | Limits and decisions before implementation |
 | --- | --- | --- |
-| Calendars | Create, copy, edit and retire independent calendars with a free title, optional period and reusable base week. Include weekends as needed. Support both `Oficina` shifts and mixed schedules with timed or untimed entries, optional tutors and modality. Export both layouts. | Approve the [visual direction](#visual-direction) first. Confirm monthly use before building it. Keep conflicts local. A configurable warning for fewer than two in-person tutors applies only to `Oficina` and never blocks editing or export. |
+| Calendars | Create, copy, edit and retire independent calendars with a free title, optional period and reusable base week. Include weekends as needed. Support both `Oficina` shifts and mixed schedules with timed or untimed entries, optional tutors and modality. Export both layouts. | Approve the [visual direction](#visual-direction) first. Confirm monthly use before building it. Keep conflicts local. A configurable warning for fewer than two in-person tutors applies only to `Oficina` and never blocks editing or export. Before widening the calendar scope, one person from coordination repeats the weekly exercise without coaching: prepare, change and share a week. No recurrence engine or platform-specific image layouts until a concrete need is observed. |
 | Hours | Rapid individual and group adjustments on phone and desktop, explicit tutor selection, today by default, 30/60/120 minutes or custom duration, reason, date and actor. Show signed balances, filters, paged history and direct compensation. | Confirm category mapping before retiring activity origins. Show `A favor`, `Sin deuda registrada` and `Debe horas`. Compare planned office load with weekly obligations separately. A confirmed Admin-only reset offsets positive balances atomically and leaves debts and zero balances unchanged. |
 | Tutors | Maintain names, short display names, email, status, weekly hours, career and subject assignments and informational scholarship references without requiring a login. Preserve history on deactivation. | Confirm the need for phone and join date. Use initials if no approved avatar is available. Delete a mistaken entry only when unreferenced. Defer personal identifiers such as DNI and legajo. |
 | Academic catalogs | Share subjects across careers, support multiple careers per tutor, use one primary career for accessible color cues, and find subjects with low or zero coverage. | Confirm `Seminario de Ingreso` names. Coverage describes declared teaching capacity. Keep search and pagination complete. |
-| Access | Admins manage accounts and grant specific calendar, hours or tutor/catalog editing rights to Tutors. Enforce each permission on the server. Reserve account administration and credit resets for Admins. | Approve a read and write matrix before opening access. Deny unapproved fields by default, especially other tutors' balances and notes. Test direct API calls and revoked permissions. |
+| Access | Admins manage accounts and grant specific calendar, hours or tutor/catalog editing rights to Tutors. Enforce each permission on the server. Reserve account administration and credit resets for Admins. | Approve a read and write matrix before opening access. Deny unapproved fields by default, especially other tutors' balances and notes. Test direct API calls and revoked permissions. Approve the team visibility rule, then let enabled team members open the designated week read-only, exposing only the agreed schedule fields. |
 | Home and settings | Link to frequent actions, selected calendars and upcoming dates from their original sources. Keep module preferences with their workflows. | Approve the [visual direction](#visual-direction) first. Validate what deserves space on Home. Avoid duplicate data entry and a general settings area without a demonstrated need. |
 
 ### Exit criteria

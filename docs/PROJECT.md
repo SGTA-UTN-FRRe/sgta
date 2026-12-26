@@ -67,8 +67,8 @@ Tutor signs in with an enabled identity linked to a Tutor record
 
 ## Functional status
 
-State on 2026-12-22, during the
-[first calendar workflow](DEVELOPMENT-ROADMAP.md#current-focus).
+State on 2026-12-24, during
+[core product completion](DEVELOPMENT-ROADMAP.md#current-focus).
 "Automated" means covered by unit, integration, or browser tests in CI. No area
 has been validated in daily use by the Tutorias area.
 
