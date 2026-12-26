@@ -127,6 +127,13 @@
       "when": 1797811116805,
       "tag": "0017_optional-cycles-tutor-scholarships",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798160349371,
+      "tag": "0018_hour-operations",
+      "breakpoints": true
     }
   ]
 }

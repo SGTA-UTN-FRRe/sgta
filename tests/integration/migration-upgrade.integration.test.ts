@@ -288,6 +288,8 @@ it("preserves populated ledger history and reversal capability across the remova
       const upgraded: typeof before = {
         ...before,
         schedule_assignment: before.schedule_assignment.map((row) => ({ ...row, modality: "IN_PERSON" })),
+        // Added later for new submissions; earlier movements leave it empty.
+        hour_movement: before.hour_movement.map((row) => ({ ...row, operation_id: null })),
       };
       const backfilled = (await pool.query("SELECT color FROM career ORDER BY normalized_name, id")).rows;
       expect(backfilled.map(({ color }) => color)).toEqual(Array.from({ length: 10 }, (_, index) => CAREER_COLORS[index % CAREER_COLORS.length]));
@@ -661,17 +663,23 @@ it("keeps cycle-scoped history and backfills tutor scholarship references when c
       ];
 
       await migrate(db, { migrationsFolder });
-      expect(await snapshotTables(pool, cycleScopedTables)).toEqual(before);
+      // Later migrations add only the submission reference, which earlier movements leave empty.
+      const upgraded = {
+        ...before,
+        hour_movement: before.hour_movement!.map((movement) => ({ ...movement, operation_id: null })),
+      };
+      expect(await snapshotTables(pool, cycleScopedTables)).toEqual(upgraded);
       expect(await tutorScholarshipReferences(pool)).toEqual(expectedReferences);
 
       // A second migrator run is a no-op, and the backfill itself stays idempotent when replayed.
       await migrate(db, { migrationsFolder });
-      const [latest] = migrationJournal.entries.slice(-1);
-      const latestSql = await readFile(path.join(migrationsFolder, `${latest!.tag}.sql`), "utf8");
-      const backfill = latestSql.split("--> statement-breakpoint").at(-1)!;
+      const backfillSql = await readFile(
+        path.join(migrationsFolder, "0017_optional-cycles-tutor-scholarships.sql"), "utf8",
+      );
+      const backfill = backfillSql.split("--> statement-breakpoint").at(-1)!;
       expect(backfill).toContain(`INSERT INTO "tutor_scholarship_reference"`);
       await pool.query(backfill);
-      expect(await snapshotTables(pool, cycleScopedTables)).toEqual(before);
+      expect(await snapshotTables(pool, cycleScopedTables)).toEqual(upgraded);
       expect(await tutorScholarshipReferences(pool)).toEqual(expectedReferences);
 
       await expectRetainedServicesReconcile(db, pool);

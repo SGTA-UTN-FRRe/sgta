@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -236,6 +238,7 @@ describe("Tutor self-service integration", () => {
     await recordBulkHourMovement(
       database,
       {
+        operationId: randomUUID(),
         tutorIds: [firstTutor.id],
         categoryId: category.id,
         direction: "CREDIT",
@@ -248,6 +251,7 @@ describe("Tutor self-service integration", () => {
     await recordBulkHourMovement(
       database,
       {
+        operationId: randomUUID(),
         tutorIds: [firstTutor.id],
         categoryId: category.id,
         direction: "DEBIT",
@@ -260,6 +264,7 @@ describe("Tutor self-service integration", () => {
     await recordBulkHourMovement(
       database,
       {
+        operationId: randomUUID(),
         tutorIds: [secondTutor.id],
         categoryId: category.id,
         direction: "CREDIT",
@@ -601,6 +606,7 @@ describe("Tutor self-service integration", () => {
     await recordBulkHourMovement(
       database,
       {
+        operationId: randomUUID(),
         tutorIds: [linkedTutor.id],
         categoryId: category.id,
         direction: "DEBIT",

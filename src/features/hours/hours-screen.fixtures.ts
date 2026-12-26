@@ -226,3 +226,11 @@ export const hoursStateFixtures = [
     actionLabel: "Configurar categorías",
   },
 ] satisfies Array<HoursStateDetail & { state: HoursScreenState }>;
+
+/** Responses that do not say whether the server applied a mutation. */
+export const unknownOutcomes: Array<[string, () => Promise<Response>]> = [
+  ["a request that never answered", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ["a 500 with a code", async () => Response.json({ error: "internal_server_error" }, { status: 500 })],
+  ["a 502 with HTML", async () => new Response("<h1>Bad gateway</h1>", { status: 502 })],
+  ["a 201 with an unreadable body", async () => new Response("{", { status: 201 })],
+];

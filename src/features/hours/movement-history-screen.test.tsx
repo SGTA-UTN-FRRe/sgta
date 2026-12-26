@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SafeHourMovement } from "./hour-service";
-import { closedCycle, hourMovements, hoursStateFixtures, movementPage } from "./hours-screen.fixtures";
+import { closedCycle, hourMovements, hoursStateFixtures, movementPage, unknownOutcomes } from "./hours-screen.fixtures";
 import { MovementHistoryScreen } from "./movement-history-screen";
 
 const fetchMock = vi.fn();
@@ -409,33 +409,80 @@ describe("MovementHistoryScreen", () => {
     expect(screen.getByText("Reversión registrada")).toBeInTheDocument();
   });
 
-  it("keeps the reversal context open when the server rejects the correction", async () => {
-    const user = userEvent.setup();
-    fetchMock.mockResolvedValue(
-      Response.json({ error: "movement_already_reversed" }, { status: 409 }),
-    );
-
-    renderHistory();
+  async function openReversalDialog(user: ReturnType<typeof userEvent.setup>) {
     await user.click(
       within(screen.getByRole("list", { name: "Historial de movimientos" })).getByRole("button", {
         name: "Revertir movimiento de Benítez, Marina del 15/09/2026",
       }),
     );
-    const dialog = screen.getByRole("alertdialog", { name: "Revertir movimiento" });
-    await user.click(within(dialog).getByRole("button", { name: "Confirmar reversión" }));
+    return screen.getByRole("alertdialog", { name: "Revertir movimiento" });
+  }
 
-    await waitFor(() =>
-      expect(within(dialog).getByRole("alert")).toHaveTextContent(
-        "No se registró la reversión. El movimiento ya tiene una reversión registrada.",
-      ),
+  const target = hourMovements.find((movement) => movement.id.startsWith("8888"))!;
+
+  it.each(unknownOutcomes)("does not claim a result after %s and lets the reversal be confirmed again", async (_, respond) => {
+    const user = userEvent.setup();
+    fetchMock
+      .mockImplementationOnce(respond)
+      .mockResolvedValueOnce(Response.json({ error: "unauthorized" }, { status: 401 }))
+      .mockResolvedValueOnce(Response.json(reversalResult(target), { status: 201 }))
+      .mockResolvedValueOnce(Response.json(movementPage()));
+    renderHistory();
+    const dialog = await openReversalDialog(user);
+    const confirm = within(dialog).getByRole("button", { name: "Confirmar reversión" });
+
+    await user.click(confirm);
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "No se pudo confirmar la reversión. Intentar nuevamente: si ya se guardó, no se duplicará.",
     );
-    expect(screen.getByRole("alertdialog", { name: "Revertir movimiento" })).toBeInTheDocument();
     expect(within(dialog).getByText("Benítez, Marina")).toBeInTheDocument();
-    fetchMock.mockResolvedValue(Response.json({ error: "internal_server_error" }, { status: 500 }));
+
+    // The session expired before the server could look for the first attempt.
+    await user.click(confirm);
+    await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toBe(
+      "No se pudo confirmar la reversión. La sesión expiró. Volver a iniciar sesión para continuar.",
+    ));
+
+    await user.click(confirm);
+    expect(await screen.findByText("Reversión registrada")).toBeInTheDocument();
+  });
+
+  it("states that nothing was recorded when the server rejects the reversal, and allows another attempt", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async () => Response.json({ error: "cycle_not_open" }, { status: 409 }));
+    renderHistory();
+    const dialog = await openReversalDialog(user);
+    const confirm = within(dialog).getByRole("button", { name: "Confirmar reversión" });
+
+    await user.click(confirm);
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "No se registró la reversión. El movimiento pertenece a un período cerrado y no puede revertirse.",
+    );
+    expect(within(dialog).getByText("Benítez, Marina")).toBeInTheDocument();
+    await user.click(confirm);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows the stored reversal when the movement was already reversed", async () => {
+    const user = userEvent.setup();
+    const { original, reversal } = reversalResult(target);
+    const stored = [reversal, ...hourMovements.map((movement) => (movement.id === original.id ? original : movement))];
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ error: "movement_already_reversed" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json(movementPage(stored)));
+    renderHistory();
+    const dialog = await openReversalDialog(user);
+
     await user.click(within(dialog).getByRole("button", { name: "Confirmar reversión" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent("No se pudo completar la operación. Intentar nuevamente.");
-    expect(within(dialog).getByText("Benítez, Marina")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "El movimiento ya tiene una reversión registrada.",
+    );
+    await waitFor(() => expect(document.getElementById(`movement-${reversal.id}`)).toHaveAttribute("data-reversal-state", "REVERSAL"));
+    expect(document.getElementById(`movement-${original.id}`)).toHaveAttribute("data-reversal-state", "REVERSED");
+    expect(requestedQuery(1).path).toBe("/api/admin/hours/movements");
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Movimientos" })).toHaveFocus());
   });
 
   it("exposes loading, empty, and error states without requiring a cycle", () => {

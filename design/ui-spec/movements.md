@@ -46,7 +46,7 @@ Original and reversal rows stay visibly linked in every responsive layout: the o
 | loading | Select a closed period, or change a filter, and hold the movements request. `movement-history-screen.test.tsx` holds it in "disables filters inside the Compact portal while a closed period is loading". | A `status` named `Cargando movimientos` has `aria-busy="true"`. | A list skeleton that preserves the columns, labeled `Cargando movimientos`; the filters are disabled only while a period loads. | None |
 | empty | The selected period has no movements and no filter is active. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, and error states without requiring a cycle". | `Todavía no hay movimientos` is visible. | `Todavía no hay movimientos` with `Los movimientos registrados en el período seleccionado aparecerán aquí.` | Select another period, or register a movement in Horas. |
 | search-empty | Apply a filter that matches no movement. `movement-history-screen.test.tsx` triggers it in "preserves a tutor deep link when that tutor has no movements". | `No encontramos movimientos` is visible. | `No encontramos movimientos` with `Probar con otro filtro o limpiar la búsqueda actual.` and `Limpiar filtros`. | `Limpiar filtros` restores the full list. |
-| error | The server read of periods or movements fails. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, and error states without requiring a cycle". | An alert reads `No se pudo cargar el historial`. | A load failure shows `No se pudo cargar el historial` with `Reintentar para volver a consultar los movimientos.` and `Reintentar`. When reading a period or a filter fails, the previous list stays without its count or `Cargar más movimientos`, and `No se pudo actualizar el historial` offers `Reintentar`. Reversal errors appear at the top of the confirmation as `No se registró la reversión.` followed by the reason (`No se pudo completar la operación. Intentar nuevamente.` when no specific reason applies) and keep the selected movement and confirmation context available for retry. | `Reintentar` reads again; after a failed reversal, confirm it again. |
+| error | The server read of periods or movements fails. `movement-history-screen.test.tsx` renders it in "exposes loading, empty, and error states without requiring a cycle". | An alert reads `No se pudo cargar el historial`. | A load failure shows `No se pudo cargar el historial` with `Reintentar para volver a consultar los movimientos.` and `Reintentar`. When reading a period or a filter fails, the previous list stays without its count or `Cargar más movimientos`, and `No se pudo actualizar el historial` offers `Reintentar`. A failed reversal shows its [outcome](#reversal-outcomes) at the top of the confirmation and keeps the selected movement and confirmation context available for retry. | `Reintentar` reads again; after a failed reversal, confirm it again. |
 | success | Confirm a reversal. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers group and individual adjustments and reverses them from movement history". | A `status` reads `Reversión registrada`. | `Reversión registrada` with `El movimiento fue revertido. El original permanece visible y la compensación quedó registrada.`; the reversal and its link to the original appear immediately. | None |
 
 ## Copy
@@ -64,7 +64,7 @@ Original and reversal rows stay visibly linked in every responsive layout: the o
 | Confirmation cancel | Cancelar |
 | Empty | Todavía no hay movimientos |
 | Search empty | No encontramos movimientos |
-| Error | No se pudo completar la operación. Intentar nuevamente. |
+| Error | One of the [reversal outcomes](#reversal-outcomes) |
 | Success | Reversión registrada |
 
 ## Reversal
@@ -73,6 +73,17 @@ Original and reversal rows stay visibly linked in every responsive layout: the o
 - The confirmation is a named modal titled `Revertir movimiento` with `Se agregará un movimiento opuesto y el original permanecerá visible como revertido.` It summarizes `Tutor`, `Movimiento` (date and category), `Saldo que compensa`, and `Origen`, and states `El saldo de horas se actualizará con la reversión. El movimiento original seguirá en el historial.`
 - While the reversal is submitting, confirmation and dismissal are disabled and other reversal actions cannot start.
 - Already reversed rows and reversal rows expose their relationship but offer no second reversal and no edit or delete control.
+
+### Reversal outcomes
+
+| Outcome | When | Copy |
+| --- | --- | --- |
+| Rejected | The server answered with a known reason | `No se registró la reversión.` followed by the reason |
+| Unknown | The response was lost, unreadable, or a server error | `No se pudo confirmar la reversión. Intentar nuevamente: si ya se guardó, no se duplicará.` |
+| Already reversed | A reversal of the movement is already stored | `El movimiento ya tiene una reversión registrada.` |
+
+- When a retry after an unknown outcome fails before the server can look for the earlier attempt, for example because the session expired, the copy is `No se pudo confirmar la reversión.` followed by the reason.
+- After `El movimiento ya tiene una reversión registrada.` the loaded rows are read again, so the stored reversal appears.
 
 ## Accessibility
 

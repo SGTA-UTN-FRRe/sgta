@@ -16,11 +16,15 @@ import { MovementDialog } from "./movement-dialog";
 import { MovementHistorySheet } from "./movement-history-sheet";
 import { HourCategorySheet } from "./hour-category-sheet";
 import { movementHistoryHref } from "./hour-navigation";
+import { getRejectionCode, requestJson } from "./hour-request";
 import {
-  applyMovementsToBalances, defaultStateDetails, filterBalances, formatTutorCount, getHoursErrorMessage,
-  isMovementDraftDirty, newMovementDraft, reconcileMovementDraft, type MovementDraft,
-  requestJson, tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
+  applyMovementsToBalances, defaultStateDetails, describeMovementFailure, filterBalances, formatTutorCount, getHoursErrorMessage,
+  isMovementDraftDirty, newMovementDraft, reconcileMovementDraft, type MovementDraft, type MovementFailure,
+  tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
 } from "./hours-screen-utils";
+
+const refreshFailedMessage =
+  "No se pudo actualizar la vista completa; volver a cargar Horas para consultar el saldo actualizado.";
 
 export interface HoursScreenProps {
   data: HoursScreenData;
@@ -44,7 +48,7 @@ export function HoursScreen({
   const [status, setStatus] = useState<BalanceFilter>("all");
   const [category, setCategory] = useState("");
   const [announcement, setAnnouncement] = useState<string | null>(null);
-  const [operationError, setOperationError] = useState<string | null>(null);
+  const [movementFailure, setMovementFailure] = useState<MovementFailure | null>(null);
   const [movementDialogOpen, setMovementDialogOpen] = useState(false);
   const [historyBalance, setHistoryBalance] = useState<SafeHourBalance | null>(null);
   const [historyPage, setHistoryPage] = useState<SafeHourMovementPage | null>(null);
@@ -54,6 +58,9 @@ export function HoursScreen({
   const [draft, setDraft] = useState(() => newMovementDraft(data.categories, data.defaultMovementDate));
   const [categoryCatalogOpen, setCategoryCatalogOpen] = useState(false);
   const [categoryCatalogChanged, setCategoryCatalogChanged] = useState(false);
+  /** Identifies one submission until its result is known, so the server records it once. */
+  const operationIdRef = useRef<string | null>(null);
+  const unconfirmedRef = useRef(false);
   const movementTriggerRef = useRef<HTMLElement | null>(null);
   const categoryTriggerRef = useRef<HTMLElement | null>(null);
   const historyTriggerRef = useRef<HTMLElement | null>(null);
@@ -102,13 +109,13 @@ export function HoursScreen({
     movementTriggerRef.current = trigger;
     setAnnouncement(null);
     setMutationSuccess(false);
-    setOperationError(null);
+    setMovementFailure(null);
     setMovementDialogOpen(true);
   }, []);
 
   const closeMovementDialog = useCallback(() => {
     setMovementDialogOpen(false);
-    setOperationError(null);
+    setMovementFailure(null);
     const trigger = movementTriggerRef.current;
 
     if (trigger) {
@@ -207,9 +214,11 @@ export function HoursScreen({
       }
 
       setSubmitting(true);
-      setOperationError(null);
+      setMovementFailure(null);
 
+      operationIdRef.current ??= crypto.randomUUID();
       const payload = {
+        operationId: operationIdRef.current,
         categoryId: draft.categoryId,
         direction: draft.direction,
         duration: { hours: Number(draft.hours), minutes: Number(draft.minutes) },
@@ -229,8 +238,22 @@ export function HoursScreen({
           },
         );
       } catch (error) {
-        setOperationError(`No se registró ningún movimiento. ${getHoursErrorMessage(error)}`);
+        const code = getRejectionCode(error);
+        setMovementFailure(describeMovementFailure(error, unconfirmedRef.current));
         setSubmitting(false);
+
+        if (code === null) {
+          unconfirmedRef.current = true;
+        } else if (code === "operation_conflict") {
+          operationIdRef.current = null;
+          unconfirmedRef.current = false;
+
+          try {
+            await refreshWorkspace();
+          } catch {
+            setAnnouncement(refreshFailedMessage);
+          }
+        }
         return;
       }
 
@@ -245,8 +268,7 @@ export function HoursScreen({
       try {
         ({ categories } = await refreshWorkspace());
       } catch {
-        refreshWarning =
-          "No se pudo actualizar la vista completa; volver a cargar Horas para consultar el saldo actualizado.";
+        refreshWarning = refreshFailedMessage;
       }
 
       const categoryName = workspace.categories.find((option) => option.id === draft.categoryId)?.name;
@@ -258,6 +280,8 @@ export function HoursScreen({
           : `${mutationAnnouncement} ${refreshWarning}`,
       );
       setMutationSuccess(true);
+      operationIdRef.current = null;
+      unconfirmedRef.current = false;
       setDraft(newMovementDraft(categories, data.defaultMovementDate));
       setSubmitting(false);
       closeMovementDialog();
@@ -442,7 +466,7 @@ export function HoursScreen({
       <MovementDialog
         data={{ ...data, ...workspace }}
         draft={draft}
-        errorMessage={operationError}
+        failure={movementFailure}
         onChange={updateDraft}
         onClose={closeMovementDialog}
         onSubmit={handleMovementSubmit}

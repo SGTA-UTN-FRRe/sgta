@@ -3,6 +3,7 @@ import type { HoursStateDetail } from "./hours-screen-types";
 import type { MovementHistoryScreenState } from "./movement-history-screen";
 import type { StatusBadgeVariant } from "@/shared/components/status-badge";
 import { movementHistoryHref } from "./hour-navigation";
+import { getRejectionCode, isRejectedBeforeLedgerRead } from "./hour-request";
 import { HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE } from "./hour-history-limits";
 
 export type ActivityKind = SafeHourActivityOrigin["kind"];
@@ -98,7 +99,7 @@ export const defaultStateDetails: Partial<
   },
 };
 
-export const hoursErrorMessages: Record<string, string> = {
+const hoursErrorMessages: Record<string, string> = {
   cycle_not_found: "El período seleccionado ya no está disponible.",
   cycle_not_open: "El movimiento pertenece a un período cerrado y no puede revertirse.",
   forbidden: "La cuenta no tiene permisos para corregir movimientos de horas.",
@@ -109,59 +110,25 @@ export const hoursErrorMessages: Record<string, string> = {
   unauthorized: "La sesión expiró. Volver a iniciar sesión para continuar.",
 };
 
-class MovementHistoryRequestError extends Error {
-  readonly code: string;
-
-  constructor(code: string) {
-    super(code);
-    this.name = "MovementHistoryRequestError";
-    this.code = code;
-  }
-}
-
-export function getErrorCode(body: unknown) {
-  if (typeof body === "object" && body !== null && "error" in body) {
-    const code = (body as { error?: unknown }).error;
-
-    if (typeof code === "string") {
-      return code;
-    }
-  }
-
-  return "internal_server_error";
-}
-
-export async function requestJson<T>(input: RequestInfo | URL, init?: RequestInit) {
-  let response: Response;
-
-  try {
-    response = await fetch(input, {
-      ...init,
-      headers: {
-        accept: "application/json",
-        "content-type": "application/json",
-        ...init?.headers,
-      },
-    });
-  } catch {
-    throw new MovementHistoryRequestError("internal_server_error");
-  }
-
-  const body = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new MovementHistoryRequestError(getErrorCode(body));
-  }
-
-  return body as T;
-}
-
 export function getErrorMessage(error: unknown) {
-  if (error instanceof MovementHistoryRequestError) {
-    return hoursErrorMessages[error.code] ?? hoursErrorMessages.internal_server_error;
+  return hoursErrorMessages[getRejectionCode(error) ?? ""] ?? hoursErrorMessages.internal_server_error;
+}
+
+/** `unconfirmed` means that an earlier attempt on the same movement has an unknown outcome. */
+export function describeReversalFailure(error: unknown, unconfirmed: boolean) {
+  const code = getRejectionCode(error);
+
+  if (code === null) {
+    return "No se pudo confirmar la reversión. Intentar nuevamente: si ya se guardó, no se duplicará.";
   }
 
-  return hoursErrorMessages.internal_server_error;
+  if (code === "movement_already_reversed") {
+    return getErrorMessage(error);
+  }
+
+  return unconfirmed && isRejectedBeforeLedgerRead(code)
+    ? `No se pudo confirmar la reversión. ${getErrorMessage(error)}`
+    : `No se registró la reversión. ${getErrorMessage(error)}`;
 }
 
 export function formatDate(date: string) {

@@ -59,6 +59,7 @@ function requestWithBody(body: unknown, headers?: HeadersInit) {
 }
 
 const validBody = {
+  operationId: "77777777-7777-4777-8777-777777777777",
   tutorIds: [ids.tutorId],
   categoryId: ids.categoryId,
   direction: "CREDIT",
@@ -155,7 +156,7 @@ describe("Admin hour movement collection routes", () => {
     const database = {};
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
-    mocks.recordBulkHourMovement.mockResolvedValue({ movements: [movement] });
+    mocks.recordBulkHourMovement.mockResolvedValue({ movements: [movement], replayed: false });
 
     const response = await POST(
       requestWithBody(validBody, {
@@ -177,6 +178,24 @@ describe("Admin hour movement collection routes", () => {
         ipAddress: "203.0.113.10",
       },
     );
+  });
+
+  it("answers a repeated submission with the stored movements and no creation status", async () => {
+    mocks.requireApiRole.mockResolvedValue(admin);
+    mocks.recordBulkHourMovement.mockResolvedValue({ movements: [movement], replayed: true });
+
+    const replay = await POST(requestWithBody(validBody));
+
+    expect(replay.status).toBe(200);
+    await expect(replay.json()).resolves.toEqual({ movements: [movement] });
+
+    mocks.recordBulkHourMovement.mockRejectedValue(
+      new HourServiceError(HOUR_ERROR_CODES.operationConflict, "private operation detail"),
+    );
+    const conflict = await POST(requestWithBody(validBody));
+
+    expect(conflict.status).toBe(409);
+    await expect(conflict.json()).resolves.toEqual({ error: "operation_conflict" });
   });
 
   it("maps reversal and transaction conflicts to safe HTTP responses", async () => {

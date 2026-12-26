@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hourMovements, hoursScreenData, hoursStateFixtures, movementPage } from "./hours-screen.fixtures";
+import { hourMovements, hoursScreenData, hoursStateFixtures, movementPage, unknownOutcomes } from "./hours-screen.fixtures";
 import { HoursScreen } from "./hours-screen";
 import { categoriesRequiredStateDetail, emptyHoursScreenData } from "./hours-screen-utils";
 
@@ -29,6 +29,10 @@ async function openCompleteDraft(user: ReturnType<typeof userEvent.setup>, trigg
   await user.selectOptions(within(dialog).getByLabelText("Categoría"), data.categories[0].id);
   await user.click(within(dialog).getByRole("checkbox", { name: "Seleccionar todos" }));
   return dialog;
+}
+
+function submittedBody(call: number) {
+  return JSON.parse(fetchMock.mock.calls[call][1].body as string) as Record<string, unknown>;
 }
 
 describe("HoursScreen", () => {
@@ -345,6 +349,7 @@ describe("HoursScreen", () => {
       duration: { hours: 1, minutes: 0 },
       movementDate: "2026-08-01",
       note: null,
+      operationId: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
       tutorIds: everyTutor,
     });
   });
@@ -425,15 +430,103 @@ describe("HoursScreen", () => {
     await user.type(note, "Reintentar con el mismo contexto");
     await user.click(within(dialog).getByRole("button", { name: "Registrar movimientos" }));
 
-    await waitFor(() =>
-      expect(within(dialog).getByRole("alert")).toHaveTextContent(
-        "No se registró ningún movimiento. La categoría seleccionada ya no está activa.",
-      ),
-    );
+    const alert = await within(dialog).findByRole("alert");
+    expect(within(alert).getByText("No se registró ningún movimiento.")).toBeInTheDocument();
+    expect(within(alert).getByText("La categoría seleccionada ya no está activa.")).toBeInTheDocument();
     expect(within(dialog).getByLabelText("Nota")).toHaveValue(
       "Reintentar con el mismo contexto",
     );
     expect(screen.getByRole("dialog", { name: "Registrar movimiento" })).toBeInTheDocument();
+  });
+
+  it.each(unknownOutcomes)("does not claim a result after %s and retries with the same identifier", async (_, respond) => {
+    const user = userEvent.setup();
+    fetchMock
+      .mockImplementationOnce(respond)
+      .mockResolvedValueOnce(Response.json({ movements: [hourMovements[1]] }))
+      .mockResolvedValueOnce(Response.json(workspaceResponse()));
+
+    render(<HoursScreen data={data} />);
+    const dialog = await openCompleteDraft(user);
+    await user.type(within(dialog).getByLabelText("Nota"), "Reintento");
+    await user.click(within(dialog).getByRole("button", { name: "Registrar movimientos" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(within(alert).getByText("No se pudo confirmar el registro.")).toBeInTheDocument();
+    expect(within(alert).getByText(
+      "Intentar nuevamente con los mismos datos: si el movimiento ya se guardó, no se duplicará.",
+    )).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent("No se registró");
+    expect(within(dialog).getByLabelText("Nota")).toHaveValue("Reintento");
+
+    await user.click(within(dialog).getByRole("button", { name: "Registrar movimientos" }));
+    expect(await screen.findByText("Movimiento registrado")).toBeInTheDocument();
+    expect(submittedBody(1)).toEqual(submittedBody(0));
+  });
+
+  it("keeps the identifier through dismissal, edits, and rejections, and renews it after a success", async () => {
+    const user = userEvent.setup();
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(Response.json({ error: "unauthorized" }, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ movements: [hourMovements[1]] }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(workspaceResponse()))
+      .mockResolvedValueOnce(Response.json({ error: "unauthorized" }, { status: 401 }));
+
+    render(<HoursScreen data={data} />);
+    const trigger = screen.getAllByRole("button", { name: "Registrar movimiento" })[0];
+    const submit = () => user.click(screen.getByRole("button", { name: "Registrar movimientos" }));
+    await openCompleteDraft(user, trigger);
+    await submit();
+    await screen.findByText("No se pudo confirmar el registro.");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    await user.click(trigger);
+    await user.type(screen.getByLabelText("Nota"), "Editado");
+    await submit();
+
+    // The session expired before the server could look for the first attempt.
+    expect(await screen.findByText("La sesión expiró. Volver a iniciar sesión para continuar.")).toBeInTheDocument();
+    expect(screen.getByText("No se pudo confirmar el registro.")).toBeInTheDocument();
+    await submit();
+    expect(await screen.findByText("Movimiento registrado")).toBeInTheDocument();
+    expect(submittedBody(1)).toMatchObject({ note: "Editado", operationId: submittedBody(0).operationId });
+    expect(submittedBody(2).operationId).toBe(submittedBody(0).operationId);
+
+    await openCompleteDraft(user, trigger);
+    await submit();
+    expect(await screen.findByText("No se registró ningún movimiento.")).toBeInTheDocument();
+    expect(submittedBody(4).operationId).not.toBe(submittedBody(0).operationId);
+  });
+
+  it("explains a conflict, refreshes the balances, and submits the kept draft as a new operation", async () => {
+    const user = userEvent.setup();
+    const balances = data.balances.map((balance, index) =>
+      index === 0 ? { ...balance, signedBalanceMinutes: 240 } : balance,
+    );
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ error: "operation_conflict" }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json(workspaceResponse({ balances })))
+      .mockResolvedValueOnce(Response.json({ error: "operation_conflict" }, { status: 409 }))
+      .mockRejectedValueOnce(new Error("refresh unavailable"));
+
+    render(<HoursScreen data={data} />);
+    const dialog = await openCompleteDraft(user);
+    await user.type(within(dialog).getByLabelText("Nota"), "Otra nota");
+    await user.click(within(dialog).getByRole("button", { name: "Registrar movimientos" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(within(alert).getByText("El envío anterior ya se registró con otros datos.")).toBeInTheDocument();
+    expect(within(alert).getByText("Revisar los movimientos antes de registrar uno nuevo.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText("+4 h")).not.toHaveLength(0));
+    expect(within(dialog).getByLabelText("Nota")).toHaveValue("Otra nota");
+    expect(within(dialog).getByRole("checkbox", { name: "Seleccionar todos" })).toBeChecked();
+
+    await user.click(within(dialog).getByRole("button", { name: "Registrar movimientos" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(submittedBody(2)).toEqual({ ...submittedBody(0), operationId: expect.any(String) });
+    expect(submittedBody(2).operationId).not.toBe(submittedBody(0).operationId);
+    expect(await screen.findByText(/No se pudo actualizar la vista completa/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Registrar movimientos" })).toBeEnabled();
   });
 
   it("loads persisted history and returns focus after closing the overlays", async () => {
