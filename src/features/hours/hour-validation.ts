@@ -173,6 +173,8 @@ export const tutorIdsForHourMovementSchema = z
 
 export const recordBulkHourMovementInputSchema = z
   .object({
+    /** Created by the client for each submission, so a retry is not recorded twice. */
+    operationId: hourIdSchema,
     tutorIds: tutorIdsForHourMovementSchema,
     categoryId: hourIdSchema,
     direction: hourMovementDirectionSchema,

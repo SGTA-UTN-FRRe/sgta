@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +15,7 @@ import {
 } from "@/app/api/admin/settings/hour-categories/route";
 import { PATCH as patchAdminHourCategory } from "@/app/api/admin/settings/hour-categories/[categoryId]/route";
 import { PATCH as patchAdminHourCategoryStatus } from "@/app/api/admin/settings/hour-categories/[categoryId]/status/route";
+import { provisionUser } from "@/auth/provisioning";
 import { listAuditEvents } from "@/db/audit-core";
 import {
   activity,
@@ -21,6 +24,7 @@ import {
   career,
   hourCategory,
   hourMovement,
+  hourOperation,
   tutor,
   tutorCycleMembership,
 } from "@/db/schema";
@@ -37,6 +41,7 @@ import {
 
 import { authMocks, resetAuthMocks } from "./auth-mocks";
 import {
+  getRows,
   makeJsonRequest,
   resetDatabase,
   seedIdentities,
@@ -62,6 +67,57 @@ beforeEach(async () => {
   await resetDatabase();
   resetAuthMocks();
 });
+
+/** One Admin session, two active Tutors, and one active category, with an empty ledger. */
+async function seedEmptyLedger() {
+  const database = getIntegrationDatabase();
+  const { admin } = await seedIdentities();
+  authMocks.getSession.mockResolvedValue({ user: { id: admin.id, role: "ADMIN" } });
+  const [createdCareer] = await database
+    .insert(career)
+    .values({ name: "Ledger Systems", normalizedName: "ledger systems" })
+    .returning({ id: career.id });
+  const [ada, grace] = await database
+    .insert(tutor)
+    .values(["Ada", "Grace"].map((firstName) => ({ firstName, primaryCareerId: createdCareer!.id })))
+    .returning({ id: tutor.id });
+  const category = await createHourCategory(database, { name: "Ledger adjustment" }, { actorId: admin.id });
+  const input = (change: Record<string, unknown> = {}) => ({
+    operationId: randomUUID() as string,
+    tutorIds: [ada!.id, grace!.id],
+    categoryId: category.id,
+    direction: "CREDIT",
+    duration: { hours: 1, minutes: 0 },
+    movementDate: "2027-02-15",
+    note: "Ledger entry",
+    ...change,
+  });
+
+  return { database, admin, ada: ada!, grace: grace!, category, input };
+}
+
+async function submitMovement(body: unknown, requestId = "ledger-submission") {
+  const request = makeJsonRequest("http://localhost/api/admin/hours/movements", "POST", body);
+  request.headers.set("x-request-id", requestId);
+  const response = await postAdminHourMovement(request);
+  return {
+    status: response.status,
+    body: (await response.json()) as { error?: string; movements: Array<{ id: string }> },
+  };
+}
+
+/** Rows a submission may write; equal counts before and after prove that nothing changed. */
+async function countLedgerRows() {
+  const database = getIntegrationDatabase();
+  const [movements, operations, audits] = await Promise.all([
+    database.$count(hourMovement),
+    database.$count(hourOperation),
+    database.$count(auditEvent, eq(auditEvent.entityType, "hour_movement")),
+  ]);
+  return { movements, operations, audits };
+}
+
+const movementIds = (movements: Array<{ id: string }>) => movements.map(({ id }) => id).sort();
 
 describe("hours integration", () => {
   it("reconstructs cycle-free hour balances and preserves stored activity origins and reversal history", async () => {
@@ -141,6 +197,7 @@ describe("hours integration", () => {
     const bulk = await recordBulkHourMovement(
       database,
       {
+                operationId: randomUUID(),
                 tutorIds: domainTutors.map((domainTutor) => domainTutor.id),
         categoryId: meetingCategory.id,
         direction: "CREDIT",
@@ -204,6 +261,7 @@ describe("hours integration", () => {
       recordBulkHourMovement(
         database,
         {
+                    operationId: randomUUID(),
                     tutorIds: [domainTutors[0]!.id],
           categoryId: meetingCategory.id,
           direction: "CREDIT",
@@ -384,6 +442,7 @@ describe("hours integration", () => {
       recordBulkHourMovement(
         database,
         {
+          operationId: randomUUID(),
           tutorIds: [inactiveTutor!.id],
           categoryId: manualCategory.id,
           direction: "CREDIT",
@@ -429,6 +488,7 @@ describe("hours integration", () => {
         const { movements } = await recordBulkHourMovement(
           database,
           {
+            operationId: randomUUID(),
             tutorIds: tutors.map(({ id }) => id), categoryId, direction,
             duration: { durationMinutes: 60 }, movementDate: "2027-02-15",
           },
@@ -561,6 +621,7 @@ describe("hours integration", () => {
         "http://localhost/api/admin/hours/movements",
         "POST",
         {
+          operationId: randomUUID(),
           tutorIds: [createdTutor!.id],
           categoryId: categoryBody.category.id,
           direction: "CREDIT",
@@ -721,6 +782,7 @@ describe("hours integration", () => {
     const recorded = await recordBulkHourMovement(
       database,
       {
+        operationId: randomUUID(),
         tutorIds: [periodTutor!.id],
         categoryId: category.id,
         direction: "DEBIT",
@@ -895,6 +957,7 @@ describe("hours integration", () => {
     const changed = await readAll({ reversal: "CONFIRMED" }, async () => {
       await reverseHourMovement(database, confirmedIds[3]!, context);
       await recordBulkHourMovement(database, {
+        operationId: randomUUID(),
         tutorIds: [mainTutor!.id], categoryId: common.id, direction: "CREDIT",
         duration: 30, movementDate: "2027-01-03",
       }, context);
@@ -908,5 +971,111 @@ describe("hours integration", () => {
     expect(balances.find((balance) => balance.tutor.id === oldTutor!.id)).toMatchObject({
       signedBalanceMinutes: 0, state: "settled", categoryIds: [rare.id],
     });
+  });
+
+  it("records a repeated submission once, in sequence and concurrently", async () => {
+    const { ada, database, grace, input } = await seedEmptyLedger();
+    const submission = input();
+
+    const first = await submitMovement(submission);
+    // A client that lost the response sends the same request again.
+    const repeated = await submitMovement({ ...submission, tutorIds: [grace.id, ada.id] });
+    expect([first.status, repeated.status]).toEqual([201, 200]);
+    expect(repeated.body).toEqual(first.body);
+    await expect(countLedgerRows()).resolves.toEqual({ movements: 2, operations: 1, audits: 2 });
+
+    const concurrent = input({ duration: { durationMinutes: 30 } });
+    const competing = await Promise.all([submitMovement(concurrent), submitMovement(concurrent)]);
+    expect(competing.map(({ status }) => status).sort()).toEqual([200, 201]);
+    expect(movementIds(competing[0].body.movements)).toEqual(movementIds(competing[1].body.movements));
+    await expect(countLedgerRows()).resolves.toEqual({ movements: 4, operations: 2, audits: 4 });
+
+    // Two intentional equal entries use two identifiers.
+    expect((await submitMovement(input())).status).toBe(201);
+    const balances = await listHourBalances(database, { kind: "active" });
+    expect(balances.map(({ signedBalanceMinutes }) => signedBalanceMinutes)).toEqual([150, 150]);
+  });
+
+  it("rejects a used identifier with other input and keeps the identifiers of each Admin apart", async () => {
+    const { ada, admin, input } = await seedEmptyLedger();
+    const submission = input();
+    const first = await submitMovement(submission);
+    const recorded = await countLedgerRows();
+
+    for (const change of [
+      { tutorIds: [ada.id] }, { direction: "DEBIT" }, { duration: { hours: 2, minutes: 0 } },
+      { movementDate: "2027-02-16" }, { note: null },
+    ]) {
+      const conflict = await submitMovement({ ...submission, ...change });
+      expect(conflict, JSON.stringify(change)).toEqual({ status: 409, body: { error: HOUR_ERROR_CODES.operationConflict } });
+    }
+    await expect(countLedgerRows()).resolves.toEqual(recorded);
+
+    const { user: secondAdmin } = await provisionUser(
+      getIntegrationDatabase(),
+      { email: "second.admin@example.test", name: "Second Admin", role: "ADMIN", enabled: true },
+      { actorId: admin.id, source: "admin" },
+    );
+    authMocks.getSession.mockResolvedValue({ user: { id: secondAdmin.id, role: "ADMIN" } });
+    const other = await submitMovement(submission);
+    expect(other.status).toBe(201);
+    expect(movementIds(other.body.movements)).not.toEqual(movementIds(first.body.movements));
+    await expect(countLedgerRows()).resolves.toEqual({ movements: 4, operations: 2, audits: 4 });
+  });
+
+  it("frees the identifier of a failed submission and replays a stored one after its records become inactive", async () => {
+    const { ada, admin, category, database, input } = await seedEmptyLedger();
+    const submission = input();
+    const nothing = { movements: 0, operations: 0, audits: 0 };
+
+    await expect(
+      recordBulkHourMovement(database, submission, { actorId: admin.id, requestId: "x".repeat(256) }),
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.transactionFailed });
+    await expect(countLedgerRows()).resolves.toEqual(nothing);
+
+    await database.update(tutor).set({ status: "INACTIVE" }).where(eq(tutor.id, ada.id));
+    await expect(submitMovement(submission)).resolves.toEqual({
+      status: 409, body: { error: HOUR_ERROR_CODES.inactiveTutor },
+    });
+    await expect(countLedgerRows()).resolves.toEqual(nothing);
+
+    await database.update(tutor).set({ status: "ACTIVE" }).where(eq(tutor.id, ada.id));
+    const first = await submitMovement(submission);
+    expect(first.status).toBe(201);
+
+    await database.update(tutor).set({ status: "INACTIVE" }).where(eq(tutor.id, ada.id));
+    await transitionHourCategoryStatus(database, category.id, { status: "INACTIVE" }, { actorId: admin.id });
+    const replay = await submitMovement(submission);
+    expect(replay.status).toBe(200);
+    expect(movementIds(replay.body.movements)).toEqual(movementIds(first.body.movements));
+    await expect(countLedgerRows()).resolves.toEqual({ movements: 2, operations: 1, audits: 2 });
+  });
+
+  it("stores the time after the ledger lock was granted, not the start of the transaction", async () => {
+    const { ada, admin, database, input } = await seedEmptyLedger();
+    const { movements: [original] } = await recordBulkHourMovement(
+      database, input({ tutorIds: [ada.id] }), { actorId: admin.id },
+    );
+    let writes: Promise<unknown> | undefined;
+    let releasedAt = "";
+
+    await database.transaction(async (transaction) => {
+      await transaction.execute(sql`select pg_advisory_xact_lock(hashtext('sgta.hour-ledger'))`);
+      writes = Promise.all([
+        recordBulkHourMovement(database, input({ note: "Waiting creation" }), { actorId: admin.id }),
+        reverseHourMovement(database, original!.id, { actorId: admin.id }),
+      ]);
+      await waitForBlockedConnections(2);
+      [{ releasedAt }] = getRows<{ releasedAt: string }>(
+        await transaction.execute(sql`select clock_timestamp()::text as "releasedAt"`),
+      ) as [{ releasedAt: string }];
+    });
+    await writes;
+
+    const waited = await database
+      .select({ storedLater: sql<boolean>`${hourMovement.createdAt} > ${releasedAt}::timestamptz` })
+      .from(hourMovement)
+      .where(sql`${hourMovement.id} <> ${original!.id}`);
+    expect(waited).toEqual([{ storedLater: true }, { storedLater: true }, { storedLater: true }]);
   });
 });

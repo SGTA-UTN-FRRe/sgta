@@ -54,6 +54,8 @@ export function HoursScreen({
   const [draft, setDraft] = useState(() => newMovementDraft(data.categories, data.defaultMovementDate));
   const [categoryCatalogOpen, setCategoryCatalogOpen] = useState(false);
   const [categoryCatalogChanged, setCategoryCatalogChanged] = useState(false);
+  /** Identifies the submission of the current draft, so the server records it once. */
+  const operationIdRef = useRef<string | null>(null);
   const movementTriggerRef = useRef<HTMLElement | null>(null);
   const categoryTriggerRef = useRef<HTMLElement | null>(null);
   const historyTriggerRef = useRef<HTMLElement | null>(null);
@@ -209,7 +211,9 @@ export function HoursScreen({
       setSubmitting(true);
       setOperationError(null);
 
+      operationIdRef.current ??= crypto.randomUUID();
       const payload = {
+        operationId: operationIdRef.current,
         categoryId: draft.categoryId,
         direction: draft.direction,
         duration: { hours: Number(draft.hours), minutes: Number(draft.minutes) },
@@ -258,6 +262,7 @@ export function HoursScreen({
           : `${mutationAnnouncement} ${refreshWarning}`,
       );
       setMutationSuccess(true);
+      operationIdRef.current = null;
       setDraft(newMovementDraft(categories, data.defaultMovementDate));
       setSubmitting(false);
       closeMovementDialog();

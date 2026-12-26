@@ -345,6 +345,7 @@ describe("HoursScreen", () => {
       duration: { hours: 1, minutes: 0 },
       movementDate: "2026-08-01",
       note: null,
+      operationId: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
       tutorIds: everyTutor,
     });
   });

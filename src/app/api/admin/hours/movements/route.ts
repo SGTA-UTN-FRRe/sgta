@@ -51,13 +51,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await recordBulkHourMovement(
+    const { replayed, ...result } = await recordBulkHourMovement(
       getDatabase(),
       parsedBody.data,
       getHourRequestContext(request, authorization.id),
     );
 
-    return hourJsonResponse(result, 201);
+    return hourJsonResponse(result, replayed ? 200 : 201);
   } catch (error) {
     return hourErrorResponse(error);
   }

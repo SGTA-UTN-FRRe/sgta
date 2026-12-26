@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import {
   and,
   asc,
@@ -32,12 +34,14 @@ import {
   career,
   hourCategory,
   hourMovement,
+  hourOperation,
   tutor,
   tutorCycleMembership,
   user,
   type ActivityKind,
   type AdministrativeCycleStatus,
   type HourMovementDirection,
+  type HourOperationKind,
   type RecordStatus,
 } from "@/db/schema";
 
@@ -74,6 +78,7 @@ export const HOUR_ERROR_CODES = {
   movementNotFound: "movement_not_found",
   movementAlreadyReversed: "movement_already_reversed",
   reversalTargetInvalid: "reversal_target_invalid",
+  operationConflict: "operation_conflict",
 } as const;
 
 export type HourServiceErrorCode =
@@ -216,6 +221,9 @@ export type SafeHourBulkMovementResult = {
   movements: SafeHourMovement[];
 };
 
+/** `replayed` is true when an earlier request already stored the same submission. */
+export type HourBulkMovementOutcome = SafeHourBulkMovementResult & { replayed: boolean };
+
 export type SafeHourReversalResult = {
   original: SafeHourMovement;
   reversal: SafeHourMovement;
@@ -230,7 +238,7 @@ export type SafeHourWorkspace = {
 type SelectDatabase = Pick<Database, "select">;
 export type HourMutationDatabase = Pick<
   Database,
-  "select" | "insert" | "update"
+  "select" | "insert" | "update" | "execute"
 >;
 type MutationDatabase = HourMutationDatabase;
 
@@ -482,6 +490,72 @@ async function runQuery<T>(operation: () => Promise<T>) {
       "The hour data could not be loaded.",
     );
   }
+}
+
+/**
+ * Every hour write waits here for the ledger. Creations and reversals share the lock, so
+ * they do not block each other, and take it before any other row lock.
+ */
+async function lockHourLedger(db: MutationDatabase) {
+  await db.execute(
+    sql`select pg_advisory_xact_lock_shared(hashtext('sgta.hour-ledger'))`,
+  );
+}
+
+/**
+ * Stored time of an hour write that already holds the ledger lock. `now()` would be the
+ * start of the transaction, which is earlier than any write the lock waited for.
+ */
+const ledgerWriteTime = sql`clock_timestamp()`;
+
+function fingerprintInput(input: unknown) {
+  return createHash("sha256").update(JSON.stringify(input)).digest("hex");
+}
+
+/** Stores the submission, or finds the one a previous request stored under the same key. */
+async function claimHourOperation(
+  db: MutationDatabase,
+  operation: { actorId: string; kind: HourOperationKind; clientKey: string; fingerprint: string },
+): Promise<{ id: string; replayed: boolean }> {
+  // A competing request with the same key waits here until this transaction ends.
+  const [created] = await db
+    .insert(hourOperation)
+    .values(operation)
+    .onConflictDoNothing()
+    .returning({ id: hourOperation.id });
+
+  if (created !== undefined) {
+    return { id: created.id, replayed: false };
+  }
+
+  const [stored] = await db
+    .select({ id: hourOperation.id, fingerprint: hourOperation.fingerprint })
+    .from(hourOperation)
+    .where(
+      and(
+        eq(hourOperation.actorId, operation.actorId),
+        eq(hourOperation.kind, operation.kind),
+        eq(hourOperation.clientKey, operation.clientKey),
+      ),
+    )
+    .limit(1);
+
+  if (stored === undefined) {
+    throw new HourServiceError(
+      HOUR_ERROR_CODES.transactionFailed,
+      "The hour operation could not be stored.",
+    );
+  }
+
+  if (stored.fingerprint !== operation.fingerprint) {
+    throw new HourServiceError(
+      HOUR_ERROR_CODES.operationConflict,
+      "The operation identifier was already used with different input.",
+      { details: { operationId: stored.id } },
+    );
+  }
+
+  return { id: stored.id, replayed: true };
 }
 
 async function getCycleRecord(
@@ -1072,6 +1146,13 @@ async function listHourMovementsInternal(
   };
 }
 
+async function getOperationMovements(db: SelectDatabase, operationId: string) {
+  return toSafeMovements(
+    db,
+    await getMovementRows(db, [eq(hourMovement.operationId, operationId)]),
+  );
+}
+
 async function getMovementById(
   db: SelectDatabase,
   movementId: string,
@@ -1365,7 +1446,7 @@ export async function recordHourMovementInTransaction(
   db: HourMutationDatabase,
   parsed: ParsedRecordBulkHourMovementInput,
   context: HourMutationContext,
-): Promise<SafeHourBulkMovementResult> {
+): Promise<HourBulkMovementOutcome> {
   const actorId = context.actorId?.trim();
 
   if (actorId === undefined || actorId.length === 0) {
@@ -1376,6 +1457,25 @@ export async function recordHourMovementInTransaction(
   }
 
   const actor = await requireActor(db, actorId);
+  await lockHourLedger(db);
+  const operation = await claimHourOperation(db, {
+    actorId: actor.id,
+    kind: "MOVEMENT",
+    clientKey: parsed.operationId,
+    fingerprint: fingerprintInput({
+      tutorIds: [...parsed.tutorIds].sort(),
+      categoryId: parsed.categoryId,
+      direction: parsed.direction,
+      duration: parsed.duration,
+      movementDate: parsed.movementDate,
+      note: parsed.note,
+    }),
+  });
+
+  if (operation.replayed) {
+    return { movements: await getOperationMovements(db, operation.id), replayed: true };
+  }
+
   const category = await requireActiveCategory(db, parsed.categoryId);
 
   await requireEligibleTutors(db, parsed.tutorIds);
@@ -1393,7 +1493,9 @@ export async function recordHourMovementInTransaction(
         note: parsed.note,
         activityId: null,
         reversalOfMovementId: null,
+        operationId: operation.id,
         actorId: actor.id,
+        createdAt: ledgerWriteTime,
       })),
     )
     .returning({ id: hourMovement.id, tutorId: hourMovement.tutorId });
@@ -1421,10 +1523,7 @@ export async function recordHourMovementInTransaction(
     });
   }
 
-  const movementRows = await getMovementRows(db, [
-    inArray(hourMovement.id, createdMovements.map((movement) => movement.id)),
-  ]);
-  const movements = await toSafeMovements(db, movementRows);
+  const movements = await getOperationMovements(db, operation.id);
 
   if (movements.length !== createdMovements.length) {
     throw new HourServiceError(
@@ -1433,14 +1532,14 @@ export async function recordHourMovementInTransaction(
     );
   }
 
-  return { movements };
+  return { movements, replayed: false };
 }
 
 export async function recordBulkHourMovement(
   db: Database,
   input: unknown,
   context: HourMutationContext = {},
-): Promise<SafeHourBulkMovementResult> {
+): Promise<HourBulkMovementOutcome> {
   const parsed = parseServiceInput(parseRecordBulkHourMovementInput, input);
   const actorId = context.actorId?.trim();
 
@@ -1471,6 +1570,7 @@ export async function reverseHourMovementInTransaction(
   }
 
   const actor = await requireActor(db, actorId);
+  await lockHourLedger(db);
   const [original] = await db
     .select({
       id: hourMovement.id,
@@ -1553,6 +1653,7 @@ export async function reverseHourMovementInTransaction(
       activityId: original.activityId,
       reversalOfMovementId: original.id,
       actorId: actor.id,
+      createdAt: ledgerWriteTime,
     })
     .returning({ id: hourMovement.id });
 

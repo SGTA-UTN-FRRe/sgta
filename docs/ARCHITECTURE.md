@@ -78,6 +78,21 @@ rows remain in history; the system does not rewrite an original movement to
 apply a correction. Activity records and audit events retain the supported
 context for administrative changes.
 
+Each submission of hour movements stores one `hour_operation` in the same
+transaction as its movements: the Admin, the operation kind, an identifier created
+by the client, and a SHA-256 fingerprint of the parsed input. The identifier is
+unique per Admin and kind. Repeating a request returns the stored movements and
+writes nothing, even after its category or a Tutor became inactive; reusing the
+identifier with different input is rejected with `operation_conflict`. A failure
+rolls back the operation too, so the same identifier can be sent again. Reversals
+and earlier movements carry no operation, because a unique index already allows one
+reversal per movement.
+
+Creations and reversals share the transaction-scoped advisory lock
+`sgta.hour-ledger`, taken before any row lock. They set `created_at` with
+`clock_timestamp()` after they hold it, so the stored order matches the order in
+which writes really happened.
+
 The `consultation_import_run`, `consultation_staging`, `consultation`, and
 `consultation_duplicate_candidate` tables hold archived records from a retired
 consultation import. They remain in the schema and in PostgreSQL to preserve that
