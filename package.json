@@ -23,8 +23,8 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.7.12",
-    "better-auth": "^1.7.12",
+    "@better-auth/drizzle-adapter": "^1.7.31",
+    "better-auth": "^1.7.31",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
