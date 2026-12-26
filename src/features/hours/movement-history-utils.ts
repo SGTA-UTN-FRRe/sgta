@@ -8,7 +8,7 @@ import { HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE } from "./hour-history-limits"
 
 export type ActivityKind = SafeHourActivityOrigin["kind"];
 export type DirectionFilter = "ALL" | SafeHourMovement["direction"];
-export type SourceFilter = "ALL" | "MANUAL" | ActivityKind;
+export type SourceFilter = "ALL" | keyof typeof sourceLabels;
 export type ReversalFilter = "ALL" | SafeHourMovement["reversalState"];
 
 export interface HistoryFilterValues {
@@ -62,11 +62,17 @@ export const directionLabels = {
   DEBIT: "Débito",
 } as const;
 
-export const activityKindLabels: Record<ActivityKind, string> = {
+const activityKindLabels: Record<ActivityKind, string> = {
   MEETING: "Reunión",
   WORKSHOP: "Taller",
   EXTRAORDINARY: "Extraordinaria",
   RECOVERY: "Recuperación",
+};
+
+export const sourceLabels = {
+  MANUAL: "Carga manual",
+  CREDIT_RESET: "Reinicio de créditos",
+  ...activityKindLabels,
 };
 
 export const reversalLabels: Record<SafeHourMovement["reversalState"], string> = {
@@ -100,6 +106,7 @@ export const defaultStateDetails: Partial<
 };
 
 const hoursErrorMessages: Record<string, string> = {
+  credit_already_reset: "Este crédito ya se compensó en un reinicio. Revertir primero el movimiento de reinicio.",
   cycle_not_found: "El período seleccionado ya no está disponible.",
   cycle_not_open: "El movimiento pertenece a un período cerrado y no puede revertirse.",
   forbidden: "La cuenta no tiene permisos para corregir movimientos de horas.",
@@ -146,9 +153,9 @@ export function formatActivityKind(kind: ActivityKind) {
 }
 
 export function formatOrigin(movement: SafeHourMovement) {
-  return movement.origin === null
-    ? "Carga manual"
-    : formatActivityKind(movement.origin.kind);
+  if (movement.isCreditReset) return sourceLabels.CREDIT_RESET;
+
+  return sourceLabels[movement.origin?.kind ?? "MANUAL"];
 }
 
 const activePeriodLabel = "Período actual";

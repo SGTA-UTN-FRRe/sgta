@@ -88,13 +88,20 @@ export function getHoursErrorMessage(error: unknown) {
   return hoursErrorMessages[getRejectionCode(error) ?? ""] ?? hoursErrorMessages.internal_server_error;
 }
 
-export interface MovementFailure {
+export const refreshFailedMessage =
+  "No se pudo actualizar la vista completa; volver a cargar Horas para consultar el saldo actualizado.";
+
+export interface SubmissionFailure {
   title: string;
   description: string;
 }
 
 /** `unconfirmed` means that an earlier attempt of the same submission has an unknown outcome. */
-export function describeMovementFailure(error: unknown, unconfirmed: boolean): MovementFailure {
+export function describeSubmissionFailure(
+  error: unknown,
+  unconfirmed: boolean,
+  rejectedTitle: string,
+): SubmissionFailure {
   const code = getRejectionCode(error);
 
   if (code === null) {
@@ -115,7 +122,7 @@ export function describeMovementFailure(error: unknown, unconfirmed: boolean): M
   return {
     title: unconfirmed && isRejectedBeforeLedgerRead(code)
       ? "No se pudo confirmar el registro."
-      : "No se registró ningún movimiento.",
+      : rejectedTitle,
     description: getHoursErrorMessage(error),
   };
 }

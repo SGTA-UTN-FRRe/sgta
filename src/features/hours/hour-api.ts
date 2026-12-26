@@ -28,6 +28,8 @@ const notFoundCodes: HourServiceErrorCode[] = [
 ];
 
 const conflictCodes: HourServiceErrorCode[] = [
+  HOUR_ERROR_CODES.balancesChanged,
+  HOUR_ERROR_CODES.creditAlreadyReset,
   HOUR_ERROR_CODES.cycleNotOpen,
   HOUR_ERROR_CODES.inactiveCategory,
   HOUR_ERROR_CODES.inactiveTutor,

@@ -9,6 +9,7 @@ import {
 const MAX_CATEGORY_NAME_LENGTH = 200;
 const MAX_NOTE_LENGTH = 2_000;
 const MAX_TUTORS_PER_MOVEMENT = 100;
+const MAX_TUTORS_PER_CREDIT_RESET = 500;
 const MAX_DURATION_MINUTES = 100_000;
 
 export const hourIdSchema = z
@@ -48,7 +49,7 @@ export const hourActivityKindSchema = z.enum([
 ]);
 
 export const hourMovementDirectionSchema = z.enum(["CREDIT", "DEBIT"]);
-export const hourMovementSourceSchema = z.enum(["MANUAL", ...hourActivityKindSchema.options]);
+export const hourMovementSourceSchema = z.enum(["MANUAL", "CREDIT_RESET", ...hourActivityKindSchema.options]);
 export const hourMovementReversalStateSchema = z.enum(["CONFIRMED", "REVERSED", "REVERSAL"]);
 export const hourCategoryStatusSchema = z.enum(["ALL", "ACTIVE", "INACTIVE"]);
 export const hourRecordStatusSchema = z.enum(["ACTIVE", "INACTIVE"]);
@@ -184,6 +185,23 @@ export const recordBulkHourMovementInputSchema = z
   })
   .strict();
 
+export const resetHourCreditsInputSchema = z
+  .object({
+    operationId: hourIdSchema,
+    categoryId: hourIdSchema,
+    movementDate: hourDateSchema,
+    note: optionalNullableText(MAX_NOTE_LENGTH).default(null),
+    /** Positive balances the Admin confirmed; any difference from the ledger rejects the reset. */
+    expectedBalances: z
+      .array(z.object({ tutorId: hourIdSchema, minutes: z.number().int().positive() }).strict())
+      .min(1)
+      .max(MAX_TUTORS_PER_CREDIT_RESET)
+      .superRefine((values, context) => {
+        addDuplicateIssues(values.map(({ tutorId }) => tutorId), "tutor IDs must be unique", context);
+      }),
+  })
+  .strict();
+
 export const hourMovementHistoryInputSchema = z
   .object({
     cycleId: hourIdSchema.optional(),
@@ -228,6 +246,9 @@ export type RecordBulkHourMovementInput = z.input<
 export type ParsedRecordBulkHourMovementInput = z.output<
   typeof recordBulkHourMovementInputSchema
 >;
+export type ParsedResetHourCreditsInput = z.output<
+  typeof resetHourCreditsInputSchema
+>;
 export type HourMovementHistoryInput = z.input<
   typeof hourMovementHistoryInputSchema
 >;
@@ -257,6 +278,12 @@ export function parseRecordBulkHourMovementInput(
   input: unknown,
 ): ParsedRecordBulkHourMovementInput {
   return recordBulkHourMovementInputSchema.parse(input);
+}
+
+export function parseResetHourCreditsInput(
+  input: unknown,
+): ParsedResetHourCreditsInput {
+  return resetHourCreditsInputSchema.parse(input);
 }
 
 export function parseHourMovementHistoryInput(

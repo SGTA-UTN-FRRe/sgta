@@ -463,6 +463,26 @@ describe("MovementHistoryScreen", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
   });
 
+  it("labels credit resets, filters them, and explains why their credit cannot be reversed", async () => {
+    const user = userEvent.setup();
+    const reset = { ...hourMovements[2], direction: "DEBIT" as const, signedDurationMinutes: -120, isCreditReset: true };
+    fetchMock
+      .mockResolvedValueOnce(Response.json(movementPage([reset, target])))
+      .mockResolvedValueOnce(Response.json({ error: "credit_already_reset" }, { status: 409 }));
+    renderHistory();
+    await user.selectOptions(screen.getByLabelText("Origen"), "Reinicio de créditos");
+    await waitFor(() => expect(compactRows()).toHaveLength(2));
+    expect(requestedQuery(0)).toMatchObject({ source: "CREDIT_RESET" });
+    expect(within(compactRows()[0]).getByText("Reinicio de créditos")).toBeInTheDocument();
+    expect(within(compactRows()[0]).queryByText("Carga manual")).not.toBeInTheDocument();
+
+    const dialog = await openReversalDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirmar reversión" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "No se registró la reversión. Este crédito ya se compensó en un reinicio. Revertir primero el movimiento de reinicio.",
+    );
+  });
+
   it("shows the stored reversal when the movement was already reversed", async () => {
     const user = userEvent.setup();
     const { original, reversal } = reversalResult(target);

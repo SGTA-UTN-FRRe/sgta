@@ -10,13 +10,14 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 
 1. Page header below Horas, with a breadcrumb back to `Horas`.
 2. Filters: `Buscar` (`Buscar tutor, categoría o nota`), `Período`, `Tutor`, `Categoría`, `Dirección`, `Origen`, and `Estado`, the result count, and `Limpiar filtros` while a search or filter other than the period is active. The result count is the number of movements that match on the server, not the loaded rows. In Compact, every filter except `Buscar` moves into the shared `Filtros` sheet.
-3. Movement list, newest first: Tutor, date, and career; signed duration and direction; category and origin (`Carga manual` or the activity kind, with the activity date, duration, and recording Admin when present); note (`Sin nota` when absent); period (`Período actual`, or the cycle name with its status) and the Admin actor under the column `Período y actor`; and a reversal status badge (`Confirmado`, `Revertido`, or `Reversión`) with the relationship.
+3. Movement list, newest first: Tutor, date, and career; signed duration and direction; category and origin (`Carga manual`, `Reinicio de créditos`, or the activity kind, with the activity date, duration, and recording Admin when present); note (`Sin nota` when absent); period (`Período actual`, or the cycle name with its status) and the Admin actor under the column `Período y actor`; and a reversal status badge (`Confirmado`, `Revertido`, or `Reversión`) with the relationship.
 4. Below the list, `Se muestran <n> de <total> movimientos.` and, while older movements remain, `Cargar más movimientos`.
 
 Filters:
 
 - `Período` offers `Período actual` first, then each closed cycle as `<nombre> (Cerrado)`. The active period covers movements without a cycle and movements of a cycle that is still open; a closed period shows only that cycle's movements.
 - `Período`, `Tutor`, and `Categoría` are kept in the URL as `cycleId` (only for a closed period), `tutorId`, and `categoryId`; search, `Dirección`, `Origen`, and `Estado` apply only to the current visit.
+- `Origen` offers `Carga manual`, `Reinicio de créditos`, and each activity kind. The reversal of a reset movement keeps the origin of its original.
 - Every filter runs on the server over the complete history of the selected period. The filters stay enabled and `Buscar` keeps the focus while results load; only a period change disables them. A new read discards the previous one.
 - `Tutor` and `Categoría` offer every Tutor and category with movements in the period, regardless of the other filters; a `tutorId` link to a Tutor without movements keeps the option `Tutor seleccionado`.
 - Search matches Tutor name, career, category, note, and Admin actor, ignoring case and accents, with at most 100 characters. The period and the origin have their own filter.
@@ -70,6 +71,7 @@ Original and reversal rows stay visibly linked in every responsive layout: the o
 ## Reversal
 
 - `Revertir movimiento` is available only for a confirmed movement outside a closed cycle. Movements of a closed period stay readable, offer no reversal, and read `El período está cerrado; este movimiento permanece disponible sólo para consulta.`
+- A credit that a credit reset already offset cannot be reversed while the reset movement stands: the confirmation shows `No se registró la reversión.` with `Este crédito ya se compensó en un reinicio. Revertir primero el movimiento de reinicio.` Reversing the reset movement restores the credit.
 - The confirmation is a named modal titled `Revertir movimiento` with `Se agregará un movimiento opuesto y el original permanecerá visible como revertido.` It summarizes `Tutor`, `Movimiento` (date and category), `Saldo que compensa`, and `Origen`, and states `El saldo de horas se actualizará con la reversión. El movimiento original seguirá en el historial.`
 - While the reversal is submitting, confirmation and dismissal are disabled and other reversal actions cannot start.
 - Already reversed rows and reversal rows expose their relationship but offer no second reversal and no edit or delete control.

@@ -52,10 +52,12 @@ import {
   parseHourId,
   parseHourMovementHistoryInput,
   parseRecordBulkHourMovementInput,
+  parseResetHourCreditsInput,
   parseUpdateHourCategoryInput,
   normalizeHourCategoryName,
   type ParsedHourMovementHistoryInput,
   type ParsedRecordBulkHourMovementInput,
+  type ParsedResetHourCreditsInput,
 } from "./hour-validation";
 
 const movementActor = alias(user, "hour_movement_actor");
@@ -79,6 +81,8 @@ export const HOUR_ERROR_CODES = {
   movementAlreadyReversed: "movement_already_reversed",
   reversalTargetInvalid: "reversal_target_invalid",
   operationConflict: "operation_conflict",
+  balancesChanged: "balances_changed",
+  creditAlreadyReset: "credit_already_reset",
 } as const;
 
 export type HourServiceErrorCode =
@@ -196,6 +200,8 @@ export type SafeHourMovement = {
     displayName: string;
   };
   origin: SafeHourActivityOrigin | null;
+  /** The movement, or the one it reverses, was created by a credit reset. */
+  isCreditReset: boolean;
   reversalOfMovementId: string | null;
   reversalMovementId: string | null;
   reversalState: "CONFIRMED" | "REVERSED" | "REVERSAL";
@@ -223,6 +229,14 @@ export type SafeHourBulkMovementResult = {
 
 /** `replayed` is true when an earlier request already stored the same submission. */
 export type HourBulkMovementOutcome = SafeHourBulkMovementResult & { replayed: boolean };
+
+export type SafeHourCreditResetResult = {
+  resetTutors: number;
+  offsetMinutes: number;
+  movements: SafeHourMovement[];
+};
+
+export type HourCreditResetOutcome = SafeHourCreditResetResult & { replayed: boolean };
 
 export type SafeHourReversalResult = {
   original: SafeHourMovement;
@@ -285,6 +299,7 @@ type HourMovementRow = {
   activityActorId: string | null;
   activityActorName: string | null;
   activityCreatedAt: Date | null;
+  isCreditReset: boolean;
   reversalOfMovementId: string | null;
   actorId: string;
   actorName: string;
@@ -493,12 +508,15 @@ async function runQuery<T>(operation: () => Promise<T>) {
 }
 
 /**
- * Every hour write waits here for the ledger. Creations and reversals share the lock, so
- * they do not block each other, and take it before any other row lock.
+ * Every hour write waits here for the ledger, before any other row lock. Creations and
+ * reversals share the lock, so they do not block each other; a credit reset takes it alone,
+ * so no balance changes between its check and its writes.
  */
-async function lockHourLedger(db: MutationDatabase) {
+async function lockHourLedger(db: MutationDatabase, mode: "shared" | "exclusive") {
   await db.execute(
-    sql`select pg_advisory_xact_lock_shared(hashtext('sgta.hour-ledger'))`,
+    mode === "shared"
+      ? sql`select pg_advisory_xact_lock_shared(hashtext('sgta.hour-ledger'))`
+      : sql`select pg_advisory_xact_lock(hashtext('sgta.hour-ledger'))`,
   );
 }
 
@@ -718,6 +736,14 @@ async function requireEligibleTutors(
   });
 }
 
+// A reversal has no operation of its own, so it is classified through its original.
+const isCreditResetSql = sql<boolean>`exists (
+  select 1 from "hour_movement" as "reset_movement"
+  inner join "hour_operation" as "reset_operation" on "reset_operation"."id" = "reset_movement"."operation_id"
+  where "reset_movement"."id" = coalesce(${hourMovement.reversalOfMovementId}, ${hourMovement.id})
+    and "reset_operation"."kind" = 'CREDIT_RESET'
+)`;
+
 async function getMovementRows(
   db: SelectDatabase,
   conditions: SQL[],
@@ -751,6 +777,7 @@ async function getMovementRows(
       activityActorId: activityActor.id,
       activityActorName: activityActor.name,
       activityCreatedAt: activity.createdAt,
+      isCreditReset: isCreditResetSql,
       reversalOfMovementId: hourMovement.reversalOfMovementId,
       actorId: movementActor.id,
       actorName: movementActor.name,
@@ -788,12 +815,13 @@ function movementSearchCondition(search: string) {
   return sql`${normalizedSearchSql(searchable)} like ${normalizedSearchSql(sql`${pattern}::text`)} escape '\\'`;
 }
 
+const isReversedSql = sql`exists (select 1 from "hour_movement" as "reversed_by" where "reversed_by"."reversal_of_movement_id" = ${hourMovement.id})`;
+
 function movementFilterConditions(
   scope: HourPeriodScope,
   filters: ParsedHourMovementHistoryInput,
 ): SQL[] {
   const conditions: SQL[] = [movementScopeCondition(scope)];
-  const isReversed = sql`exists (select 1 from "hour_movement" as "reversed_by" where "reversed_by"."reversal_of_movement_id" = ${hourMovement.id})`;
 
   if (filters.tutorId !== undefined) {
     conditions.push(eq(hourMovement.tutorId, filters.tutorId));
@@ -807,12 +835,12 @@ function movementFilterConditions(
     conditions.push(eq(hourMovement.direction, filters.direction));
   }
 
-  if (filters.source !== undefined) {
-    conditions.push(
-      filters.source === "MANUAL"
-        ? isNull(hourMovement.activityId)
-        : eq(activity.kind, filters.source),
-    );
+  if (filters.source === "MANUAL") {
+    conditions.push(isNull(hourMovement.activityId), sql`not ${isCreditResetSql}`);
+  } else if (filters.source === "CREDIT_RESET") {
+    conditions.push(isCreditResetSql);
+  } else if (filters.source !== undefined) {
+    conditions.push(eq(activity.kind, filters.source));
   }
 
   if (filters.reversal === "REVERSAL") {
@@ -820,7 +848,7 @@ function movementFilterConditions(
   } else if (filters.reversal !== undefined) {
     conditions.push(
       isNull(hourMovement.reversalOfMovementId),
-      filters.reversal === "REVERSED" ? isReversed : sql`not ${isReversed}`,
+      filters.reversal === "REVERSED" ? isReversedSql : sql`not ${isReversedSql}`,
     );
   }
 
@@ -948,6 +976,7 @@ function toSafeMovement(
       displayName: row.actorName,
     },
     origin: toSafeActivityOrigin(row),
+    isCreditReset: row.isCreditReset,
     reversalOfMovementId: row.reversalOfMovementId,
     reversalMovementId,
     reversalState,
@@ -1457,7 +1486,7 @@ export async function recordHourMovementInTransaction(
   }
 
   const actor = await requireActor(db, actorId);
-  await lockHourLedger(db);
+  await lockHourLedger(db, "shared");
   const operation = await claimHourOperation(db, {
     actorId: actor.id,
     kind: "MOVEMENT",
@@ -1555,6 +1584,156 @@ export async function recordBulkHourMovement(
   );
 }
 
+async function resetHourCreditsInTransaction(
+  db: HourMutationDatabase,
+  parsed: ParsedResetHourCreditsInput,
+  context: HourMutationContext,
+): Promise<HourCreditResetOutcome> {
+  const actor = await requireActor(db, context.actorId);
+  await lockHourLedger(db, "exclusive");
+  const operation = await claimHourOperation(db, {
+    actorId: actor.id,
+    kind: "CREDIT_RESET",
+    clientKey: parsed.operationId,
+    fingerprint: fingerprintInput({
+      categoryId: parsed.categoryId,
+      movementDate: parsed.movementDate,
+      note: parsed.note,
+      expectedBalances: parsed.expectedBalances
+        .map(({ tutorId, minutes }) => [tutorId, minutes] as const)
+        .sort(([left], [right]) => (left < right ? -1 : 1)),
+    }),
+  });
+
+  if (!operation.replayed) {
+    const category = await requireActiveCategory(db, parsed.categoryId);
+    const credits = (
+      await listHourBalancesInternal(db, { kind: "active" }, { activeOnly: true })
+    ).filter((balance) => balance.signedBalanceMinutes > 0);
+    const expected = new Map(
+      parsed.expectedBalances.map(({ tutorId, minutes }) => [tutorId, minutes]),
+    );
+
+    if (
+      credits.length !== expected.size ||
+      credits.some((credit) => expected.get(credit.tutor.id) !== credit.signedBalanceMinutes)
+    ) {
+      throw new HourServiceError(
+        HOUR_ERROR_CODES.balancesChanged,
+        "The positive balances differ from the confirmed ones.",
+      );
+    }
+
+    const createdMovements = await db
+      .insert(hourMovement)
+      .values(
+        credits.map((credit) => ({
+          cycleId: null,
+          tutorId: credit.tutor.id,
+          categoryId: category.id,
+          direction: "DEBIT" as const,
+          durationMinutes: credit.signedBalanceMinutes,
+          movementDate: parsed.movementDate,
+          note: parsed.note,
+          operationId: operation.id,
+          actorId: actor.id,
+          createdAt: ledgerWriteTime,
+        })),
+      )
+      .returning({
+        id: hourMovement.id,
+        tutorId: hourMovement.tutorId,
+        durationMinutes: hourMovement.durationMinutes,
+      });
+
+    for (const movement of createdMovements) {
+      await recordMovementAudit(db, movement.id, {
+        actorId: actor.id,
+        requestId: context.requestId,
+        ipAddress: context.ipAddress,
+        cycleId: null,
+        tutorId: movement.tutorId,
+        categoryId: category.id,
+        direction: "DEBIT",
+        durationMinutes: movement.durationMinutes,
+        movementDate: parsed.movementDate,
+        activityId: null,
+        reversalOfMovementId: null,
+      });
+    }
+
+    await recordAuditEvent(db, {
+      actorId: actor.id,
+      action: "hour_credit_reset.created",
+      entityType: "hour_operation",
+      entityId: operation.id,
+      metadata: {
+        tutorCount: createdMovements.length,
+        offsetMinutes: sumDurations(createdMovements),
+        categoryId: category.id,
+        movementDate: parsed.movementDate,
+      },
+      requestId: context.requestId ?? null,
+      ipAddress: context.ipAddress ?? null,
+    });
+  }
+
+  const movements = await getOperationMovements(db, operation.id);
+
+  return {
+    resetTutors: movements.length,
+    offsetMinutes: sumDurations(movements),
+    movements,
+    replayed: operation.replayed,
+  };
+}
+
+function sumDurations(movements: Array<{ durationMinutes: number }>) {
+  return movements.reduce((total, movement) => total + movement.durationMinutes, 0);
+}
+
+/** Offsets every positive balance of the active period, only if they are the confirmed ones. */
+export async function resetHourCredits(
+  db: Database,
+  input: unknown,
+  context: HourMutationContext = {},
+): Promise<HourCreditResetOutcome> {
+  const parsed = parseServiceInput(parseResetHourCreditsInput, input);
+
+  return runMutation(db, (transaction) =>
+    resetHourCreditsInTransaction(transaction, parsed, context),
+  );
+}
+
+/** Reversing a credit that a reset already offset would turn the balance into a debt. */
+async function requireCreditNotReset(
+  db: SelectDatabase,
+  original: { id: string; tutorId: string },
+) {
+  const [reset] = await db
+    .select({ id: hourMovement.id })
+    .from(hourMovement)
+    .innerJoin(hourOperation, eq(hourMovement.operationId, hourOperation.id))
+    .where(
+      and(
+        eq(hourMovement.tutorId, original.tutorId),
+        eq(hourOperation.kind, "CREDIT_RESET"),
+        // Compared in PostgreSQL because a JavaScript date loses the microseconds.
+        sql`${hourMovement.createdAt} >= (select "created_at" from "hour_movement" where "id" = ${original.id})`,
+        sql`not ${isReversedSql}`,
+      ),
+    )
+    .limit(1);
+
+  if (reset !== undefined) {
+    throw new HourServiceError(
+      HOUR_ERROR_CODES.creditAlreadyReset,
+      "The credit was already offset by a credit reset.",
+      { details: { movementId: original.id, resetMovementId: reset.id } },
+    );
+  }
+}
+
 export async function reverseHourMovementInTransaction(
   db: HourMutationDatabase,
   parsedMovementId: string,
@@ -1570,7 +1749,7 @@ export async function reverseHourMovementInTransaction(
   }
 
   const actor = await requireActor(db, actorId);
-  await lockHourLedger(db);
+  await lockHourLedger(db, "shared");
   const [original] = await db
     .select({
       id: hourMovement.id,
@@ -1636,6 +1815,10 @@ export async function reverseHourMovementInTransaction(
         },
       },
     );
+  }
+
+  if (original.direction === "CREDIT") {
+    await requireCreditNotReset(db, original);
   }
 
   const oppositeDirection: HourMovementDirection =

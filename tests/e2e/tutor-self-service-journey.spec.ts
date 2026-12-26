@@ -217,7 +217,10 @@ test.describe("authenticated Tutor self-service", () => {
           .filter({ visible: true }),
       ).toBeVisible();
       await expect(
-        movementHistory.getByText("+30 min", { exact: true }),
+        movementHistory
+          .locator("tr, li")
+          .filter({ hasText: "Seeded meeting movement.", visible: true })
+          .getByText("+30 min", { exact: true }),
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: /registrar|editar|revertir|eliminar/i }),

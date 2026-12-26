@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent, type RefObject } from "react";
+import type { FormEvent, RefObject } from "react";
 import { Check, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,12 +11,13 @@ import { SystemState } from "@/shared/components/system-state";
 import { formatDuration } from "@/shared/format-duration";
 import { BulkTutorSelector } from "./bulk-tutor-selector";
 import type { HoursScreenData } from "./hours-screen-types";
-import { directionLabels, durationDraft, formatDate, formatTutorCount, parseDurationMinutes, quickDurations, type DurationChoice, type MovementDirection, type MovementDraft, type MovementFailure } from "./hours-screen-utils";
+import { directionLabels, durationDraft, formatDate, formatTutorCount, parseDurationMinutes, quickDurations, type DurationChoice, type MovementDirection, type MovementDraft, type SubmissionFailure } from "./hours-screen-utils";
+import { SubmissionFailureMessage } from "./submission-failure";
 
 export function MovementDialog({ data, draft, failure, onChange, onClose, onSubmit, open, submitting, returnFocusRef }: {
   data: HoursScreenData;
   draft: MovementDraft;
-  failure: MovementFailure | null;
+  failure: SubmissionFailure | null;
   onChange: (change: Partial<MovementDraft>) => void;
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -25,17 +26,6 @@ export function MovementDialog({ data, draft, failure, onChange, onClose, onSubm
   returnFocusRef: RefObject<HTMLElement | null>;
 }) {
   const { categoryId, date, direction, durationChoice, hours, minutes, note, tutorIds } = draft;
-  const errorRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const summary = errorRef.current;
-    const region = summary?.parentElement;
-    if (!failure || !summary || !region) return;
-    const summaryBounds = summary.getBoundingClientRect();
-    const regionBounds = region.getBoundingClientRect();
-    if (summaryBounds.top < regionBounds.top || summaryBounds.bottom > regionBounds.bottom) {
-      summary.focus();
-    }
-  }, [failure]);
   const selectedCategory = data.categories.find((entry) => entry.id === categoryId);
   const durationTotal = parseDurationMinutes(hours, minutes);
   const canSubmit = Boolean(categoryId && date && tutorIds.length > 0 && durationTotal > 0);
@@ -50,9 +40,7 @@ export function MovementDialog({ data, draft, failure, onChange, onClose, onSubm
         </DialogHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
           <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 pb-6">
-            {failure && <div ref={errorRef} tabIndex={-1}>
-              <SystemState variant="error" title={failure.title} description={failure.description} />
-            </div>}
+            <SubmissionFailureMessage failure={failure} />
             <FormField id="movement-direction" label="Dirección">
               <RadioGroup aria-labelledby="movement-direction-label" className="grid-cols-2" value={direction}
                 disabled={submitting} onValueChange={(value) => onChange({ direction: value as MovementDirection })}>
