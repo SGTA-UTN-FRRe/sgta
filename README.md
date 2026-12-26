@@ -12,8 +12,8 @@ reference catalogs, schedules, and hour movements. Tutors get a protected,
 read-only view of their own summary, schedule, and hours. Formal scholarship
 certification and full production operations are not part of the current runtime.
 
-**Status:** development is focused on the first calendar workflow: preparing,
-changing, and sharing one week of schedules on the simplified core workspace. See
+**Status:** development is focused on completing the core workflows: hour adjustments,
+calendars, tutors, catalogs, and access. See
 [Functional status](docs/PROJECT.md#functional-status) for what works today and the
 [Development roadmap](docs/DEVELOPMENT-ROADMAP.md#current-focus) for the current focus.
 

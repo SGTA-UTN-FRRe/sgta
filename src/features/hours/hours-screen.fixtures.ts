@@ -1,3 +1,4 @@
+import type { SafeHourMovement, SafeHourMovementPage } from "./hour-service";
 import type { HoursScreenData, HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 
 /** A historical period whose movements stay consultable but not reversible. */
@@ -152,29 +153,50 @@ export const hoursScreenData = {
     {
       tutor: tutorMarina,
       signedBalanceMinutes: 150,
-      state: "current" as const,
+      state: "inFavor" as const,
+      categoryIds: [categoryMeeting.id, categoryGuard.id],
     },
     {
       tutor: tutorTomas,
       signedBalanceMinutes: -90,
       state: "owes" as const,
+      categoryIds: [categoryGuard.id],
     },
     {
       tutor: tutorLucia,
       signedBalanceMinutes: 45,
-      state: "current" as const,
+      state: "inFavor" as const,
+      categoryIds: [categoryExtraordinary.id],
     },
   ],
   eligibleTutors: [tutorMarina, tutorTomas, tutorLucia],
   categories: [categoryMeeting, categoryGuard, categoryExtraordinary, categoryRecovery],
-  history: [
-    movementMarinaMeeting,
-    movementMarinaGuard,
-    movementMarinaGuardReversal,
-    movementTomasGuard,
-    movementLuciaExtraordinary,
-  ],
 } satisfies HoursScreenData;
+
+/** Newest first, as the server returns them. */
+export const hourMovements: SafeHourMovement[] = [
+  movementMarinaGuardReversal,
+  movementMarinaMeeting,
+  movementTomasGuard,
+  movementLuciaExtraordinary,
+  movementMarinaGuard,
+];
+
+export function movementPage(
+  movements: SafeHourMovement[] = hourMovements,
+  overrides: Partial<SafeHourMovementPage> = {},
+): SafeHourMovementPage {
+  return {
+    movements,
+    total: movements.length,
+    nextCursor: null,
+    filterOptions: {
+      tutors: hoursScreenData.eligibleTutors.map(({ id, formalName }) => ({ id, formalName })),
+      categories: hoursScreenData.categories.map(({ id, name }) => ({ id, name })),
+    },
+    ...overrides,
+  };
+}
 
 export const hoursStateFixtures = [
   {

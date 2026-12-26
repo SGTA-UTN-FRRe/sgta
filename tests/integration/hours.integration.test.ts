@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getAdminHours } from "@/app/api/admin/hours/route";
@@ -358,12 +358,12 @@ describe("hours integration", () => {
         expect.objectContaining({
           tutor: expect.objectContaining({ id: domainTutors[0]!.id }),
           signedBalanceMinutes: 50,
-          state: "current",
+          state: "inFavor",
         }),
         expect.objectContaining({
           tutor: expect.objectContaining({ id: domainTutors[1]!.id }),
           signedBalanceMinutes: 135,
-          state: "current",
+          state: "inFavor",
         }),
       ]),
     );
@@ -374,7 +374,7 @@ describe("hours integration", () => {
       { status: "INACTIVE" },
       { actorId: admin.id, requestId: "category-inactive" },
     );
-    const history = await listHourMovements(database, { limit: 20 });
+    const { movements: history } = await listHourMovements(database, { limit: 20 });
     const meetingHistory = history.filter(
       (movement) => movement.category.id === meetingCategory.id,
     );
@@ -701,7 +701,12 @@ describe("hours integration", () => {
     const cycleFreeMovementId = recorded.movements[0]!.id;
     expect(recorded.movements[0]).toMatchObject({ cycle: null, signedDurationMinutes: -10 });
 
-    const activeHistory = await listHourMovements(database, {});
+    const { movements: activeHistory, filterOptions, total } = await listHourMovements(database, {});
+    expect(total).toBe(2);
+    expect(filterOptions).toEqual({
+      tutors: [{ id: periodTutor!.id, formalName: "Lamarr, Hedy" }],
+      categories: [{ id: category.id, name: "Period adjustment" }],
+    });
     expect(activeHistory.map((movement) => movement.id).sort()).toEqual(
       [openMovementId, cycleFreeMovementId].sort(),
     );
@@ -716,12 +721,12 @@ describe("hours integration", () => {
       balances: [expect.objectContaining({ signedBalanceMinutes: 20 })],
     });
 
-    await expect(listHourMovements(database, { cycleId: closedCycleId })).resolves.toEqual([
-      expect.objectContaining({
-        id: closedMovementId,
-        cycle: expect.objectContaining({ id: closedCycleId, status: "CLOSED" }),
-      }),
-    ]);
+    await expect(listHourMovements(database, { cycleId: closedCycleId })).resolves.toMatchObject({
+      movements: [{ id: closedMovementId, cycle: { id: closedCycleId, status: "CLOSED" } }],
+      total: 1,
+      nextCursor: null,
+      filterOptions: { tutors: [{ id: periodTutor!.id }], categories: [{ id: category.id }] },
+    });
     await expect(
       listHourBalances(database, { kind: "cycle", cycleId: closedCycleId }),
     ).resolves.toEqual([expect.objectContaining({ signedBalanceMinutes: 120 })]);
@@ -745,24 +750,132 @@ describe("hours integration", () => {
       .set({ status: "CLOSED", updatedAt: new Date() })
       .where(eq(administrativeCycle.id, openCycleId));
 
-    await expect(listHourMovements(database, {})).resolves.toEqual(
-      expect.not.arrayContaining([expect.objectContaining({ id: openMovementId })]),
-    );
-    await expect(listHourMovements(database, {})).resolves.toHaveLength(2);
+    const afterClosing = await listHourMovements(database, {});
+    expect(afterClosing.movements.map(({ id }) => id)).not.toContain(openMovementId);
+    expect(afterClosing).toMatchObject({ movements: { length: 2 }, total: 2 });
     await expect(listHourBalances(database, { kind: "active" })).resolves.toEqual([
-      expect.objectContaining({ signedBalanceMinutes: 0, state: "current" }),
+      expect.objectContaining({ signedBalanceMinutes: 0, state: "settled" }),
     ]);
-    await expect(listHourMovements(database, { cycleId: openCycleId })).resolves.toEqual([
-      expect.objectContaining({
-        id: openMovementId,
-        cycle: expect.objectContaining({ status: "CLOSED" }),
-      }),
-    ]);
+    await expect(listHourMovements(database, { cycleId: openCycleId })).resolves.toMatchObject({
+      movements: [{ id: openMovementId, cycle: { status: "CLOSED" } }],
+      total: 1,
+    });
     await expect(
       reverseHourMovement(database, openMovementId, context),
     ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotOpen });
     await expect(
       listHourMovements(database, { cycleId: "99999999-9999-4999-8999-999999999999" }),
     ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.cycleNotFound });
+  });
+
+  it("pages and filters a history longer than one request without losing or repeating a movement", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const context = { actorId: admin.id };
+    const [createdCareer] = await database
+      .insert(career)
+      .values({ name: "Ingeniería Química", normalizedName: "ingeniería química" })
+      .returning({ id: career.id });
+    const [mainTutor, oldTutor] = await database
+      .insert(tutor)
+      .values([
+        { firstName: "Ada", lastName: "Lovelace", primaryCareerId: createdCareer!.id },
+        { firstName: "César", lastName: "Milstein", primaryCareerId: createdCareer!.id },
+      ])
+      .returning({ id: tutor.id });
+    const common = await createHourCategory(database, { name: "Common" }, context);
+    const rare = await createHourCategory(database, { name: "Rare" }, context);
+    const [workshop] = await database
+      .insert(activity)
+      .values({ kind: "WORKSHOP", activityDate: "2027-01-01", durationMinutes: 15, actorId: admin.id })
+      .returning({ id: activity.id });
+    const base = {
+      tutorId: mainTutor!.id, categoryId: common.id, direction: "CREDIT" as const,
+      durationMinutes: 30, movementDate: "2027-01-02", actorId: admin.id,
+    };
+    // The oldest movement is the only one that matches each distinguishing filter.
+    await database.insert(hourMovement).values([
+      {
+        ...base, tutorId: oldTutor!.id, categoryId: rare.id, direction: "DEBIT", activityId: workshop!.id,
+        durationMinutes: 15, note: "50%_off", createdAt: new Date("2026-01-01T00:00:00.000Z"),
+      },
+      // Pairs share the millisecond that the ISO value keeps but differ in microseconds.
+      ...Array.from({ length: 229 }, (_, index) => ({
+        ...base,
+        note: `Movement ${index}`,
+        createdAt: sql`timestamptz '2026-01-02 00:00:00.000100+00' + make_interval(secs => ${Math.floor(index / 4)}::int, mins => 0) + ${(index % 4) * 200} * interval '1 microsecond'`,
+      })),
+    ]);
+    // Movements recorded together share their exact time.
+    await database.execute(sql`update "hour_movement" set "created_at" = date_trunc('second', "created_at") where "note" like 'Movement 1%'`);
+
+    const readAll = async (filters: Record<string, unknown>, betweenPages?: () => Promise<unknown>) => {
+      const ids: string[] = [];
+      let cursor: string | null = null;
+      let total = 0;
+      do {
+        const page: Awaited<ReturnType<typeof listHourMovements>> = await listHourMovements(database, {
+          ...filters, ...(cursor === null ? {} : { cursor }),
+        });
+        ids.push(...page.movements.map(({ id }) => id));
+        total = page.total;
+        cursor = page.nextCursor;
+        await betweenPages?.();
+        betweenPages = undefined;
+      } while (cursor !== null);
+      return { ids, total };
+    };
+
+    const stored = await database
+      .select({ id: hourMovement.id })
+      .from(hourMovement)
+      .orderBy(desc(hourMovement.createdAt), desc(hourMovement.id));
+    const storedIds = stored.map(({ id }) => id);
+    expect(storedIds).toHaveLength(230);
+    await expect(readAll({})).resolves.toEqual({ ids: storedIds, total: 230 });
+    // An exact multiple of the page size ends without an empty page.
+    await expect(readAll({ limit: 115 })).resolves.toEqual({ ids: storedIds, total: 230 });
+
+    const oldest = storedIds.at(-1)!;
+    for (const filters of [
+      { tutorId: oldTutor!.id }, { categoryId: rare.id }, { direction: "DEBIT" }, { source: "WORKSHOP" },
+      { search: "cesar" }, { search: "MILSTEIN, CÉS" }, { search: "rare" }, { search: "50%_" }, { search: "%_" },
+    ]) {
+      await expect(listHourMovements(database, filters), JSON.stringify(filters)).resolves.toMatchObject({
+        movements: [{ id: oldest }], total: 1, nextCursor: null,
+        filterOptions: { tutors: { length: 2 }, categories: { length: 2 } },
+      });
+    }
+    await expect(listHourMovements(database, { search: "\\" })).resolves.toMatchObject({ total: 0 });
+    await expect(listHourMovements(database, { search: "quimica" })).resolves.toMatchObject({ total: 230 });
+    await expect(listHourMovements(database, { search: "INTEGRATION ADMIN" })).resolves.toMatchObject({ total: 230 });
+    await expect(listHourMovements(database, { source: "MANUAL" })).resolves.toMatchObject({ total: 229 });
+
+    const reversed = await reverseHourMovement(database, oldest, context);
+    await expect(listHourMovements(database, { reversal: "REVERSED" })).resolves.toMatchObject({
+      movements: [{ id: oldest }], total: 1,
+    });
+    await expect(listHourMovements(database, { reversal: "REVERSAL" })).resolves.toMatchObject({
+      movements: [{ id: reversed.reversal.id }], total: 1,
+    });
+
+    // Between two pages someone reverses a loaded row and records a new movement.
+    const confirmedIds = storedIds.filter((id) => id !== oldest);
+    const changed = await readAll({ reversal: "CONFIRMED" }, async () => {
+      await reverseHourMovement(database, confirmedIds[3]!, context);
+      await recordBulkHourMovement(database, {
+        tutorIds: [mainTutor!.id], categoryId: common.id, direction: "CREDIT",
+        duration: 30, movementDate: "2027-01-03",
+      }, context);
+    });
+    expect(changed).toEqual({ ids: confirmedIds, total: 229 });
+
+    await expect(
+      listHourMovements(database, { cursor: "99999999-9999-4999-8999-999999999999" }),
+    ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.movementNotFound });
+    const { balances } = await getHourWorkspace(database);
+    expect(balances.find((balance) => balance.tutor.id === oldTutor!.id)).toMatchObject({
+      signedBalanceMinutes: 0, state: "settled", categoryIds: [rare.id],
+    });
   });
 });

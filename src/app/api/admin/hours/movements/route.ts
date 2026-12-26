@@ -32,9 +32,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const movements = await listHourMovements(getDatabase(), parsedQuery.data);
-
-    return hourJsonResponse({ movements });
+    return hourJsonResponse(await listHourMovements(getDatabase(), parsedQuery.data));
   } catch (error) {
     return hourErrorResponse(error);
   }

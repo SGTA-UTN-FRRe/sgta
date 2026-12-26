@@ -42,6 +42,7 @@ export function BalanceList({
           {
             id: "status",
             header: "Estado",
+            compactClassName: "col-span-2",
             cell: (balance) => <BalanceStatusBadge balance={balance} />,
           },
         ]}

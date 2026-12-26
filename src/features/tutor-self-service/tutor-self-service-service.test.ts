@@ -268,7 +268,7 @@ describe("Tutor self-service read models", () => {
         { direction: "CREDIT", durationMinutes: 120 },
         { direction: "DEBIT", durationMinutes: 45 },
       ]),
-    ).toEqual({ signedBalanceMinutes: 75, state: "current" });
+    ).toEqual({ signedBalanceMinutes: 75, state: "inFavor" });
 
     const movement = toSafeTutorMovement(
       {

@@ -1,4 +1,4 @@
-/** Formats minute-based durations; signs are reserved for movement values. */
+/** Formats minute-based durations; `signed` is for movements and hour balances, and zero never shows a sign. */
 export function formatDuration(minutes: number, { signed = false }: { signed?: boolean } = {}) {
   const absolute = Math.abs(minutes);
   const hours = Math.floor(absolute / 60);

@@ -39,7 +39,6 @@ export const emptyHoursScreenData: HoursScreenData = {
   balances: [],
   eligibleTutors: [],
   categories: [],
-  history: [],
 };
 
 export const categoriesRequiredStateDetail: HoursStateDetail = {
@@ -202,28 +201,23 @@ export function applyMovementsToBalances(
   balances: SafeHourBalance[],
   movements: SafeHourMovement[],
 ) {
-  const deltaByTutor = new Map<string, number>();
-
-  for (const movement of movements) {
-    deltaByTutor.set(
-      movement.tutor.id,
-      (deltaByTutor.get(movement.tutor.id) ?? 0) + movement.signedDurationMinutes,
-    );
-  }
-
   return balances.map((balance) => {
-    const delta = deltaByTutor.get(balance.tutor.id) ?? 0;
+    const own = movements.filter((movement) => movement.tutor.id === balance.tutor.id);
 
-    if (delta === 0) {
+    if (own.length === 0) {
       return balance;
     }
 
-    const signedBalanceMinutes = balance.signedBalanceMinutes + delta;
+    const signedBalanceMinutes = own.reduce(
+      (total, movement) => total + movement.signedDurationMinutes,
+      balance.signedBalanceMinutes,
+    );
 
     return {
       ...balance,
       signedBalanceMinutes,
       state: deriveHourBalanceState(signedBalanceMinutes),
+      categoryIds: [...new Set([...balance.categoryIds, ...own.map((movement) => movement.category.id)])],
     };
   });
 }
@@ -237,7 +231,6 @@ function normalizeSearchValue(value: string) {
 
 export function filterBalances(
   balances: SafeHourBalance[],
-  history: SafeHourMovement[],
   { category, search, status }: { category: string; search: string; status: BalanceFilter },
 ) {
   const normalizedSearch = normalizeSearchValue(search.trim());
@@ -248,46 +241,8 @@ export function filterBalances(
     );
     const matchesSearch = !normalizedSearch || searchText.includes(normalizedSearch);
     const matchesStatus = status === "all" || balance.state === status;
-    const matchesCategory =
-      !category ||
-      history.some(
-        (entry) => entry.tutor.id === balance.tutor.id && entry.category.id === category,
-      );
+    const matchesCategory = !category || balance.categoryIds.includes(category);
 
     return matchesSearch && matchesStatus && matchesCategory;
   });
-}
-
-export function sortMovements(movements: SafeHourMovement[]) {
-  return [...movements].sort((left, right) => {
-    const dateOrder = right.movementDate.localeCompare(left.movementDate);
-
-    return dateOrder === 0
-      ? right.createdAt.localeCompare(left.createdAt)
-      : dateOrder;
-  });
-}
-
-export function historyByTutor(movements: SafeHourMovement[]) {
-  return movements.reduce<Record<string, SafeHourMovement[]>>((result, movement) => {
-    const tutorMovements = result[movement.tutor.id] ?? [];
-    result[movement.tutor.id] = sortMovements([...tutorMovements, movement]);
-    return result;
-  }, {});
-}
-
-export function mergeHistory(
-  current: Record<string, SafeHourMovement[]>,
-  next: SafeHourMovement[],
-) {
-  const merged = { ...current };
-
-  for (const movement of next) {
-    const tutorMovements = merged[movement.tutor.id] ?? [];
-    merged[movement.tutor.id] = sortMovements(
-      [...tutorMovements.filter((entry) => entry.id !== movement.id), movement],
-    );
-  }
-
-  return merged;
 }

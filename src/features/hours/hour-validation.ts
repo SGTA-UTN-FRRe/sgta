@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  HISTORY_PAGE_SIZE,
+  MAX_HISTORY_PAGE_SIZE,
+  MAX_HISTORY_SEARCH_LENGTH,
+} from "./hour-history-limits";
+
 const MAX_CATEGORY_NAME_LENGTH = 200;
 const MAX_NOTE_LENGTH = 2_000;
 const MAX_TUTORS_PER_MOVEMENT = 100;
@@ -42,6 +48,8 @@ export const hourActivityKindSchema = z.enum([
 ]);
 
 export const hourMovementDirectionSchema = z.enum(["CREDIT", "DEBIT"]);
+export const hourMovementSourceSchema = z.enum(["MANUAL", ...hourActivityKindSchema.options]);
+export const hourMovementReversalStateSchema = z.enum(["CONFIRMED", "REVERSED", "REVERSAL"]);
 export const hourMovementOperationSchema = z.enum(["MOVEMENT", "RECOVERY"]);
 export const hourCategoryStatusSchema = z.enum(["ALL", "ACTIVE", "INACTIVE"]);
 export const hourRecordStatusSchema = z.enum(["ACTIVE", "INACTIVE"]);
@@ -200,8 +208,18 @@ export const hourMovementHistoryInputSchema = z
     cycleId: hourIdSchema.optional(),
     tutorId: hourIdSchema.optional(),
     categoryId: hourIdSchema.optional(),
-    offset: integerInput({ min: 0, max: 10_000 }).default(0),
-    limit: integerInput({ min: 1, max: 200 }).default(100),
+    direction: hourMovementDirectionSchema.optional(),
+    source: hourMovementSourceSchema.optional(),
+    reversal: hourMovementReversalStateSchema.optional(),
+    search: z
+      .string()
+      .trim()
+      .max(MAX_HISTORY_SEARCH_LENGTH)
+      .transform((value) => (value === "" ? undefined : value))
+      .optional(),
+    /** Last movement of the previous page. */
+    cursor: hourIdSchema.optional(),
+    limit: integerInput({ min: 1, max: MAX_HISTORY_PAGE_SIZE }).default(HISTORY_PAGE_SIZE),
   })
   .strict();
 

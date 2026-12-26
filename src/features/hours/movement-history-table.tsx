@@ -18,7 +18,7 @@ function MovementRelationship({ movement, visibleIds }: { movement: SafeHourMove
       {visibleIds.has(targetId) ? <>
         <a className="hidden min-h-6 items-center text-xs text-link underline underline-offset-4 md:inline-flex" href={`#movement-${targetId}-table`}>{label}</a>
         <a className="inline-flex min-h-11 items-center text-xs text-link underline underline-offset-4 md:hidden" href={`#movement-${targetId}`}>{label}</a>
-      </> : <p className="text-xs text-muted-foreground">El movimiento vinculado no aparece con los filtros actuales.</p>}
+      </> : <p className="text-xs text-muted-foreground">El movimiento vinculado no aparece con los filtros actuales o todavía no se cargó.</p>}
     </>;
   }
   return movement.cycle?.status === "CLOSED" ? <p className="text-xs text-muted-foreground">El período está cerrado; este movimiento permanece disponible sólo para consulta.</p> : null;

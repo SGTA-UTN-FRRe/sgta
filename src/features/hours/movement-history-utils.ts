@@ -3,11 +3,58 @@ import type { HoursStateDetail } from "./hours-screen-types";
 import type { MovementHistoryScreenState } from "./movement-history-screen";
 import type { StatusBadgeVariant } from "@/shared/components/status-badge";
 import { movementHistoryHref } from "./hour-navigation";
+import { HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE } from "./hour-history-limits";
 
 export type ActivityKind = NonNullable<SafeHourMovement["category"]["activityKind"]>;
 export type DirectionFilter = "ALL" | SafeHourMovement["direction"];
 export type SourceFilter = "ALL" | "MANUAL" | ActivityKind;
 export type ReversalFilter = "ALL" | SafeHourMovement["reversalState"];
+
+export interface HistoryFilterValues {
+  /** Selected closed cycle, or `""` for the active period. */
+  cycleId: string;
+  tutorId: string;
+  categoryId: string;
+  search: string;
+  direction: DirectionFilter;
+  source: SourceFilter;
+  reversal: ReversalFilter;
+}
+
+export const emptyHistoryFilters: HistoryFilterValues = {
+  cycleId: "",
+  tutorId: "",
+  categoryId: "",
+  search: "",
+  direction: "ALL",
+  source: "ALL",
+  reversal: "ALL",
+};
+
+/** The period is always applied, so it does not count as an active filter. */
+export function hasActiveHistoryFilters(filters: HistoryFilterValues) {
+  return Object.entries(filters).some(
+    ([name, value]) => name !== "cycleId" && value !== "" && value !== "ALL",
+  );
+}
+
+export function movementPageUrl(
+  filters: HistoryFilterValues,
+  { cursor, limit = HISTORY_PAGE_SIZE }: { cursor?: string; limit?: number } = {},
+) {
+  const query = new URLSearchParams({ limit: String(limit) });
+
+  for (const [name, value] of Object.entries({ ...filters, search: filters.search.trim(), cursor })) {
+    if (value && value !== "ALL") query.set(name, value);
+  }
+
+  return `/api/admin/hours/movements?${query.toString()}`;
+}
+
+/** A refresh reads the rows already loaded, within the limits of one request. */
+export function refreshLimit(loadedRows: number) {
+  return Math.min(Math.max(loadedRows, HISTORY_PAGE_SIZE), MAX_HISTORY_PAGE_SIZE);
+}
 
 export const directionLabels = {
   CREDIT: "Crédito",
@@ -154,25 +201,22 @@ export function formatClosedPeriodLabel(name: string) {
 
 export { activePeriodLabel };
 
-export function normalizeSearch(value: string) {
-  return value
-    .toLocaleLowerCase("es-AR")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+/** Adds later rows after the loaded ones and replaces those already loaded. */
+export function mergeMovements(loaded: SafeHourMovement[], next: SafeHourMovement[]) {
+  return [...new Map([...loaded, ...next].map((movement) => [movement.id, movement])).values()];
 }
 
-export function sortMovements(movements: SafeHourMovement[]) {
-  return [...movements].sort((left, right) => {
-    const createdOrder = right.createdAt.localeCompare(left.createdAt);
+/** Shows rows the current filters may exclude, at their place in the newest-first order. */
+export function insertLinkedMovements(loaded: SafeHourMovement[], linked: SafeHourMovement[]) {
+  const result = [...loaded];
 
-    return createdOrder === 0
-      ? right.id.localeCompare(left.id)
-      : createdOrder;
-  });
-}
+  for (const movement of linked) {
+    if (result.some((entry) => entry.id === movement.id)) continue;
+    const index = result.findIndex((entry) => entry.createdAt < movement.createdAt);
+    result.splice(index === -1 ? result.length : index, 0, movement);
+  }
 
-export function formatMovementCount(count: number) {
-  return `${count} ${count === 1 ? "movimiento" : "movimientos"}`;
+  return result;
 }
 
 export function getReversalVariant(

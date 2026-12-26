@@ -1,7 +1,6 @@
 import type {
   SafeHourBalance,
   SafeHourCategory,
-  SafeHourMovement,
   SafeHourTutor,
 } from "@/features/hours/hour-service";
 
@@ -35,5 +34,4 @@ export interface HoursScreenData {
   balances: SafeHourBalance[];
   eligibleTutors: SafeHourTutor[];
   categories: SafeHourCategory[];
-  history: SafeHourMovement[];
 }

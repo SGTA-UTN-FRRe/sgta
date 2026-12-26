@@ -4,7 +4,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 vi.mock("server-only", () => ({}));
 
 import { hourMovement } from "@/db/schema";
-import { hoursScreenData } from "@/features/hours/hours-screen.fixtures";
+import { hourMovements, hoursScreenData } from "@/features/hours/hours-screen.fixtures";
 import { applyMovementsToBalances } from "@/features/hours/hours-screen-utils";
 import { calculateTutorSelfServiceBalance } from "@/features/tutor-self-service/tutor-self-service-service";
 
@@ -26,9 +26,11 @@ describe("calculateSignedHourMinutes", () => {
 });
 
 describe("deriveHourBalanceState", () => {
-  it("treats zero and positive balances as current and negative balances as owes", () => {
-    expect(deriveHourBalanceState(60)).toBe("current");
-    expect(deriveHourBalanceState(0)).toBe("current");
+  it("names positive, zero, and negative balances", () => {
+    expect(deriveHourBalanceState(1)).toBe("inFavor");
+    expect(deriveHourBalanceState(60)).toBe("inFavor");
+    expect(deriveHourBalanceState(0)).toBe("settled");
+    expect(deriveHourBalanceState(-0)).toBe("settled");
     expect(deriveHourBalanceState(-1)).toBe("owes");
     expect(deriveHourBalanceState(-90)).toBe("owes");
   });
@@ -87,7 +89,7 @@ describe("signedHourMovementMinutesSql", () => {
 describe("shared hour balance consistency", () => {
   it("produces identical balances and states across shared helpers, hours UI utils, and tutor self-service", () => {
     const [baseBalance] = hoursScreenData.balances;
-    const [baseMovement] = hoursScreenData.history;
+    const [baseMovement] = hourMovements;
     if (baseBalance === undefined || baseMovement === undefined) {
       throw new Error("Expected populated hours fixture entries.");
     }
@@ -114,7 +116,7 @@ describe("shared hour balance consistency", () => {
           },
         ],
         expectedMinutes: 0,
-        expectedState: "current" as const,
+        expectedState: "settled" as const,
       },
       {
         name: "net negative balance owes hours",
@@ -140,7 +142,7 @@ describe("shared hour balance consistency", () => {
         expectedState: "owes" as const,
       },
       {
-        name: "net positive balance is current",
+        name: "net positive balance is in favor",
         movements: [
           {
             ...baseMovement,
@@ -160,7 +162,7 @@ describe("shared hour balance consistency", () => {
           },
         ],
         expectedMinutes: 75,
-        expectedState: "current" as const,
+        expectedState: "inFavor" as const,
       },
     ];
 

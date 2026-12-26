@@ -50,10 +50,6 @@ export function formatTimeRange(startMinutes: number, endMinutes: number) {
   return `${formatTime(startMinutes)} a ${formatTime(endMinutes)}`;
 }
 
-export function getBalanceLabel(state: "current" | "owes") {
-  return state === "current" ? "Al d\u00eda" : "Debe horas";
-}
-
 export function getMovementDirectionLabel(direction: "CREDIT" | "DEBIT") {
   return direction === "CREDIT" ? "Cr\u00e9dito" : "D\u00e9bito";
 }

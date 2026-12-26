@@ -19,9 +19,8 @@ describe("TutorHoursScreen", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Saldo actual" })).toBeInTheDocument();
     expect(screen.getByText("Saldo de horas y movimientos del período actual.")).toBeInTheDocument();
     expect(screen.queryByText(/ciclo/i)).not.toBeInTheDocument();
-    expect(screen.getByText("1 h")).toBeInTheDocument();
     expect(screen.getAllByText("+1 h")).not.toHaveLength(0);
-    expect(screen.getByText("Al día")).toBeInTheDocument();
+    expect(screen.getByText("A favor")).toBeInTheDocument();
     expect(screen.getAllByText("Reunión de equipo")).not.toHaveLength(0);
     expect(screen.getAllByText("Reunión de coordinación semanal.")).not.toHaveLength(0);
 

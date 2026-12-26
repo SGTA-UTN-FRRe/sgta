@@ -1,9 +1,9 @@
 "use client";
 
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { SafeHourCycle, SafeHourMovement, SafeHourReversalResult } from "./hour-service";
+import type { SafeHourCycle, SafeHourMovement, SafeHourMovementPage, SafeHourReversalResult } from "./hour-service";
 import type { HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 import { EmptyState } from "@/shared/components/empty-state";
 import { PageHeader } from "@/shared/components/page-header";
@@ -14,9 +14,9 @@ import { MovementHistoryTable } from "./movement-history-table";
 import { ReversalDialog } from "./movement-reversal-dialog";
 import { movementHistoryHref } from "./hour-navigation";
 import {
-  defaultStateDetails, formatMovementCount, formatOrigin, getErrorMessage,
-  formatMovementPeriod, normalizeSearch, requestJson, sortMovements,
-  type DirectionFilter, type ReversalFilter, type SourceFilter,
+  defaultStateDetails, emptyHistoryFilters, getErrorMessage, hasActiveHistoryFilters,
+  insertLinkedMovements, mergeMovements, movementPageUrl, refreshLimit, requestJson,
+  type HistoryFilterValues,
 } from "./movement-history-utils";
 
 export type MovementHistoryScreenState = HoursScreenState;
@@ -29,11 +29,15 @@ export interface MovementHistoryScreenProps {
   /** A closed cycle to open, or `null` for the active period. */
   initialCycleId: string | null;
   initialErrorMessage?: string;
-  initialMovements: SafeHourMovement[];
+  /** First page for the initial filters, or `null` when it could not be read. */
+  initialPage: SafeHourMovementPage | null;
   initialState?: MovementHistoryScreenState;
   initialStateDetail?: HoursStateDetail;
   initialTutorId?: string;
 }
+
+/** The read in progress. Starting another one discards it. */
+type HistoryRequest = "period" | "filters" | "more" | "refresh";
 
 export function MovementHistoryScreen({
   closedCycles,
@@ -41,170 +45,147 @@ export function MovementHistoryScreen({
   initialCategoryId,
   initialCycleId,
   initialErrorMessage,
-  initialMovements,
+  initialPage,
   initialState = "default",
   initialStateDetail,
   initialTutorId,
 }: MovementHistoryScreenProps) {
-  const [movements, setMovements] = useState<SafeHourMovement[]>(() =>
-    sortMovements(initialMovements),
-  );
-  const [selectedCycleId, setSelectedCycleId] = useState(initialCycleId ?? "");
-  const [selectedTutorId, setSelectedTutorId] = useState(initialTutorId ?? "");
-  const [selectedCategoryId, setSelectedCategoryId] = useState(
-    initialCategoryId ?? "",
-  );
-  const [search, setSearch] = useState("");
-  const [direction, setDirection] = useState<DirectionFilter>("ALL");
-  const [source, setSource] = useState<SourceFilter>("ALL");
-  const [reversal, setReversal] = useState<ReversalFilter>("ALL");
-  const [loading, setLoading] = useState(false);
-  const [requestError, setRequestError] = useState<string | null>(
-    initialErrorMessage ?? null,
-  );
+  const [page, setPage] = useState(initialPage);
+  const [filters, setFilters] = useState<HistoryFilterValues>({
+    ...emptyHistoryFilters,
+    cycleId: initialCycleId ?? "",
+    tutorId: initialTutorId ?? "",
+    categoryId: initialCategoryId ?? "",
+  });
+  /** Both rows of each new reversal, kept until the filters change even when they stop matching. */
+  const [linkedMovements, setLinkedMovements] = useState<SafeHourMovement[]>([]);
+  const [countKnown, setCountKnown] = useState(true);
+  const [request, setRequest] = useState<HistoryRequest | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [moreFailed, setMoreFailed] = useState(false);
   const [announcement, setAnnouncement] = useState<string | null>(null);
   const [mutationSuccess, setMutationSuccess] = useState(false);
   const [reversalTarget, setReversalTarget] = useState<SafeHourMovement | null>(null);
   const [reversalError, setReversalError] = useState<string | null>(null);
   const [reversingMovementId, setReversingMovementId] = useState<string | null>(null);
   const reversalTriggerRef = useRef<HTMLElement | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const countRef = useRef<HTMLParagraphElement | null>(null);
 
-  const filterTutors = useMemo(() => {
-    const tutors = new Map<string, SafeHourMovement["tutor"]>();
-
-    for (const movement of movements) {
-      tutors.set(movement.tutor.id, movement.tutor);
-    }
-
-    return [...tutors.values()].sort((left, right) =>
-      left.formalName.localeCompare(right.formalName, "es-AR"),
-    );
-  }, [movements]);
-  const filterCategories = useMemo(() => {
-    const categories = new Map<string, SafeHourMovement["category"]>();
-
-    for (const movement of movements) {
-      categories.set(movement.category.id, movement.category);
-    }
-
-    return [...categories.values()].sort((left, right) =>
-      left.name.localeCompare(right.name, "es-AR"),
-    );
-  }, [movements]);
-  const filteredMovements = useMemo(() => {
-    const normalizedSearch = normalizeSearch(search.trim());
-
-    return movements.filter((movement) => {
-      const searchableText = normalizeSearch(
-        [
-          movement.tutor.formalName,
-          movement.tutor.careerName,
-          movement.category.name,
-          formatMovementPeriod(movement.cycle),
-          movement.note ?? "",
-          movement.actor.displayName,
-          formatOrigin(movement),
-        ].join(" "),
-      );
-      const matchesSearch = !normalizedSearch || searchableText.includes(normalizedSearch);
-      const matchesTutor = !selectedTutorId || movement.tutor.id === selectedTutorId;
-      const matchesCategory =
-        !selectedCategoryId || movement.category.id === selectedCategoryId;
-      const matchesDirection =
-        direction === "ALL" || movement.direction === direction;
-      const matchesSource =
-        source === "ALL" ||
-        (source === "MANUAL"
-          ? movement.origin === null
-          : movement.origin?.kind === source);
-      const matchesReversal =
-        reversal === "ALL" || movement.reversalState === reversal;
-
-      return (
-        matchesSearch &&
-        matchesTutor &&
-        matchesCategory &&
-        matchesDirection &&
-        matchesSource &&
-        matchesReversal
-      );
-    });
-  }, [direction, movements, reversal, search, selectedCategoryId, selectedTutorId, source]);
-  const hasActiveFilters = Boolean(
-    search ||
-      selectedTutorId ||
-      selectedCategoryId ||
-      direction !== "ALL" ||
-      source !== "ALL" ||
-      reversal !== "ALL",
+  const movements = useMemo(
+    () => insertLinkedMovements(page?.movements ?? [], linkedMovements),
+    [linkedMovements, page],
   );
-  const isLoading = loading || initialState === "loading";
-  const blockedByInitialState =
-    initialState === "error" || initialState === "required-action";
+  const hasActiveFilters = hasActiveHistoryFilters(filters);
+  const periodLoading = request === "period" || initialState === "loading";
+  const listLoading = periodLoading || request === "filters";
   const screenState: MovementHistoryScreenState =
-    blockedByInitialState
+    initialState === "error" || initialState === "required-action"
       ? initialState
-      : isLoading
+      : listLoading
         ? "loading"
-        : requestError !== null && movements.length === 0
-          ? "error"
-          : mutationSuccess
-            ? "success"
-            : movements.length === 0
-              ? hasActiveFilters
-                ? "search-empty"
-                : "empty"
-              : hasActiveFilters && filteredMovements.length === 0
-                ? "search-empty"
-                : "default";
+        : mutationSuccess
+          ? "success"
+          : movements.length === 0 && requestError === null
+            ? hasActiveFilters ? "search-empty" : "empty"
+            : "default";
   const stateDetail =
     initialStateDetail ??
     defaultStateDetails[screenState] ??
     defaultStateDetails.error!;
-  const backHref = selectedTutorId
-    ? `/admin/hours#balance-${encodeURIComponent(selectedTutorId)}`
+  const backHref = filters.tutorId
+    ? `/admin/hours#balance-${encodeURIComponent(filters.tutorId)}`
     : "/admin/hours";
+  const countVisible = page !== null && countKnown && !listLoading && requestError === null;
 
-  const syncHistoryUrl = useCallback((
-    nextCycleId: string,
-    nextTutorId: string,
-    nextCategoryId: string,
-  ) => {
+  useEffect(() => {
     window.history.replaceState(
       null,
       "",
-      movementHistoryHref(nextCycleId, nextTutorId, nextCategoryId),
+      movementHistoryHref(filters.cycleId, filters.tutorId, filters.categoryId),
     );
-  }, []);
+  }, [filters.categoryId, filters.cycleId, filters.tutorId]);
 
-  useEffect(() => {
-    syncHistoryUrl(selectedCycleId, selectedTutorId, selectedCategoryId);
-  }, [selectedCategoryId, selectedCycleId, selectedTutorId, syncHistoryUrl]);
+  useEffect(() => () => requestRef.current?.abort(), []);
 
-  const loadCycle = useCallback(async (cycleId: string, preserveFilters: boolean) => {
-    setLoading(true);
-    setRequestError(null);
-    setMutationSuccess(false);
-    setAnnouncement(null);
-
-    if (!preserveFilters) {
-      setSelectedTutorId("");
-      setSelectedCategoryId("");
-    }
+  /** Aborts the previous read, so a late response never replaces a newer one. */
+  const readPage = useCallback(async (
+    kind: HistoryRequest,
+    url: string,
+    onPage: (next: SafeHourMovementPage) => void,
+    onError: (error: unknown) => void,
+  ) => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setRequest(kind);
 
     try {
-      const query = new URLSearchParams({ limit: "200" });
-      if (cycleId) query.set("cycleId", cycleId);
-      const response = await requestJson<{ movements: SafeHourMovement[] }>(
-        `/api/admin/hours/movements?${query.toString()}`,
-      );
-      setMovements(sortMovements(response.movements));
+      const next = await requestJson<SafeHourMovementPage>(url, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      onPage(next);
     } catch (error) {
-      setRequestError(getErrorMessage(error));
-    } finally {
-      setLoading(false);
+      if (controller.signal.aborted) return;
+      onError(error);
     }
+
+    setRequest(null);
   }, []);
+
+  const replacePage = useCallback((next: SafeHourMovementPage) => {
+    setPage(next);
+    setCountKnown(true);
+    setRequestError(null);
+  }, []);
+
+  const loadFilters = useCallback((next: HistoryFilterValues, kind: "period" | "filters") => {
+    setFilters(next);
+    setLinkedMovements([]);
+    setRequestError(null);
+    setMoreFailed(false);
+    setMutationSuccess(false);
+    setAnnouncement(null);
+    void readPage(kind, movementPageUrl(next), replacePage, (error) =>
+      setRequestError(getErrorMessage(error)),
+    );
+  }, [readPage, replacePage]);
+
+  const clearFilters = useCallback(() => {
+    loadFilters({ ...emptyHistoryFilters, cycleId: filters.cycleId }, "filters");
+    setAnnouncement("Los filtros se limpiaron y el historial completo volvió a quedar visible.");
+  }, [filters.cycleId, loadFilters]);
+
+  const loadMore = useCallback(() => {
+    if (!page?.nextCursor) return;
+
+    setMoreFailed(false);
+    void readPage(
+      "more",
+      movementPageUrl(filters, { cursor: page.nextCursor }),
+      (next) => {
+        setPage((current) => ({
+          ...next,
+          movements: mergeMovements(current?.movements ?? [], next.movements),
+        }));
+        // The last page removes the button that had the focus.
+        if (next.nextCursor === null) {
+          window.requestAnimationFrame(() => countRef.current?.focus());
+        }
+      },
+      () => setMoreFailed(true),
+    );
+  }, [filters, page, readPage]);
+
+  /** Reads the loaded rows again; the server is the only source of the total. */
+  const refreshLoadedRows = useCallback(() => {
+    setMoreFailed(false);
+    void readPage(
+      "refresh",
+      movementPageUrl(filters, { limit: refreshLimit(page?.movements.length ?? 0) }),
+      replacePage,
+      () => setCountKnown(false),
+    );
+  }, [filters, page, readPage, replacePage]);
 
   const openReversal = useCallback(
     (movement: SafeHourMovement, trigger: HTMLElement) => {
@@ -232,43 +213,29 @@ export function MovementHistoryScreen({
     setReversalError(null);
 
     try {
-      const result = await requestJson<SafeHourReversalResult>(
+      const { original, reversal } = await requestJson<SafeHourReversalResult>(
         `/api/admin/hours/movements/${encodeURIComponent(targetId)}/reverse`,
         { method: "POST" },
       );
-      setMovements((current) =>
-        sortMovements([
-          ...current.filter(
-            (movement) =>
-              movement.id !== result.original.id && movement.id !== result.reversal.id,
-          ),
-          result.original,
-          result.reversal,
-        ]),
-      );
+      setPage((current) => current && {
+        ...current,
+        movements: current.movements.map((movement) => movement.id === original.id ? original : movement),
+      });
+      setLinkedMovements((current) => mergeMovements(current, [original, reversal]));
       setAnnouncement(
         "El movimiento fue revertido. El original permanece visible y la compensación quedó registrada.",
       );
       setMutationSuccess(true);
       setReversingMovementId(null);
       closeReversal();
+      refreshLoadedRows();
     } catch (error) {
       setReversalError(
         `No se registró la reversión. ${getErrorMessage(error)}`,
       );
       setReversingMovementId(null);
     }
-  }, [closeReversal, reversalTarget, reversingMovementId]);
-
-  const clearFilters = useCallback(() => {
-    setSearch("");
-    setSelectedTutorId("");
-    setSelectedCategoryId("");
-    setDirection("ALL");
-    setSource("ALL");
-    setReversal("ALL");
-    setAnnouncement("Los filtros se limpiaron y el historial completo volvió a quedar visible.");
-  }, []);
+  }, [closeReversal, refreshLoadedRows, reversalTarget, reversingMovementId]);
 
   return (
     <>
@@ -287,44 +254,53 @@ export function MovementHistoryScreen({
         {(screenState === "error" || screenState === "required-action") ? (
           <SystemState
             variant={screenState} title={stateDetail.title}
-            description={requestError ?? stateDetail.description}
+            description={initialErrorMessage ?? stateDetail.description}
             action={<ActionLink href={stateDetail.actionHref ?? movementHistoryHref()} label={stateDetail.actionLabel ?? "Reintentar"} />}
           />
         ) : (
           <div className="space-y-4 pt-6">
-            {requestError && movements.length > 0 && <SystemState
-              variant="error" title="No se pudo actualizar el historial" description={requestError}
-              action={<Button onClick={() => void loadCycle(selectedCycleId, true)} variant="outline">Reintentar</Button>}
+            {requestError && <SystemState
+              variant="error" headingLevel={2} title="No se pudo actualizar el historial" description={requestError}
+              action={<Button onClick={() => loadFilters(filters, "filters")} variant="outline">Reintentar</Button>}
             />}
-            <fieldset disabled={isLoading} className="min-w-0">
+            <fieldset disabled={periodLoading} className="min-w-0">
               <legend className="sr-only">Filtros de movimientos</legend>
               <HistoryFilters
-                categories={filterCategories} categoryId={selectedCategoryId}
-                closedCycles={closedCycles} cycleId={selectedCycleId}
-                direction={direction} onCategoryChange={setSelectedCategoryId}
-                onClear={clearFilters} hasActiveFilters={hasActiveFilters} resultCount={filteredMovements.length} disabled={isLoading}
-                onCycleChange={(nextCycleId) => {
-                  setSelectedCycleId(nextCycleId);
-                  syncHistoryUrl(nextCycleId, "", "");
-                  void loadCycle(nextCycleId, false);
-                }}
-                onDirectionChange={setDirection} onReversalChange={setReversal}
-                onSearchChange={setSearch} onSourceChange={setSource} onTutorChange={setSelectedTutorId}
-                reversal={reversal} search={search} source={source} tutors={filterTutors} tutorId={selectedTutorId}
+                closedCycles={closedCycles} disabled={periodLoading} filters={filters}
+                options={page?.filterOptions ?? { tutors: [], categories: [] }}
+                hasActiveFilters={hasActiveFilters} onClear={clearFilters}
+                resultCount={countVisible ? page.total : undefined}
+                onChange={(change) => loadFilters({ ...filters, ...change }, "filters")}
+                onCycleChange={(cycleId) =>
+                  loadFilters({ ...filters, cycleId, tutorId: "", categoryId: "" }, "period")}
               />
             </fieldset>
             <p aria-live="polite" className="sr-only">
-              {isLoading ? "Consultando movimientos…" : filteredMovements.length === 0 && hasActiveFilters
-                ? "No hay resultados para los filtros actuales." : `Mostrando ${formatMovementCount(filteredMovements.length)}`}
+              {listLoading ? "Consultando movimientos…" : screenState === "search-empty"
+                ? "No hay resultados para los filtros actuales." : null}
             </p>
-            <MovementHistoryTable
-              movements={filteredMovements} loading={isLoading}
+            {(listLoading || movements.length > 0 || requestError === null) && <MovementHistoryTable
+              movements={movements} loading={listLoading}
               onReverse={openReversal} reverseDisabled={reversingMovementId !== null}
               empty={<EmptyState title={hasActiveFilters ? "No encontramos movimientos" : "Todavía no hay movimientos"}
                 description={hasActiveFilters ? "Probar con otro filtro o limpiar la búsqueda actual." : "Los movimientos registrados en el período seleccionado aparecerán aquí."}
                 action={hasActiveFilters ? <Button onClick={clearFilters} variant="outline">Limpiar filtros</Button> : undefined}
               />}
-            />
+            />}
+            {movements.length > 0 && !listLoading && <div className="flex flex-col items-start gap-3">
+              {countVisible && <p ref={countRef} tabIndex={-1} aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+                Se muestran {page.movements.length} de {page.total} movimientos.
+              </p>}
+              {moreFailed ? <SystemState
+                variant="error" headingLevel={2} title="No se pudieron cargar más movimientos."
+                action={<Button onClick={loadMore} variant="outline">Reintentar</Button>}
+              /> : page?.nextCursor && requestError === null && <Button
+                disabled={request !== null} onClick={loadMore} variant="outline"
+              >
+                {request === "more" && <RefreshCw aria-hidden="true" className="animate-spin" />}
+                {request === "more" ? "Cargando movimientos…" : "Cargar más movimientos"}
+              </Button>}
+            </div>}
           </div>
         )}
       </div>

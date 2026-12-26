@@ -9,12 +9,12 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 ## Content order
 
 1. Page header with the secondary `Categorías` and `Ver movimientos`, and `Registrar movimiento`.
-2. Search and filters: `Buscar tutor`, `Estado` (`Todos`, `Al día`, `Debe horas`), `Categoría` (`Todas` or an active category), the result count, and `Limpiar filtros` while a search or filter is active. In Compact, `Estado` and `Categoría` move into the shared `Filtros` sheet.
+2. Search and filters: `Buscar tutor`, `Estado` (`Todos`, `A favor`, `Sin deuda registrada`, `Debe horas`), `Categoría` (`Todas` or an active category), the result count, and `Limpiar filtros` while a search or filter is active. In Compact, `Estado` and `Categoría` move into the shared `Filtros` sheet.
 3. Tutor balance list: Tutor, Saldo, Estado, and the row action `Ver movimientos`.
 4. Selected Tutor history, in a sheet.
 5. Movement dialog.
 
-Balance rows carry the Tutor's formal name as a link to the Tutor registry, the career name as secondary text, the derived balance, and the derived state. The career appears as text, not as a career badge, because the hour read model carries no career color. Search matches the Tutor name and career. Balances and `Categoría` cover the active period: movements without a cycle and movements of a cycle that is still open. `Categoría` keeps Tutors with at least one movement of that category in the active period. Movement history carries date, category, direction, duration, note, origin reference when meaningful, Admin actor, and reversal state, newest first by default. Durations use the shared duration format; source minutes stay intact internally.
+Balance rows carry the Tutor's formal name as a link to the Tutor registry, the career name as secondary text, the derived balance, and the derived state. The career appears as text, not as a career badge, because the hour read model carries no career color. Search matches the Tutor name and career. Balances and `Categoría` cover the active period: movements without a cycle and movements of a cycle that is still open. `Categoría` keeps Tutors with at least one movement of that category in the active period, however old. Movement history carries date, category, direction, duration, note, origin reference when meaningful, Admin actor, and reversal state, newest first by default. Durations use the shared duration format; source minutes stay intact internally.
 
 ## Wireframe
 
@@ -25,11 +25,12 @@ Consultar saldos y registrar movimientos de horas.
 [Buscar tutor] [Estado] [Categoría]
 
 | Tutor               Saldo          Estado       |
-| Husak, Guillermo    1 h 30 min     Debe horas   |
+| Husak, Guillermo    −1 h 30 min    Debe horas   |
 ```
 
 ## Responsive exceptions
 
+- Compact places `Estado` on its own line below `Saldo`.
 - Medium: the table with the movement dialog and the history sheet. The header actions sit below the title and wrap until Wide.
 - Compact: each row becomes a structured balance item with the balance prominent; history opens as a full-height sheet, and the movement dialog becomes full height with its title and actions fixed while the form scrolls.
 
@@ -39,7 +40,7 @@ Consultar saldos y registrar movimientos de horas.
 | --- | --- | --- | --- | --- |
 | populated | Demo seed in `tests/screenshots/demo-data.ts`, opened at the `hours` path in `tests/screenshots/routes.ts`. | The `Saldos de horas` table is visible, or the list with that name in Compact. | The balance list. | None |
 | loading | Open `/admin/hours` and hold the server read of balances. `hours-screen.test.tsx` renders it in "keeps the header and filters visible but disabled while balances load". | A `status` named `Cargando saldos` has `aria-busy="true"`. | Stable skeleton rows labeled `Cargando saldos`; `Registrar movimiento` and the filters are disabled. | None |
-| empty | An active category and eligible Tutors but no movements in the active period. `hours-screen.test.tsx` renders it in "starts empty without movements and moves focus to the heading after the first one". | `Todavía no hay saldos` is visible. | `Todavía no hay saldos` with `Todavía no hay saldos cargados.` and `Registrar movimiento`. | `Registrar movimiento` opens the movement dialog. |
+| empty | An active category and eligible Tutors but no balance with a category, because the active period has no movements. `hours-screen.test.tsx` renders it in "starts empty without movements and moves focus to the heading after the first one". | `Todavía no hay saldos` is visible. | `Todavía no hay saldos` with `Todavía no hay saldos cargados.` and `Registrar movimiento`. | `Registrar movimiento` opens the movement dialog. |
 | search-empty | Enter a search that matches no Tutor or career. `hours-screen.test.tsx` renders the state in "exposes loading, empty, search-empty, error, success, and required states". | `No encontramos saldos` is visible. | `No encontramos saldos` with `No hay resultados para la búsqueda actual.` and `Limpiar filtros`. Clearing announces `Se limpiaron la búsqueda y los filtros.` | `Limpiar filtros` restores the full list. |
 | error | The server read of balances or history fails. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | An alert reads `No se pudieron cargar las horas`. | A load failure shows `No se pudieron cargar las horas` with `Reintentar para volver a consultar los saldos.` and `Reintentar`. History loads show `No se pudo cargar el historial` with `Reintentar` inside the sheet. Transactions show `No se pudo completar la operación. Intentar nuevamente.` at the top of the dialog form, with `No se registró ningún movimiento.` before the reason, and preserve the input. | `Reintentar` reads again; after a failed transaction, submit the preserved form again. |
 | success | Submit `Registrar movimientos`. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers selected meeting credit and reverses it from movement history". | A `status` reads `Movimiento registrado`. | `Movimiento registrado` with `Se registraron movimientos para <n> tutores. Origen: <origen>.`; if the refreshed view cannot load, the notice adds that Horas must be reloaded to show the updated balance. | None |
@@ -57,7 +58,8 @@ Consultar saldos y registrar movimientos de horas.
 | Required action | `Configurar categorías de horas`; `Configurar categorías` |
 | Dialog submit | Registrar movimientos; Reconocer recuperación for recovery |
 | Owes label | Debe horas |
-| Current label | Al día |
+| In favor label | A favor |
+| Settled label | Sin deuda registrada |
 | Reverse action | Revertir movimiento |
 | Empty | Todavía no hay saldos |
 | Search empty | No encontramos saldos |
@@ -68,14 +70,20 @@ Consultar saldos y registrar movimientos de horas.
 
 ## Pattern: BalanceStatus
 
-Explains a current hour state with the duration and the state label together, so the meaning never depends on a sign or a color:
+Explains a current hour state with the signed duration and the state label together, so the meaning never depends on the sign or a color alone:
 
 ```text
-1 h 15 min
+−1 h 15 min
 Debe horas
 ```
 
-`Debe horas` applies to a balance below zero; `Al día` applies to zero or a positive balance. Zero reads `0 min` and never uses a status color. Signs are reserved for movements, per DESIGN › Visual rules.
+| Balance | State value | Label | Badge variant | Example |
+| --- | --- | --- | --- | --- |
+| Above zero | `inFavor` | `A favor` | `success` | `+1 h 30 min` |
+| Zero | `settled` | `Sin deuda registrada` | `neutral` | `0 min` |
+| Below zero | `owes` | `Debe horas` | `danger` | `−1 h 30 min` |
+
+Zero has no sign and never uses a status color. `Sin deuda registrada` describes only the recorded movements; it says nothing about attendance or scholarship compliance. Horas, its history sheet, and the Tutor views share this pattern.
 
 ## Pattern: BulkTutorSelector
 
@@ -123,8 +131,8 @@ Dismissal: `Cancelar`, the close control, and Escape close the dialog and keep t
 `Ver movimientos` on a row opens a right sheet titled with the Tutor's formal name and described as `Movimientos del período actual. El saldo se calcula a partir de los movimientos confirmados.` It shows:
 
 1. `Saldo` with the BalanceStatus pattern.
-2. `Movimientos` with the record count and the Tutor's movements, newest first: date and category; direction, signed duration, and origin (`Carga manual` or the activity kind); a status badge (`Confirmado`, `Revertido`, or `Reversión`); note (`Sin nota` when absent) and actor; the registered activity origin and date when present; and, for reversed movements, `El movimiento original se conserva sin editar y se muestra como revertido.`
-3. A footer with the history footer copy and a `Ver movimientos` link to Movimientos filtered by Tutor in the active period.
+2. `Movimientos` with the total record count and the Tutor's newest 50 movements, newest first: date and category; direction, signed duration, and origin (`Carga manual` or the activity kind); a status badge (`Confirmado`, `Revertido`, or `Reversión`); note (`Sin nota` when absent) and actor; the registered activity origin and date when present; and, for reversed movements, `El movimiento original se conserva sin editar y se muestra como revertido.`
+3. A footer with the history footer copy, `Se muestran los 50 movimientos más recientes.` when the Tutor has more, and a `Ver movimientos` link to Movimientos filtered by Tutor in the active period.
 
 Loading shows `Cargando movimientos…`; empty shows `Todavía no hay movimientos` with `Todavía no hay movimientos para este tutor en el período actual.`
 
@@ -145,7 +153,7 @@ Confirmed movement values are never edited in place. `Revertir movimiento` lives
 
 ## Accessibility
 
-- The balance is accompanied by `Al día` or `Debe horas`.
+- The balance is accompanied by `A favor`, `Sin deuda registrada`, or `Debe horas`.
 - Dialog fields have visible labels.
 - Tutor checkboxes expose the full Tutor name.
 - The select-all mixed state is announced.

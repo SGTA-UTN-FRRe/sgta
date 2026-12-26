@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/shared/components/empty-state";
 import { PageHeader } from "@/shared/components/page-header";
 import { SystemState } from "@/shared/components/system-state";
-import type { SafeHourBalance, SafeHourMovement, SafeHourBulkMovementResult } from "./hour-service";
+import type { SafeHourBalance, SafeHourBulkMovementResult, SafeHourMovementPage } from "./hour-service";
 import type { HourMovementOperation, HoursScreenData, HoursScreenState, HoursStateDetail } from "./hours-screen-types";
 import { ActionLink, HoursNotice } from "./hours-notice";
 import { HoursFilters } from "./hours-filters";
@@ -18,8 +18,8 @@ import { HourCategorySheet } from "./hour-category-sheet";
 import { movementHistoryHref } from "./hour-navigation";
 import {
   applyMovementsToBalances, defaultStateDetails, filterBalances, firstMovementCategoryId,
-  formatActivityKind, formatTutorCount, getHoursErrorMessage, historyByTutor, mergeHistory,
-  requestJson, sortMovements, tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
+  formatActivityKind, formatTutorCount, getHoursErrorMessage,
+  requestJson, tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
 } from "./hours-screen-utils";
 
 export interface HoursScreenProps {
@@ -40,9 +40,6 @@ export function HoursScreen({
     eligibleTutors: data.eligibleTutors,
     categories: data.categories,
   });
-  const [historyCache, setHistoryCache] = useState<Record<string, SafeHourMovement[]>>(() =>
-    historyByTutor(data.history),
-  );
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<BalanceFilter>("all");
   const [category, setCategory] = useState("");
@@ -50,7 +47,7 @@ export function HoursScreen({
   const [operationError, setOperationError] = useState<string | null>(null);
   const [movementDialogOpen, setMovementDialogOpen] = useState(false);
   const [historyBalance, setHistoryBalance] = useState<SafeHourBalance | null>(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyPage, setHistoryPage] = useState<SafeHourMovementPage | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [mutationSuccess, setMutationSuccess] = useState(false);
@@ -71,11 +68,9 @@ export function HoursScreen({
   const movementTriggerRef = useRef<HTMLElement | null>(null);
   const categoryTriggerRef = useRef<HTMLElement | null>(null);
   const historyTriggerRef = useRef<HTMLElement | null>(null);
+  const historyRequestRef = useRef<AbortController | null>(null);
 
-  const history = useMemo(
-    () => Object.values(historyCache).flatMap((entries) => entries),
-    [historyCache],
-  );
+  const withoutMovements = workspace.balances.every((balance) => balance.categoryIds.length === 0);
   // Activating the first category from the sheet resolves the missing-category notice in place.
   const categoriesResolved =
     categoryCatalogChanged &&
@@ -86,11 +81,11 @@ export function HoursScreen({
   const baseState = categoriesResolved && !tutorsMissing ? "default" : state;
   const baseStateDetail = categoriesResolved ? (tutorsMissing ? tutorsRequiredStateDetail : undefined) : stateDetail;
   const screenState =
-    baseState !== "default" ? baseState : mutationSuccess ? "success" : history.length === 0 ? "empty" : "default";
+    baseState !== "default" ? baseState : mutationSuccess ? "success" : withoutMovements ? "empty" : "default";
   const stateData = baseStateDetail ?? defaultStateDetails[screenState];
   const filteredBalances = useMemo(
-    () => filterBalances(workspace.balances, history, { category, search, status }),
-    [category, history, search, status, workspace.balances],
+    () => filterBalances(workspace.balances, { category, search, status }),
+    [category, search, status, workspace.balances],
   );
   const hasActiveFilters = Boolean(search || category || status !== "all");
   const movementDraftDirty =
@@ -141,21 +136,20 @@ export function HoursScreen({
   }, []);
 
   const loadHistory = useCallback(async (balance: SafeHourBalance) => {
-    setHistoryLoading(true);
+    historyRequestRef.current?.abort();
+    const controller = new AbortController();
+    historyRequestRef.current = controller;
+    setHistoryPage(null);
     setHistoryError(null);
 
     try {
-      const response = await requestJson<{ movements: SafeHourMovement[] }>(
-        `/api/admin/hours/movements?tutorId=${encodeURIComponent(balance.tutor.id)}&limit=200`,
+      const page = await requestJson<SafeHourMovementPage>(
+        `/api/admin/hours/movements?tutorId=${encodeURIComponent(balance.tutor.id)}`,
+        { signal: controller.signal },
       );
-      setHistoryCache((current) => ({
-        ...current,
-        [balance.tutor.id]: sortMovements(response.movements),
-      }));
+      if (!controller.signal.aborted) setHistoryPage(page);
     } catch (error) {
-      setHistoryError(getHoursErrorMessage(error));
-    } finally {
-      setHistoryLoading(false);
+      if (!controller.signal.aborted) setHistoryError(getHoursErrorMessage(error));
     }
   }, []);
 
@@ -169,6 +163,7 @@ export function HoursScreen({
   );
 
   const closeHistory = useCallback(() => {
+    historyRequestRef.current?.abort();
     setHistoryBalance(null);
     setHistoryError(null);
     const trigger = historyTriggerRef.current;
@@ -242,13 +237,9 @@ export function HoursScreen({
     [workspace.categories],
   );
 
-  const refreshWorkspaceAndHistory = useCallback(async () => {
+  const refreshWorkspace = useCallback(async () => {
     const nextWorkspace = await requestJson<HourWorkspaceResponse>("/api/admin/hours");
-    const nextHistory = await requestJson<{ movements: SafeHourMovement[] }>(
-      "/api/admin/hours/movements?limit=200",
-    );
     setWorkspace(nextWorkspace);
-    setHistoryCache(historyByTutor(nextHistory.movements));
     setSelectedTutorIds(nextWorkspace.eligibleTutors.map((tutor) => tutor.id));
   }, []);
 
@@ -316,7 +307,6 @@ export function HoursScreen({
         return;
       }
 
-      setHistoryCache((current) => mergeHistory(current, result.movements));
       setWorkspace((current) => ({
         ...current,
         balances: applyMovementsToBalances(current.balances, result.movements),
@@ -325,7 +315,7 @@ export function HoursScreen({
       let refreshWarning: string | null = null;
 
       try {
-        await refreshWorkspaceAndHistory();
+        await refreshWorkspace();
       } catch {
         refreshWarning =
           "No se pudo actualizar la vista completa; volver a cargar Horas para consultar el saldo actualizado.";
@@ -368,16 +358,13 @@ export function HoursScreen({
       movementDate,
       movementNote,
       operation,
-      refreshWorkspaceAndHistory,
+      refreshWorkspace,
       selectedTutorIds,
       submitting,
       workspace.categories,
     ],
   );
 
-  const currentHistoryEntries = historyBalance
-    ? historyCache[historyBalance.tutor.id] ?? []
-    : [];
   const headerStateDetail = stateData ?? defaultStateDetails.error!;
   const requiredAction = headerStateDetail.opensCategoryCatalog ? (
     <Button
@@ -554,7 +541,7 @@ export function HoursScreen({
 
       <MovementDialog
         category={movementCategory}
-        data={{ ...data, ...workspace, history: history }}
+        data={{ ...data, ...workspace }}
         date={movementDate}
         direction={direction}
         durationHours={durationHours}
@@ -588,9 +575,8 @@ export function HoursScreen({
 
       <MovementHistorySheet
         balance={historyBalance}
-        entries={currentHistoryEntries}
         error={historyError}
-        loading={historyLoading}
+        page={historyPage}
         onClose={closeHistory}
         onRetry={() => {
           if (historyBalance) {

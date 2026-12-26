@@ -67,8 +67,8 @@ Tutor signs in with an enabled identity linked to a Tutor record
 
 ## Functional status
 
-State on 2026-12-22, during the
-[first calendar workflow](DEVELOPMENT-ROADMAP.md#current-focus).
+State on 2026-12-24, during
+[core product completion](DEVELOPMENT-ROADMAP.md#current-focus).
 "Automated" means covered by unit, integration, or browser tests in CI. No area
 has been validated in daily use by the Tutorias area.
 
@@ -78,7 +78,7 @@ has been validated in daily use by the Tutorias area.
 | Periods | Every workflow runs in the active period without cycle setup. Closed cycles stay readable in Movimientos as separate read-only periods with their own balance. | Unit, integration | No runtime path creates, closes, or reopens a cycle. |
 | Tutors and catalogs | Tutor create, edit, enable and disable; academic relationships; derived subject coverage in Materias; careers with Admin-chosen colors and subjects in Materias, informational scholarship references in Tutores, and hour categories in Horas, each in a catalog sheet beside its workflow; several scholarship references per Tutor. | Unit, integration, E2E | Catalog rules (aliases, subject scope) are not approved. |
 | Schedules | Regular and special plans in the active period with assignments, modality, conflict validation, week and day views, coverage, copying a plan into one editable week, and exporting a saved week as a PNG to download or, where the browser allows it, share. | Unit, integration, E2E | One calendar only; no configured opening hours or drag and drop. Past weeks stay active until an Admin archives them. |
-| Hours | Movement-derived balances, individual and bulk movements, reversals, and movement history with filters. | Unit, integration, E2E | Absences are manual debits; no automation from schedules by design. |
+| Hours | Signed movement-derived balances with three states, individual and bulk movements, reversals, and a complete, paged history with server-side filters. | Unit, integration, E2E | Absences are manual debits; no automation from schedules by design. |
 | Admin overview | Current date, pending attention items such as negative balances in the active period, and the next seven days of duties. | Unit, E2E | — |
 | Tutor self-service | Owner-scoped summary with every scholarship reference, effective schedule, and active-period hours, read-only and without cycle prerequisites. | Unit, integration, E2E | Not tested with Tutors on their phones. |
 | Interface | Every view composes `src/components/ui/` primitives and shared patterns; lint rejects raw controls and arbitrary design values; screenshot review at 390, 768, and 1440px. | Unit, E2E accessibility checks, lint | Light scheme only. No public page besides login. |

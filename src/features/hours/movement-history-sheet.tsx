@@ -8,26 +8,25 @@ import { formatDuration } from "@/shared/format-duration";
 import { cn } from "@/shared/utils";
 import { BalanceStatus } from "./balance-status";
 import { movementHistoryHref } from "./hour-navigation";
-import type { SafeHourBalance, SafeHourMovement } from "./hour-service";
+import type { SafeHourBalance, SafeHourMovementPage } from "./hour-service";
 import { directionLabels, formatDate, formatMovementOrigin, formatActivityKind } from "./hours-screen-utils";
 
 export function MovementHistorySheet({
   balance,
-  entries,
   error,
-  loading,
   onClose,
   onRetry,
   open,
+  page,
   returnFocusRef,
 }: {
   balance: SafeHourBalance | null;
-  entries: SafeHourMovement[];
   error: string | null;
-  loading: boolean;
   onClose: () => void;
   onRetry: () => void;
   open: boolean;
+  /** Newest movements of the Tutor, or `null` while they load. */
+  page: SafeHourMovementPage | null;
   returnFocusRef: RefObject<HTMLElement | null>;
 }) {
   if (!balance) return null;
@@ -49,16 +48,12 @@ export function MovementHistorySheet({
               <h3 className="text-sm font-bold text-foreground" id="hours-history-list-title">
                 Movimientos
               </h3>
-              <span className="text-xs text-muted-foreground">
-                {entries.length} {entries.length === 1 ? "registro" : "registros"}
-              </span>
+              {page && <span className="text-xs text-muted-foreground">
+                {page.total} {page.total === 1 ? "registro" : "registros"}
+              </span>}
             </div>
 
-            {loading ? (
-              <div className="mt-4 rounded-md border border-border bg-muted/60 p-4 text-sm text-muted-foreground" role="status">
-                Cargando movimientos…
-              </div>
-            ) : error ? (
+            {error ? (
               <SystemState
                 action={
                   <Button onClick={onRetry} size="sm" type="button" variant="outline">
@@ -69,11 +64,15 @@ export function MovementHistorySheet({
                 title="No se pudo cargar el historial"
                 variant="error"
               />
-            ) : entries.length === 0 ? (
+            ) : !page ? (
+              <div className="mt-4 rounded-md border border-border bg-muted/60 p-4 text-sm text-muted-foreground" role="status">
+                Cargando movimientos…
+              </div>
+            ) : page.movements.length === 0 ? (
               <SystemState variant="empty" title="Todavía no hay movimientos" description="Todavía no hay movimientos para este tutor en el período actual." />
             ) : (
               <ol className="mt-4 space-y-3">
-                {entries.map((entry) => (
+                {page.movements.map((entry) => (
                   <li
                     className="rounded-md border border-border bg-card p-4"
                     key={entry.id}
@@ -134,6 +133,11 @@ export function MovementHistorySheet({
           <p className="text-xs leading-5 text-muted-foreground">
             El saldo se calcula a partir de los movimientos registrados y no se puede modificar directamente.
           </p>
+          {page?.nextCursor && (
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">
+              Se muestran los {page.movements.length} movimientos más recientes.
+            </p>
+          )}
           <Link
             className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-3")}
             aria-label={`Ver movimientos de ${balance.tutor.formalName}`}

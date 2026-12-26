@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { hoursScreenData, hoursStateFixtures } from "./hours-screen.fixtures";
+import { hourMovements, hoursScreenData, hoursStateFixtures, movementPage } from "./hours-screen.fixtures";
 import { HoursScreen } from "./hours-screen";
 import { categoriesRequiredStateDetail, emptyHoursScreenData } from "./hours-screen-utils";
 
@@ -25,7 +25,7 @@ describe("HoursScreen", () => {
     fetchMock.mockReset();
   });
 
-  it("renders unsigned balances with text statuses in a shared table and Compact list", () => {
+  it("renders signed balances with text statuses in a shared table and Compact list", () => {
     render(<HoursScreen data={data} />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Horas" })).toBeInTheDocument();
@@ -39,8 +39,9 @@ describe("HoursScreen", () => {
       data.searchPlaceholder,
     );
     expect(screen.getAllByRole("table")).toHaveLength(1);
-    expect(screen.getAllByText("2 h 30 min")).not.toHaveLength(0);
-    expect(screen.getAllByText("Al día")).not.toHaveLength(0);
+    expect(screen.getAllByText("+2 h 30 min")).not.toHaveLength(0);
+    expect(screen.getAllByText("−1 h 30 min")).not.toHaveLength(0);
+    expect(screen.getAllByText("A favor", { selector: "[data-slot=status-badge] span" })).not.toHaveLength(0);
     expect(screen.getAllByText("Debe horas")).not.toHaveLength(0);
     const name = data.balances[0].tutor.formalName;
     const links = screen.getAllByRole("link", { name: `Ver tutor ${name}` });
@@ -64,6 +65,12 @@ describe("HoursScreen", () => {
 
     expect(screen.queryByText("Benítez, Marina")).not.toBeInTheDocument();
     expect(screen.getAllByText("Acosta, Tomás")).not.toHaveLength(0);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "A favor");
+    expect(screen.queryByText("Acosta, Tomás")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Benítez, Marina")).not.toHaveLength(0);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "Sin deuda registrada");
+    expect(screen.getByRole("heading", { name: "No encontramos saldos" })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "");
     await user.selectOptions(
@@ -190,7 +197,7 @@ describe("HoursScreen", () => {
   it("announces a successful atomic submission and refreshes balances and history", async () => {
     const user = userEvent.setup();
     const recordedMovement = {
-      ...data.history[0],
+      ...hourMovements[1],
       id: "abababab-abab-4aba-8bab-abababababab",
       movementDate: "2026-08-15",
     };
@@ -212,9 +219,6 @@ describe("HoursScreen", () => {
           workspaceResponse({ balances: updatedBalances }),
           { status: 200 },
         ),
-      )
-      .mockResolvedValueOnce(
-        Response.json({ movements: [...data.history, recordedMovement] }, { status: 200 }),
       );
 
     render(<HoursScreen data={data} />);
@@ -227,7 +231,7 @@ describe("HoursScreen", () => {
       ),
     );
     expect(screen.queryByRole("dialog", { name: "Registrar movimiento" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("4 h")).not.toHaveLength(0);
+    expect(screen.getAllByText("+4 h")).not.toHaveLength(0);
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       "/api/admin/hours/movements",
@@ -257,14 +261,14 @@ describe("HoursScreen", () => {
 
   it("starts empty without movements and moves focus to the heading after the first one", async () => {
     const user = userEvent.setup();
-    const movement = data.history[0];
+    const movement = hourMovements[1];
     fetchMock
       .mockResolvedValueOnce(
         Response.json({ origin: movement.origin, movements: [movement] }, { status: 201 }),
       )
-      .mockResolvedValueOnce(Response.json(workspaceResponse()))
-      .mockResolvedValueOnce(Response.json({ movements: [movement] }));
-    render(<HoursScreen data={{ ...data, history: [] }} />);
+      .mockResolvedValueOnce(Response.json(workspaceResponse()));
+    const balances = data.balances.map((balance) => ({ ...balance, categoryIds: [] }));
+    render(<HoursScreen data={{ ...data, balances }} />);
 
     expect(screen.getByRole("heading", { name: "Todavía no hay saldos" })).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Saldos de horas" })).not.toBeInTheDocument();
@@ -282,7 +286,7 @@ describe("HoursScreen", () => {
   it("keeps mutation feedback and balances visible when refresh fails", async () => {
     const user = userEvent.setup();
     const recordedMovement = {
-      ...data.history[0],
+      ...hourMovements[1],
       id: "abababab-abab-4aba-8bab-abababababac",
       tutor: data.eligibleTutors[0],
       durationMinutes: 90,
@@ -308,7 +312,7 @@ describe("HoursScreen", () => {
       expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Origen:"))).toHaveTextContent(/Origen: Reun/),
     );
     expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Origen:"))).toHaveTextContent(/No se pudo actualizar/);
-    expect(screen.getAllByText("4 h")).not.toHaveLength(0);
+    expect(screen.getAllByText("+4 h")).not.toHaveLength(0);
   });
 
   it("keeps valid transaction input and states that nothing was recorded on failure", async () => {
@@ -338,7 +342,7 @@ describe("HoursScreen", () => {
   it("loads persisted history and returns focus after closing the overlays", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValue(
-      Response.json({ movements: data.history }, { status: 200 }),
+      Response.json(movementPage()),
     );
 
     render(<HoursScreen data={data} />);
@@ -366,8 +370,27 @@ describe("HoursScreen", () => {
     expect(screen.queryByRole("dialog", { name: "Benítez, Marina" })).not.toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(historyButton));
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      `/api/admin/hours/movements?tutorId=${data.balances[0].tutor.id}&limit=200`,
+      `/api/admin/hours/movements?tutorId=${data.balances[0].tutor.id}`,
     );
+  });
+
+  it("shows the newest movements of a long history, its total, and a load failure with retry", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(
+      Response.json(movementPage(hourMovements, { total: 230, nextCursor: hourMovements.at(-1)!.id })),
+    );
+    render(<HoursScreen data={data} />);
+
+    await user.click(screen.getAllByRole("button", { name: "Ver movimientos de Benítez, Marina" })[0]);
+    const history = await screen.findByRole("dialog", { name: "Benítez, Marina" });
+    expect(await within(history).findByRole("alert")).toHaveTextContent("No se pudo cargar el historial");
+    expect(within(history).queryByText("Cargando movimientos…")).not.toBeInTheDocument();
+
+    await user.click(within(history).getByRole("button", { name: "Reintentar" }));
+    expect(await within(history).findByText("230 registros")).toBeInTheDocument();
+    expect(
+      within(history).getByText(`Se muestran los ${hourMovements.length} movimientos más recientes.`),
+    ).toBeInTheDocument();
   });
 
   it("exposes loading, empty, search-empty, error, success, and required states", () => {

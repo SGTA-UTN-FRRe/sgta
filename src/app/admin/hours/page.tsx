@@ -4,10 +4,7 @@ import { Suspense } from "react";
 import { requireRole } from "@/auth/authorization";
 import { getServerNow } from "@/config/clock";
 import { getDatabase } from "@/db/client";
-import {
-  getHourWorkspace,
-  listHourMovements,
-} from "@/features/hours/hour-service";
+import { getHourWorkspace } from "@/features/hours/hour-service";
 import { HoursScreen } from "@/features/hours/hours-screen";
 import {
   categoriesRequiredStateDetail,
@@ -32,9 +29,7 @@ async function HoursWorkspace() {
   let initialErrorMessage: string | undefined;
 
   try {
-    const database = getDatabase();
-    const workspace = await getHourWorkspace(database);
-    const history = await listHourMovements(database, { limit: 200 });
+    const workspace = await getHourWorkspace(getDatabase());
 
     data = {
       ...emptyHoursScreenData,
@@ -42,7 +37,6 @@ async function HoursWorkspace() {
       balances: workspace.balances,
       eligibleTutors: workspace.eligibleTutors,
       categories: workspace.categories,
-      history,
     };
 
     if (workspace.categories.length === 0) {

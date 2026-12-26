@@ -322,7 +322,7 @@ it("preserves populated ledger history and reversal capability across the remova
       expect(await listHourBalances(db, { kind: "cycle", cycleId: ids.cycle })).toEqual([
         expect.objectContaining({ tutor: expect.objectContaining({ id: ids.tutor }), signedBalanceMinutes: 30 }),
       ]);
-      const history = await listHourMovements(db, { cycleId: ids.cycle });
+      const { movements: history } = await listHourMovements(db, { cycleId: ids.cycle });
       expect(history.map(({ id }) => id).sort()).toEqual([
         ids.credit, ids.absenceDebit, ids.reversedDebit, ids.existingReversal,
       ].sort());
@@ -588,11 +588,11 @@ async function expectRetainedServicesReconcile(db: DatabaseHandle["db"], pool: P
     expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.firstTutor }), signedBalanceMinutes: -60 }),
     expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.secondTutor }), signedBalanceMinutes: 0 }),
   ]));
-  const activeHistory = await listHourMovements(db, {});
+  const { movements: activeHistory } = await listHourMovements(db, {});
   expect(activeHistory.map(({ id }) => id).sort()).toEqual(
     [scopedIds.openDebit, scopedIds.reversedDebit, scopedIds.reversal].sort(),
   );
-  const closedHistory = await listHourMovements(db, { cycleId: scopedIds.closedCycle });
+  const { movements: closedHistory } = await listHourMovements(db, { cycleId: scopedIds.closedCycle });
   expect(closedHistory).toEqual([
     expect.objectContaining({ id: scopedIds.closedCredit, cycle: expect.objectContaining({ status: "CLOSED" }) }),
   ]);
@@ -620,7 +620,7 @@ async function expectRetainedServicesReconcile(db: DatabaseHandle["db"], pool: P
       { id: scopedIds.firstReference, type: "Beca A" },
       { id: scopedIds.secondReference, type: "Beca B" },
     ],
-    balance: { signedBalanceMinutes: 0, state: "current" },
+    balance: { signedBalanceMinutes: 0, state: "settled" },
     nextDuty: { id: scopedIds.openAssignment, date: "2027-04-06" },
   });
   const tutorHours = await getTutorSelfServiceHours(db, scopedIds.tutorUser);

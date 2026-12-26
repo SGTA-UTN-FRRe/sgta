@@ -3,9 +3,12 @@ import "server-only";
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   inArray,
+  isNotNull,
+  isNull,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -21,6 +24,7 @@ import {
   deriveHourBalanceState,
   deriveMovementReversalState,
   signedHourMovementMinutesSql,
+  type HourBalanceState,
 } from "@/shared/hour-balance";
 import {
   activity,
@@ -158,7 +162,9 @@ export type SafeHourTutor = {
 export type SafeHourBalance = {
   tutor: SafeHourTutor;
   signedBalanceMinutes: number;
-  state: "current" | "owes";
+  state: HourBalanceState;
+  /** Distinct categories of the Tutor's movements in the period. */
+  categoryIds: string[];
 };
 
 export type SafeHourActivityOrigin = {
@@ -194,6 +200,21 @@ export type SafeHourMovement = {
   reversalMovementId: string | null;
   reversalState: "CONFIRMED" | "REVERSED" | "REVERSAL";
   createdAt: string;
+};
+
+export type SafeHourMovementFilterOptions = {
+  tutors: Pick<SafeHourTutor, "id" | "formalName">[];
+  categories: Pick<SafeHourCategoryReference, "id" | "name">[];
+};
+
+export type SafeHourMovementPage = {
+  movements: SafeHourMovement[];
+  /** Every movement that matches the filters, regardless of the cursor. */
+  total: number;
+  /** Last returned movement, or `null` when no older one matches. */
+  nextCursor: string | null;
+  /** Tutors and categories with movements in the period, regardless of the other filters. */
+  filterOptions: SafeHourMovementFilterOptions;
 };
 
 export type SafeHourBulkMovementResult = {
@@ -234,15 +255,6 @@ type HourCategoryRow = {
   status: RecordStatus;
   createdAt: Date;
   updatedAt: Date;
-};
-
-type MovementQueryOptions = {
-  scope?: HourPeriodScope;
-  tutorId?: string;
-  categoryId?: string;
-  movementIds?: string[];
-  offset?: number;
-  limit?: number;
 };
 
 type HourMovementRow = {
@@ -644,27 +656,10 @@ async function requireEligibleTutors(
 
 async function getMovementRows(
   db: SelectDatabase,
-  options: MovementQueryOptions,
+  conditions: SQL[],
+  limit?: number,
 ): Promise<HourMovementRow[]> {
-  const conditions: SQL[] = [];
-
-  if (options.scope !== undefined) {
-    conditions.push(movementScopeCondition(options.scope));
-  }
-
-  if (options.tutorId !== undefined) {
-    conditions.push(eq(hourMovement.tutorId, options.tutorId));
-  }
-
-  if (options.categoryId !== undefined) {
-    conditions.push(eq(hourMovement.categoryId, options.categoryId));
-  }
-
-  if (options.movementIds !== undefined) {
-    conditions.push(inArray(hourMovement.id, options.movementIds));
-  }
-
-  return db
+  const query = db
     .select({
       id: hourMovement.id,
       tutorId: tutor.id,
@@ -707,9 +702,108 @@ async function getMovementRows(
     .leftJoin(activity, eq(hourMovement.activityId, activity.id))
     .leftJoin(activityActor, eq(activity.actorId, activityActor.id))
     .where(and(...conditions))
-    .orderBy(desc(hourMovement.createdAt), desc(hourMovement.id))
-    .limit(options.limit ?? 100)
-    .offset(options.offset ?? 0);
+    .orderBy(desc(hourMovement.createdAt), desc(hourMovement.id));
+
+  return limit === undefined ? query : query.limit(limit);
+}
+
+// The database has no `unaccent`, and `lower` alone depends on its collation.
+const ACCENTED_LETTERS = "áàäâãåéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÅÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ";
+const PLAIN_LETTERS = "aaaaaaeeeeiiiiooooouuuuncaaaaaaeeeeiiiiooooouuuunc";
+
+function normalizedSearchSql(value: SQL) {
+  return sql`lower(translate(${value}, ${ACCENTED_LETTERS}, ${PLAIN_LETTERS}))`;
+}
+
+function movementSearchCondition(search: string) {
+  const pattern = `%${search.normalize("NFC").replace(/[\\%_]/g, "\\$&")}%`;
+  // One field per line, so a search never matches across two fields.
+  const searchable = sql`concat_ws(chr(10),
+    concat_ws(', ', ${tutor.lastName}, ${tutor.firstName}),
+    ${career.name}, ${hourCategory.name}, ${hourMovement.note}, ${movementActor.name})`;
+
+  return sql`${normalizedSearchSql(searchable)} like ${normalizedSearchSql(sql`${pattern}::text`)} escape '\\'`;
+}
+
+function movementFilterConditions(
+  scope: HourPeriodScope,
+  filters: ParsedHourMovementHistoryInput,
+): SQL[] {
+  const conditions: SQL[] = [movementScopeCondition(scope)];
+  const isReversed = sql`exists (select 1 from "hour_movement" as "reversed_by" where "reversed_by"."reversal_of_movement_id" = ${hourMovement.id})`;
+
+  if (filters.tutorId !== undefined) {
+    conditions.push(eq(hourMovement.tutorId, filters.tutorId));
+  }
+
+  if (filters.categoryId !== undefined) {
+    conditions.push(eq(hourMovement.categoryId, filters.categoryId));
+  }
+
+  if (filters.direction !== undefined) {
+    conditions.push(eq(hourMovement.direction, filters.direction));
+  }
+
+  if (filters.source !== undefined) {
+    conditions.push(
+      filters.source === "MANUAL"
+        ? isNull(hourMovement.activityId)
+        : eq(activity.kind, filters.source),
+    );
+  }
+
+  if (filters.reversal === "REVERSAL") {
+    conditions.push(isNotNull(hourMovement.reversalOfMovementId));
+  } else if (filters.reversal !== undefined) {
+    conditions.push(
+      isNull(hourMovement.reversalOfMovementId),
+      filters.reversal === "REVERSED" ? isReversed : sql`not ${isReversed}`,
+    );
+  }
+
+  if (filters.search !== undefined) {
+    conditions.push(movementSearchCondition(filters.search));
+  }
+
+  return conditions;
+}
+
+async function countMovements(db: SelectDatabase, conditions: SQL[]) {
+  const [row] = await db
+    .select({ total: count() })
+    .from(hourMovement)
+    .innerJoin(tutor, eq(hourMovement.tutorId, tutor.id))
+    .innerJoin(career, eq(tutor.primaryCareerId, career.id))
+    .innerJoin(hourCategory, eq(hourMovement.categoryId, hourCategory.id))
+    .innerJoin(movementActor, eq(hourMovement.actorId, movementActor.id))
+    .leftJoin(activity, eq(hourMovement.activityId, activity.id))
+    .where(and(...conditions));
+
+  return row?.total ?? 0;
+}
+
+async function getMovementFilterOptions(
+  db: SelectDatabase,
+  scope: HourPeriodScope,
+): Promise<SafeHourMovementFilterOptions> {
+  const inPeriod = movementScopeCondition(scope);
+  const [tutors, categories] = await Promise.all([
+    db
+      .select({ id: tutor.id, firstName: tutor.firstName, lastName: tutor.lastName })
+      .from(tutor)
+      .where(inArray(tutor.id, db.select({ id: hourMovement.tutorId }).from(hourMovement).where(inPeriod))),
+    db
+      .select({ id: hourCategory.id, name: hourCategory.name })
+      .from(hourCategory)
+      .where(inArray(hourCategory.id, db.select({ id: hourMovement.categoryId }).from(hourMovement).where(inPeriod))),
+  ]);
+
+  return {
+    tutors: tutors
+      .map((row) => ({ id: row.id, formalName: formatTutorName(row) }))
+      .sort((left, right) => left.formalName.localeCompare(right.formalName, "es-AR")),
+    categories: categories.sort((left, right) => left.name.localeCompare(right.name, "es-AR")),
+  };
 }
 
 function toSafeActivityOrigin(row: HourMovementRow): SafeHourActivityOrigin | null {
@@ -881,9 +975,14 @@ async function listHourBalancesInternal(
     hourMovement.direction,
     hourMovement.durationMinutes,
   )}::text`;
+  const categoryIds = sql<string[]>`coalesce(
+    array_agg(distinct ${hourMovement.categoryId}::text) filter (where ${hourMovement.categoryId} is not null),
+    '{}'
+  )`;
 
   const rows = await db
     .select({
+      categoryIds,
       tutorId: tutor.id,
       tutorFirstName: tutor.firstName,
       tutorLastName: tutor.lastName,
@@ -924,6 +1023,7 @@ async function listHourBalancesInternal(
       }),
       signedBalanceMinutes,
       state: deriveHourBalanceState(signedBalanceMinutes),
+      categoryIds: row.categoryIds,
     };
   });
 }
@@ -943,27 +1043,52 @@ async function resolvePeriodScope(
 async function listHourMovementsInternal(
   db: SelectDatabase,
   filters: ParsedHourMovementHistoryInput,
-): Promise<SafeHourMovement[]> {
+): Promise<SafeHourMovementPage> {
   const scope = await resolvePeriodScope(db, filters.cycleId);
-  const rows = await getMovementRows(db, {
-    scope,
-    tutorId: filters.tutorId,
-    categoryId: filters.categoryId,
-    offset: filters.offset,
-    limit: filters.limit,
-  });
+  const conditions = movementFilterConditions(scope, filters);
+  const pageConditions = [...conditions];
 
-  return toSafeMovements(db, rows);
+  if (filters.cursor !== undefined) {
+    const [cursorMovement] = await db
+      .select({ id: hourMovement.id })
+      .from(hourMovement)
+      .where(eq(hourMovement.id, filters.cursor))
+      .limit(1);
+
+    if (cursorMovement === undefined) {
+      throw new HourServiceError(
+        HOUR_ERROR_CODES.movementNotFound,
+        "The hour movement was not found.",
+        { details: { movementId: filters.cursor } },
+      );
+    }
+
+    // Compared in PostgreSQL because the ISO value sent to the client loses the microseconds.
+    pageConditions.push(
+      sql`(${hourMovement.createdAt}, ${hourMovement.id}) < (select "created_at", "id" from "hour_movement" where "id" = ${filters.cursor})`,
+    );
+  }
+
+  const [rows, total, filterOptions] = await Promise.all([
+    getMovementRows(db, pageConditions, filters.limit + 1),
+    countMovements(db, conditions),
+    getMovementFilterOptions(db, scope),
+  ]);
+  const pageRows = rows.slice(0, filters.limit);
+
+  return {
+    movements: await toSafeMovements(db, pageRows),
+    total,
+    nextCursor: rows.length > filters.limit ? (pageRows.at(-1)?.id ?? null) : null,
+    filterOptions,
+  };
 }
 
 async function getMovementById(
   db: SelectDatabase,
   movementId: string,
 ): Promise<SafeHourMovement> {
-  const rows = await getMovementRows(db, {
-    movementIds: [movementId],
-    limit: 1,
-  });
+  const rows = await getMovementRows(db, [eq(hourMovement.id, movementId)]);
   const [movement] = await toSafeMovements(db, rows);
 
   if (movement === undefined) {
@@ -1258,7 +1383,7 @@ export async function listEligibleHourTutors(
 export async function listHourMovements(
   db: SelectDatabase,
   input: unknown = {},
-): Promise<SafeHourMovement[]> {
+): Promise<SafeHourMovementPage> {
   const parsed = parseServiceInput(parseHourMovementHistoryInput, input);
   return runQuery(() => listHourMovementsInternal(db, parsed));
 }
@@ -1406,10 +1531,9 @@ export async function recordHourMovementInTransaction(
     });
   }
 
-  const movementRows = await getMovementRows(db, {
-    movementIds: createdMovements.map((movement) => movement.id),
-    limit: createdMovements.length,
-  });
+  const movementRows = await getMovementRows(db, [
+    inArray(hourMovement.id, createdMovements.map((movement) => movement.id)),
+  ]);
   const movements = await toSafeMovements(db, movementRows);
 
   if (movements.length !== createdMovements.length) {

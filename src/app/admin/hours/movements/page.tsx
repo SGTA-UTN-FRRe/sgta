@@ -8,7 +8,7 @@ import {
 } from "@/features/cycles/cycle-service";
 import {
   listHourMovements,
-  type SafeHourMovement,
+  type SafeHourMovementPage,
 } from "@/features/hours/hour-service";
 import {
   MovementHistoryScreen,
@@ -16,6 +16,7 @@ import {
 } from "@/features/hours/movement-history-screen";
 import type { HoursStateDetail } from "@/features/hours/hours-screen-types";
 import { movementHistoryHref } from "@/features/hours/hour-navigation";
+import { hourIdSchema } from "@/features/hours/hour-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,8 +43,9 @@ type HistorySearchParams = Promise<{
   tutorId?: string | string[];
 }>;
 
-function firstSearchParam(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value;
+// A malformed identifier in the URL is ignored instead of failing the whole view.
+function firstIdParam(value: string | string[] | undefined) {
+  return hourIdSchema.safeParse(Array.isArray(value) ? value[0] : value).data;
 }
 
 // Only closed cycles are separate periods; an open cycle's movements already
@@ -63,16 +65,16 @@ export default async function AdminHourMovementsPage({
   await requireRole("ADMIN");
 
   let closedCycles: SafeAdministrativeCycle[] = [];
-  let movements: SafeHourMovement[] = [];
+  let page: SafeHourMovementPage | null = null;
   let selectedCycleId: string | null = null;
   let state: MovementHistoryScreenState = "default";
   let stateDetail: HoursStateDetail | undefined;
   let initialErrorMessage: string | undefined;
 
   const params = await searchParams;
-  const requestedCycleId = firstSearchParam(params.cycleId);
-  const initialTutorId = firstSearchParam(params.tutorId);
-  const initialCategoryId = firstSearchParam(params.categoryId);
+  const requestedCycleId = firstIdParam(params.cycleId);
+  const initialTutorId = firstIdParam(params.tutorId);
+  const initialCategoryId = firstIdParam(params.categoryId);
 
   try {
     const database = getDatabase();
@@ -81,9 +83,10 @@ export default async function AdminHourMovementsPage({
     );
     selectedCycleId =
       selectClosedCycle(closedCycles, requestedCycleId)?.id ?? null;
-    movements = await listHourMovements(database, {
-      ...(selectedCycleId === null ? {} : { cycleId: selectedCycleId }),
-      limit: 200,
+    page = await listHourMovements(database, {
+      cycleId: selectedCycleId ?? undefined,
+      tutorId: initialTutorId,
+      categoryId: initialCategoryId,
     });
   } catch {
     state = "error";
@@ -100,7 +103,7 @@ export default async function AdminHourMovementsPage({
       initialCategoryId={initialCategoryId}
       initialCycleId={selectedCycleId}
       initialErrorMessage={initialErrorMessage}
-      initialMovements={movements}
+      initialPage={page}
       initialState={state}
       initialStateDetail={stateDetail}
       initialTutorId={initialTutorId}
