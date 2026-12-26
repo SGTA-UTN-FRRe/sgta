@@ -834,6 +834,44 @@ describe("tutors and academic catalogs integration", () => {
     expect(JSON.stringify(accountEvents)).not.toContain("password");
   });
 
+  it("stores, changes, and clears the weekly hours of a tutor", async () => {
+    const database = getIntegrationDatabase();
+    const { admin } = await seedIdentities();
+    const context = { actorId: admin.id };
+    const careerRecord = await createCareer(database, { name: "Computer Science" }, context);
+    const created = await createTutor(
+      database,
+      { firstName: "Ada", primaryCareerId: careerRecord.id, weeklyRequiredMinutes: 450 },
+      context,
+    );
+    expect(created.weeklyRequiredMinutes).toBe(450);
+
+    await expect(
+      updateTutor(database, created.id, { weeklyRequiredMinutes: 480 }, context),
+    ).resolves.toMatchObject({ weeklyRequiredMinutes: 480 });
+    await expect(
+      updateTutor(database, created.id, { firstName: "Augusta" }, context),
+    ).resolves.toMatchObject({ weeklyRequiredMinutes: 480 });
+    await expect(listTutors(database, { limit: 25, offset: 0 })).resolves.toMatchObject([
+      { weeklyRequiredMinutes: 480 },
+    ]);
+    await expect(
+      updateTutor(database, created.id, { weeklyRequiredMinutes: 45 }, context),
+    ).rejects.toMatchObject({ code: TUTOR_ERROR_CODES.validationError });
+    await expect(
+      updateTutor(database, created.id, { weeklyRequiredMinutes: null }, context),
+    ).resolves.toMatchObject({ weeklyRequiredMinutes: null });
+
+    const updates = await database
+      .select({ metadata: auditEvent.metadata })
+      .from(auditEvent)
+      .where(eq(auditEvent.action, "tutor.updated"))
+      .orderBy(auditEvent.createdAt);
+    expect(updates.map(({ metadata }) => (metadata as { changedFields: string[] }).changedFields)).toEqual([
+      ["weeklyRequiredMinutes"], ["firstName"], ["weeklyRequiredMinutes"],
+    ]);
+  });
+
   it("rolls back a tutor write when its audit event cannot be recorded", async () => {
     const database = getIntegrationDatabase();
     const { admin } = await seedIdentities();

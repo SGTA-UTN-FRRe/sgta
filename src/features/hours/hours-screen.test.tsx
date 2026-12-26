@@ -15,6 +15,7 @@ vi.stubGlobal("fetch", fetchMock);
 function workspaceResponse(overrides: Partial<typeof data> = {}) {
   return {
     balances: overrides.balances ?? data.balances,
+    weekStart: data.weekStart,
     eligibleTutors: overrides.eligibleTutors ?? data.eligibleTutors,
     categories: overrides.categories ?? data.categories,
   };
@@ -64,6 +65,26 @@ describe("HoursScreen", () => {
     for (const link of links) {
       expect(link).toHaveAttribute("href", `/admin/tutors?search=${encodeURIComponent(name)}`);
     }
+  });
+
+  it("compares the planned week with the obligation as plain information", () => {
+    const [marina, tomas, lucia] = data.balances;
+    const withoutSchedule = { ...lucia, weeklyLoad: { plannedMinutes: null, requiredMinutes: 480 } };
+    render(<HoursScreen data={{ ...data, balances: [marina, tomas, withoutSchedule] }} />);
+
+    const table = screen.getByRole("table", { name: "Saldos de horas" });
+    expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Tutor", "Saldo", "Estado", "Semana", "Acciones",
+    ]);
+    const week = (name: string) =>
+      within(within(table).getByRole("row", { name: new RegExp(name) })).getAllByRole("cell")
+        .find((cell) => /de 8 h|Sin obligación|No disponible/.test(cell.textContent));
+    expect(week(marina.tutor.formalName)).toHaveTextContent(/^6 h de 8 h$/);
+    expect(week(tomas.tutor.formalName)).toHaveTextContent(/^3 h 30 min\s*Sin obligación cargada$/);
+    expect(week(lucia.tutor.formalName)).toHaveTextContent(/^No disponible$/);
+    expect(screen.getByText(
+      "Semana compara las horas planificadas del 27/07/2026 al 02/08/2026 con la obligación semanal. No indica asistencia ni modifica el saldo.",
+    )).toBeInTheDocument();
   });
 
   it("filters live balances by search, status, and category", async () => {

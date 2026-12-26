@@ -75,8 +75,9 @@ read-only periods. Tutors hold any number of informational scholarship reference
 
 Hour balances are derived from ledger movements. Credit, debit, and reversal
 rows remain in history; the system does not rewrite an original movement to
-apply a correction. Activity records and audit events retain the supported
-context for administrative changes.
+apply a correction. Audit events retain the supported context for administrative
+changes. Activity records remain only as the origin of movements from earlier
+releases.
 
 Each submission of hour movements stores one `hour_operation` in the same
 transaction as its movements: the Admin, the operation kind, an identifier created
@@ -98,6 +99,11 @@ check and its movements. The request carries the balances the Admin confirmed; t
 server reads the positive balances under the lock and rejects the reset with
 `balances_changed` when any Tutor or amount differs. A credit stored before an
 unreversed reset movement of the same Tutor cannot be reversed.
+
+`tutor.weekly_required_minutes` holds the optional weekly obligation. The Hours read
+model returns it beside the minutes planned for the current Argentina week, which it
+calculates on each request and never stores. If the schedule cannot be read or
+resolved, the planned minutes are null and the balances still load.
 
 The `consultation_import_run`, `consultation_staging`, `consultation`, and
 `consultation_duplicate_candidate` tables hold archived records from a retired
@@ -127,7 +133,7 @@ never reach the renderer, which uses the font bundled with Next.js and requests 
 external resources.
 
 [`effective-schedule.ts`](../src/shared/effective-schedule.ts) owns effective plan
-precedence and assignment-for-date matching.
+precedence, assignment-for-date matching, and the planned minutes of a week.
 [`hour-balance.ts`](../src/shared/hour-balance.ts) owns signed hour math, balance
 and reversal state, and the SQL balance aggregation. Schedules, Hours, the Admin
 overview, and Tutor self-service use them instead of their own copies.

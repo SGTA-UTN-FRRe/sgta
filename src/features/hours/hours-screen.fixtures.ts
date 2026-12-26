@@ -146,24 +146,28 @@ export const hoursScreenData = {
   statusFilterLabel: "Estado",
   categoryFilterLabel: "Categoría",
   defaultMovementDate: "2026-08-01",
+  weekStart: "2026-07-27",
   balances: [
     {
       tutor: tutorMarina,
       signedBalanceMinutes: 150,
       state: "inFavor" as const,
       categoryIds: [categoryMeeting.id, categoryGuard.id],
+      weeklyLoad: { plannedMinutes: 360, requiredMinutes: 480 },
     },
     {
       tutor: tutorTomas,
       signedBalanceMinutes: -90,
       state: "owes" as const,
       categoryIds: [categoryGuard.id],
+      weeklyLoad: { plannedMinutes: 210, requiredMinutes: null },
     },
     {
       tutor: tutorLucia,
       signedBalanceMinutes: 45,
       state: "inFavor" as const,
       categoryIds: [categoryExtraordinary.id],
+      weeklyLoad: { plannedMinutes: 0, requiredMinutes: 480 },
     },
   ],
   eligibleTutors: [tutorMarina, tutorTomas, tutorLucia],

@@ -14,7 +14,7 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 4. Selected Tutor detail or edit sheet.
 5. Link `Ver materias` to the derived [Materias](subjects.md) subview, below the list.
 
-Tutor data: id, first name, optional last name, optional preferred display name, optional institutional identifier, primary career, status, subject assignments, zero or more informational scholarship references, read-only historical cycle memberships, and the optional provisioned Tutor account email for Admin-only account ownership management. Account identifiers and session or provider details never appear in Tutor-facing views.
+Tutor data: id, first name, optional last name, optional preferred display name, optional institutional identifier, optional weekly required hours, primary career, status, subject assignments, zero or more informational scholarship references, read-only historical cycle memberships, and the optional provisioned Tutor account email for Admin-only account ownership management. Account identifiers and session or provider details never appear in Tutor-facing views.
 
 Name formatting:
 
@@ -77,7 +77,7 @@ Gestionar perfiles, carrera, materias y estado.
 
 A right side sheet, full height in Compact, titled `Agregar tutor`, `Editar <Tutor>`, or `Detalle de <Tutor>`, with an icon close control named `Cerrar panel de tutor` and a footer holding `Cerrar` and the submit action: `Agregar tutor`, or `Guardar cambios`, which stays disabled until the form changes. The detail mode is read-only and always offers `Ver movimientos`, which opens `/admin/hours/movements?tutorId=<id>`. The sheet has these sections:
 
-1. Identidad: `Nombre` (required), `Apellido (opcional)`, `Nombre preferido (opcional)`, `Identificador institucional (opcional)`.
+1. Identidad: `Nombre` (required), `Apellido (opcional)`, `Nombre preferido (opcional)`, `Identificador institucional (opcional)`, `Horas semanales obligatorias (opcional)` with the help `Se compara con el horario planificado. No modifica el saldo.`
 2. Contexto académico: `Carrera` (required) with its career badge. Changing the career clears the selected subjects.
 3. Materias: the subjects of the selected career as checkboxes, each before its label, with a selection count. Inactive subjects stay visible, disabled, marked `Inactiva · se conserva como antecedente`.
 4. Referencias de beca (informativo): the active scholarship references as checkboxes, each before its label, with a selection count; zero, one, or several may be selected. A reference already assigned to the Tutor that became inactive stays visible, checked, and disabled, marked `Inactiva · se conserva como antecedente`. The section records reference data only and makes no compliance or certification claim.
@@ -94,6 +94,7 @@ Validation:
 
 - First name and career are required; surname is optional and a blank surname is stored as absent.
 - A duplicate institutional identifier is prevented when present.
+- Weekly required hours go from 0.5 to 168 in steps of 0.5; anything else shows `Ingresar una cantidad entre 0,5 y 168 horas, en pasos de media hora.` An empty field means that the Tutor has no weekly obligation, and it does not count as `Datos incompletos`.
 - Duplicate subject assignments and duplicate scholarship references are prevented.
 - A newly selected scholarship reference must be active; an assigned reference that became inactive is preserved while it stays selected.
 

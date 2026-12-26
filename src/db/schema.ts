@@ -371,6 +371,8 @@ export const tutor = pgTable(
       .notNull()
       .references(() => career.id, { onDelete: "restrict" }),
     status: recordStatusEnum("status").notNull().default("ACTIVE"),
+    /** Planned office time expected each week; it never changes the hour balance. */
+    weeklyRequiredMinutes: integer("weekly_required_minutes"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -379,6 +381,10 @@ export const tutor = pgTable(
       .defaultNow(),
   },
   (table) => [
+    check(
+      "tutor_weekly_required_minutes_check",
+      sql`${table.weeklyRequiredMinutes} BETWEEN 30 AND 10080 AND ${table.weeklyRequiredMinutes} % 30 = 0`,
+    ),
     check("tutor_first_name_not_blank_check", sql`length(trim(${table.firstName})) > 0`),
     check(
       "tutor_last_name_not_blank_check",

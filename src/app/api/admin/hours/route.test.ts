@@ -10,6 +10,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/auth/authorization", () => ({
   requireApiRole: mocks.requireApiRole,
 }));
+// Late on Sunday in Argentina, already Monday in UTC.
+vi.mock("@/config/clock", () => ({ getServerNow: () => new Date("2027-03-08T01:00:00.000Z") }));
 vi.mock("@/db/client", () => ({ getDatabase: mocks.getDatabase }));
 vi.mock("@/features/hours/hour-service", async (importOriginal) => {
   const actual = await importOriginal<
@@ -35,6 +37,7 @@ const admin = {
 
 const workspace = {
   balances: [],
+  weekStart: "2027-03-01",
   eligibleTutors: [
     {
       id: "22222222-2222-4222-8222-222222222222",
@@ -93,7 +96,7 @@ describe("Admin hour workspace route", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual(workspace);
-    expect(mocks.getHourWorkspace).toHaveBeenCalledWith(database);
+    expect(mocks.getHourWorkspace).toHaveBeenCalledWith(database, "2027-03-07");
   });
 
   it("returns explicit required-action errors for missing categories or tutors", async () => {

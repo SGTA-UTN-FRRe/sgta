@@ -26,6 +26,8 @@ import {
   hourCategory,
   hourMovement,
   hourOperation,
+  scheduleAssignment,
+  schedulePlan,
   tutor,
   tutorCycleMembership,
 } from "@/db/schema";
@@ -69,6 +71,9 @@ beforeEach(async () => {
   await resetDatabase();
   resetAuthMocks();
 });
+
+/** A Wednesday; its week goes from 2027-03-01 to 2027-03-07. */
+const today = "2027-03-03";
 
 /** One Admin session, two active Tutors, and one active category, with an empty ledger. */
 async function seedEmptyLedger() {
@@ -121,7 +126,7 @@ async function countLedgerRows() {
 
 /** Signed active-period balance of each active Tutor, by first name. */
 async function readBalances() {
-  const { balances } = await getHourWorkspace(getIntegrationDatabase());
+  const { balances } = await getHourWorkspace(getIntegrationDatabase(), today);
   return Object.fromEntries(balances.map((balance) => [balance.tutor.formalName, balance.signedBalanceMinutes]));
 }
 
@@ -199,7 +204,7 @@ describe("hours integration", () => {
       { actorId: admin.id, requestId: "category-manual" },
     );
 
-    const workspace = await getHourWorkspace(database);
+    const workspace = await getHourWorkspace(database, today);
     expect(workspace).not.toHaveProperty("currentCycle");
     expect(workspace).toMatchObject({
       categories: expect.arrayContaining([
@@ -831,7 +836,7 @@ describe("hours integration", () => {
     await expect(listHourBalances(database, { kind: "active" })).resolves.toEqual([
       expect.objectContaining({ tutor: expect.objectContaining({ id: periodTutor!.id }), signedBalanceMinutes: 20 }),
     ]);
-    await expect(getHourWorkspace(database)).resolves.toMatchObject({
+    await expect(getHourWorkspace(database, today)).resolves.toMatchObject({
       balances: [expect.objectContaining({ signedBalanceMinutes: 20 })],
     });
 
@@ -988,9 +993,68 @@ describe("hours integration", () => {
     await expect(
       listHourMovements(database, { cursor: "99999999-9999-4999-8999-999999999999" }),
     ).rejects.toMatchObject({ code: HOUR_ERROR_CODES.movementNotFound });
-    const { balances } = await getHourWorkspace(database);
+    const { balances } = await getHourWorkspace(database, today);
     expect(balances.find((balance) => balance.tutor.id === oldTutor!.id)).toMatchObject({
       signedBalanceMinutes: 0, state: "settled", categoryIds: [rare.id],
+    });
+  });
+
+  it("compares the effective week with the obligation without touching balances", async () => {
+    const { ada, category, database, admin, grace, input } = await seedEmptyLedger();
+    await recordBulkHourMovement(database, input(), { actorId: admin.id });
+    await database.update(tutor).set({ weeklyRequiredMinutes: 480 }).where(eq(tutor.id, ada.id));
+    const readWeek = async () => {
+      const { balances, weekStart } = await getHourWorkspace(database, today);
+      expect(weekStart).toBe("2027-03-01");
+      expect(balances).toHaveLength(2);
+      for (const balance of balances) {
+        expect(balance).toMatchObject({ signedBalanceMinutes: 60, state: "inFavor", categoryIds: [category.id] });
+      }
+      return Object.fromEntries(balances.map(({ tutor: { id }, weeklyLoad }) => [id, weeklyLoad]));
+    };
+
+    await expect(readWeek()).resolves.toEqual({
+      [ada.id]: { plannedMinutes: 0, requiredMinutes: 480 },
+      [grace.id]: { plannedMinutes: 0, requiredMinutes: null },
+    });
+
+    const [closedCycle] = await database
+      .insert(administrativeCycle)
+      .values({ name: "Closed 2027", startDate: "2027-01-01", endDate: "2027-12-31", status: "CLOSED" })
+      .returning({ id: administrativeCycle.id });
+    const plan = async (values: Partial<typeof schedulePlan.$inferInsert>) => {
+      const [created] = await database
+        .insert(schedulePlan)
+        .values({ name: "Plan", kind: "REGULAR", validFrom: "2027-01-01", validTo: "2027-12-31", ...values })
+        .returning({ id: schedulePlan.id });
+      return created!.id;
+    };
+    const midweek = { kind: "SPECIAL" as const, validFrom: "2027-03-03", validTo: "2027-03-04" };
+    const regular = await plan({ name: "Regular" });
+    const special = await plan({ name: "Midweek", ...midweek });
+    const closed = await plan({ name: "Closed", kind: "SPECIAL", cycleId: closedCycle!.id });
+    const weekly = (planId: string, tutorId: string, weekday: number, minutes: number) =>
+      ({ planId, tutorId, pattern: "WEEKDAY" as const, weekday, startMinutes: 540, endMinutes: 540 + minutes });
+    await database.insert(scheduleAssignment).values([
+      weekly(regular, ada.id, 1, 120),
+      { ...weekly(regular, ada.id, 5, 45), modality: "VIRTUAL" },
+      { ...weekly(regular, ada.id, 2, 200), kind: "RECOVERY" },
+      { ...weekly(regular, ada.id, 2, 210), status: "INACTIVE" },
+      weekly(regular, ada.id, 3, 220),
+      weekly(special, ada.id, 3, 30),
+      weekly(regular, grace.id, 7, 90),
+      weekly(closed, grace.id, 1, 230),
+    ]);
+    await expect(readWeek()).resolves.toEqual({
+      [ada.id]: { plannedMinutes: 195, requiredMinutes: 480 },
+      [grace.id]: { plannedMinutes: 90, requiredMinutes: null },
+    });
+
+    // The service rejects overlapping special plans, so only stored data can make a week ambiguous.
+    await plan({ name: "Overlapping", ...midweek });
+    await expect(readWeek()).resolves.toEqual({
+      [ada.id]: { plannedMinutes: null, requiredMinutes: 480 },
+      [grace.id]: { plannedMinutes: null, requiredMinutes: null },
     });
   });
 

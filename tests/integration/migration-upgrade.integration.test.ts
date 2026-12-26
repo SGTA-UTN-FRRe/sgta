@@ -288,6 +288,8 @@ it("preserves populated ledger history and reversal capability across the remova
       const upgraded: typeof before = {
         ...before,
         schedule_assignment: before.schedule_assignment.map((row) => ({ ...row, modality: "IN_PERSON" })),
+        // Added later and never backfilled from scholarship references.
+        tutor: before.tutor.map((row) => ({ ...row, weekly_required_minutes: null })),
         // Added later for new submissions; earlier movements leave it empty.
         hour_movement: before.hour_movement.map((row) => ({ ...row, operation_id: null })),
       };
@@ -585,7 +587,7 @@ async function expectRetainedServicesReconcile(db: DatabaseHandle["db"], pool: P
   await expect(updateSchedulePlan(db, scopedIds.closedPlan, { name: "Edited closed" }, actor))
     .rejects.toMatchObject({ code: SCHEDULE_ERROR_CODES.cycleNotOpen });
 
-  const hourWorkspace = await getHourWorkspace(db);
+  const hourWorkspace = await getHourWorkspace(db, "2027-03-03");
   expect(hourWorkspace.balances).toEqual(expect.arrayContaining([
     expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.firstTutor }), signedBalanceMinutes: -60 }),
     expect.objectContaining({ tutor: expect.objectContaining({ id: scopedIds.secondTutor }), signedBalanceMinutes: 0 }),

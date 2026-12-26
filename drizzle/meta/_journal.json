@@ -134,6 +134,13 @@
       "when": 1798160349371,
       "tag": "0018_hour-operations",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798161984820,
+      "tag": "0019_tutor-weekly-hours",
+      "breakpoints": true
     }
   ]
 }

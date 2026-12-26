@@ -10,7 +10,7 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 
 1. Page header with the secondary `Categorías`, `Reiniciar créditos`, and `Ver movimientos`, and `Registrar movimiento`. `Reiniciar créditos` appears only while a balance is above zero, regardless of the filters.
 2. Search and filters: `Buscar tutor`, `Estado` (`Todos`, `A favor`, `Sin deuda registrada`, `Debe horas`), `Categoría` (`Todas` or an active category), the result count, and `Limpiar filtros` while a search or filter is active. In Compact, `Estado` and `Categoría` move into the shared `Filtros` sheet.
-3. Tutor balance list: Tutor, Saldo, Estado, and the row actions `Ajustar` and `Ver movimientos`.
+3. Tutor balance list: Tutor, Saldo, Estado, Semana, and the row actions `Ajustar` and `Ver movimientos`, with the note that explains `Semana` below it.
 4. Selected Tutor history, in a sheet.
 5. Movement dialog and credit reset dialog.
 
@@ -24,14 +24,16 @@ Consultar saldos y registrar movimientos de horas.
 
 [Buscar tutor] [Estado] [Categoría]
 
-| Tutor               Saldo          Estado       Acciones                    |
-| Husak, Guillermo    −1 h 30 min    Debe horas   [Ajustar] [Ver movimientos] |
+| Tutor               Saldo          Estado       Semana       Acciones                    |
+| Husak, Guillermo    −1 h 30 min    Debe horas   6 h de 8 h   [Ajustar] [Ver movimientos] |
+
+Semana compara las horas planificadas del 14/09/2026 al 20/09/2026 con la obligación semanal. …
 ```
 
 ## Responsive exceptions
 
-- Compact places `Estado` on its own line below `Saldo`.
-- Compact and Medium stack the row actions.
+- Compact places `Estado` and `Semana` on their own lines below `Saldo`.
+- The row actions stack below 1280 px. From 768 px to below 1280 px, `Ver movimientos` shows only its icon and keeps its accessible name.
 - Medium: the table with the movement dialog and the history sheet. The header actions sit below the title and wrap until Wide.
 - Compact: each row becomes a structured balance item with the balance prominent; history opens as a full-height sheet, and the movement dialog becomes full height with its title and actions fixed while the form scrolls.
 
@@ -68,6 +70,10 @@ Consultar saldos y registrar movimientos de horas.
 | Search empty | No encontramos saldos |
 | Error | One of the [submission outcomes](#submission-outcomes) |
 | Success | Movimiento registrado; Créditos reiniciados |
+| Week with an obligation | `<planificado> de <obligación>`, for example `6 h de 8 h` |
+| Week without an obligation | `<planificado>` and, below, `Sin obligación cargada` |
+| Week without a readable schedule | No disponible |
+| Week note | `Semana compara las horas planificadas del <dd/mm/aaaa> al <dd/mm/aaaa> con la obligación semanal. No indica asistencia ni modifica el saldo.` |
 | History empty | Todavía no hay movimientos |
 | History footer | El saldo se calcula a partir de los movimientos registrados y no se puede modificar directamente. |
 
@@ -87,6 +93,14 @@ Debe horas
 | Below zero | `owes` | `Debe horas` | `danger` | `−1 h 30 min` |
 
 Zero has no sign and never uses a status color. `Sin deuda registrada` describes only the recorded movements; it says nothing about attendance or scholarship compliance. Horas, its history sheet, and the Tutor views share this pattern.
+
+## Pattern: weekly comparison
+
+`Semana` sets the office time planned for the current week, Monday to Sunday in Argentina, against the weekly obligation of the [Tutor record](tutors.md).
+
+- Each day uses its effective plan: an active special plan on its dates, and the regular plan on the rest. Active in-person and virtual duties count; recoveries do not.
+- A Tutor without duties shows `0 min`. When the schedule cannot be read or resolved, every row shows `No disponible` and the balances still load.
+- It is plain text, without a status color or a badge: the comparison is information, not a result. It never changes a balance, a movement, or a filter.
 
 ## Pattern: BulkTutorSelector
 
@@ -200,6 +214,7 @@ Confirmed movement values are never edited in place. `Revertir movimiento` lives
 
 - [ ] A balance is never directly editable.
 - [ ] Every balance is explainable from movement history.
+- [ ] The weekly comparison never reads as attendance or as part of the balance.
 - [ ] Nobody is affected by a movement without having been selected.
 - [ ] Bulk select all and deselect exceptions are efficient and accessible.
 - [ ] The transaction summary is explicit before submit.

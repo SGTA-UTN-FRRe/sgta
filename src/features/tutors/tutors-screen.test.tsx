@@ -10,6 +10,7 @@ import {
   tutorsStateFixtures,
 } from "./tutors-screen.fixtures";
 import { TutorsScreen } from "./tutors-screen";
+import { weeklyHoursErrorMessage } from "./tutor-screen-utils";
 
 const data = tutorsScreenData;
 const catalogOptions = tutorsCatalogOptions;
@@ -360,6 +361,7 @@ describe("TutorsScreen", () => {
           lastName: "Gómez",
           preferredDisplayName: null,
           institutionalIdentifier: null,
+          weeklyRequiredMinutes: null,
           applicationEmail: null,
           primaryCareerId: catalogOptions.careers[0].id,
           subjectIds: [catalogOptions.subjects[0].id],
@@ -429,6 +431,48 @@ describe("TutorsScreen", () => {
         body: JSON.stringify({ lastName: "Pérez" }),
       }),
     );
+  });
+
+  it("edits the weekly hours in half-hour steps and clears them", async () => {
+    const user = userEvent.setup();
+    const detail = detailFor();
+    fetchMock.mockImplementation(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      Response.json({ tutor: init?.method === undefined
+        ? detail
+        : { ...detail, ...(JSON.parse(init.body as string) as object) } }));
+    renderScreen();
+    const openEditor = async () => {
+      await user.click(screen.getAllByRole("button", { name: `Acciones para ${data.rows[0].formalName}` })[0]);
+      await user.click(screen.getByRole("menuitem", { name: "Editar" }));
+      const field = screen.getByLabelText("Horas semanales obligatorias (opcional)");
+      await waitFor(() => expect(field).toBeEnabled());
+      return field;
+    };
+    const updates = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "PATCH")
+      .map(([, init]) => JSON.parse(init.body as string) as object);
+
+    const field = await openEditor();
+    expect(field).toHaveValue(7.5);
+    expect(field).toHaveAccessibleDescription("Se compara con el horario planificado. No modifica el saldo.");
+    for (const invalid of ["0.75", "0", "168.5"]) {
+      await user.clear(field);
+      await user.type(field, invalid);
+      expect(screen.queryByText(weeklyHoursErrorMessage)).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+      expect(screen.getByText(weeklyHoursErrorMessage)).toBeInTheDocument();
+      expect(field).toHaveFocus();
+    }
+    expect(updates()).toEqual([]);
+
+    await user.clear(field);
+    await user.type(field, "8.5");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.clear(await openEditor());
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(updates()).toEqual([{ weeklyRequiredMinutes: 510 }, { weeklyRequiredMinutes: null }]);
   });
 
   it("requires confirmation and preserves the tutor when deactivating", async () => {

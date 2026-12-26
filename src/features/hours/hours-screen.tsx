@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/shared/components/empty-state";
 import { PageHeader } from "@/shared/components/page-header";
 import { SystemState } from "@/shared/components/system-state";
+import { addCalendarDays } from "@/shared/argentina-business-time";
 import { formatDuration } from "@/shared/format-duration";
 import { HourCreditResetDialog } from "./hour-credit-reset-dialog";
 import type {
@@ -22,7 +23,7 @@ import { HourCategorySheet } from "./hour-category-sheet";
 import { movementHistoryHref } from "./hour-navigation";
 import { getRejectionCode, requestJson } from "./hour-request";
 import {
-  applyMovementsToBalances, defaultStateDetails, describeSubmissionFailure, filterBalances, formatTutorCount, getHoursErrorMessage,
+  applyMovementsToBalances, defaultStateDetails, describeSubmissionFailure, filterBalances, formatDate, formatTutorCount, getHoursErrorMessage,
   isMovementDraftDirty, newMovementDraft, reconcileMovementDraft, type MovementDraft, type SubmissionFailure,
   refreshFailedMessage, tutorsRequiredStateDetail, type BalanceFilter, type HourWorkspaceResponse,
 } from "./hours-screen-utils";
@@ -42,6 +43,7 @@ export function HoursScreen({
 }: HoursScreenProps) {
   const [workspace, setWorkspace] = useState<HourWorkspaceResponse>({
     balances: data.balances,
+    weekStart: data.weekStart,
     eligibleTutors: data.eligibleTutors,
     categories: data.categories,
   });
@@ -483,7 +485,14 @@ export function HoursScreen({
             {screenState !== "loading" &&
               screenState !== "empty" &&
               !shouldShowSearchEmpty && (
-                <BalanceList balances={filteredBalances} onAdjust={openAdjustment} onHistory={openHistory} />
+                <>
+                  <BalanceList balances={filteredBalances} onAdjust={openAdjustment} onHistory={openHistory} />
+                  <p className="mt-3 max-w-3xl text-sm text-muted-foreground">
+                    Semana compara las horas planificadas del {formatDate(workspace.weekStart)} al{" "}
+                    {formatDate(addCalendarDays(workspace.weekStart, 6))} con la obligación semanal. No indica asistencia
+                    ni modifica el saldo.
+                  </p>
+                </>
               )}
           </>
         )}

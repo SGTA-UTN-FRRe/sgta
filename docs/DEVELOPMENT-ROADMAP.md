@@ -14,7 +14,7 @@ Help Tutorías at UTN FRRe prepare and share a weekly schedule, record and corre
 
 ## Current focus
 
-Complete the retained workflows on the simplified foundation. [Hour adjustments and history](#hour-adjustments-and-history) come first, then the [visual direction](#visual-direction) decision. The remaining areas in [Outcomes and acceptance](#outcomes-and-acceptance) follow, each after its own decisions.
+Complete the retained workflows on the simplified foundation. The [visual direction](#visual-direction) decision comes next. The remaining areas in [Outcomes and acceptance](#outcomes-and-acceptance) follow, each after its own decisions.
 
 The new forms for [2027 data capture](#2027-data-capture) need no application code and can run alongside the current phase.
 
@@ -74,13 +74,6 @@ Later phases state only their objective, limits and exit criteria. Define their 
 
 Complete calendars, hour balances, tutor records, catalogs, delegated access and a lightweight home. Verify the retained workflows with synthetic data. A decision to operate SGTA with real data is separate.
 
-### Hour adjustments and history
-
-Use the [movement handlers](../src/app/api/admin/hours/movements/route.ts), [reversal handler](../src/app/api/admin/hours/movements/%5BmovementId%5D/reverse/route.ts) and [hours page](../src/app/admin/hours/page.tsx) to verify the same workflow through HTTP and the browser.
-
-- Starting at zero, credit 60 minutes and reverse the movement. Verify the balance after reload, preserved history and audit records. Competing reversals must produce one compensation and one conflict. Denied requests and failed audits must leave the balance unchanged.
-- Treat creation retries as a separate case. Reproduce a lost response before changing behavior. Reuse an operation identifier for retries of one submission, scope it to the authenticated actor and operation, and reject conflicting input for that identifier. Commit the result atomically with the movement. Two intentional entries for the same amount must remain possible. Review any persistence change separately.
-
 ### Visual direction
 
 Decide the direction after the hours work and before building independent calendars or the new Home, so those screens are built once. This step produces a decision. Applying it to the whole product belongs to [Visual renewal](#phase-visual-renewal).
@@ -95,10 +88,9 @@ Decide the direction after the hours work and before building independent calend
 | Area | Required behavior | Limits and decisions before implementation |
 | --- | --- | --- |
 | Calendars | Create, copy, edit and retire independent calendars with a free title, optional period and reusable base week. Include weekends as needed. Support both `Oficina` shifts and mixed schedules with timed or untimed entries, optional tutors and modality. Export both layouts. | Approve the [visual direction](#visual-direction) first. Confirm monthly use before building it. Keep conflicts local. A configurable warning for fewer than two in-person tutors applies only to `Oficina` and never blocks editing or export. Before widening the calendar scope, one person from coordination repeats the weekly exercise without coaching: prepare, change and share a week. No recurrence engine or platform-specific image layouts until a concrete need is observed. |
-| Hours | Rapid individual and group adjustments on phone and desktop, explicit tutor selection, today by default, 30/60/120 minutes or custom duration, reason, date and actor. Show signed balances, filters, paged history and direct compensation. | Confirm category mapping before retiring activity origins. Show `A favor`, `Sin deuda registrada` and `Debe horas`. Compare planned office load with weekly obligations separately. A confirmed Admin-only reset offsets positive balances atomically and leaves debts and zero balances unchanged. |
 | Tutors | Maintain names, short display names, email, status, weekly hours, career and subject assignments and informational scholarship references without requiring a login. Preserve history on deactivation. | Confirm the need for phone and join date. Use initials if no approved avatar is available. Delete a mistaken entry only when unreferenced. Defer personal identifiers such as DNI and legajo. |
 | Academic catalogs | Share subjects across careers, support multiple careers per tutor, use one primary career for accessible color cues, and find subjects with low or zero coverage. | Confirm `Seminario de Ingreso` names. Coverage describes declared teaching capacity. Keep search and pagination complete. |
-| Access | Admins manage accounts and grant specific calendar, hours or tutor/catalog editing rights to Tutors. Enforce each permission on the server. Reserve account administration and credit resets for Admins. | Approve a read and write matrix before opening access. Deny unapproved fields by default, especially other tutors' balances and notes. Test direct API calls and revoked permissions. Approve the team visibility rule, then let enabled team members open the designated week read-only, exposing only the agreed schedule fields. |
+| Access | Admins manage accounts and grant specific calendar, hours or tutor/catalog editing rights to Tutors. Enforce each permission on the server. Reserve account administration and credit resets for Admins. | Approve a read and write matrix before opening access. Delegated hour editing needs that matrix. Deny unapproved fields by default, especially other tutors' balances and notes. Test direct API calls and revoked permissions. Approve the team visibility rule, then let enabled team members open the designated week read-only, exposing only the agreed schedule fields. |
 | Home and settings | Link to frequent actions, selected calendars and upcoming dates from their original sources. Keep module preferences with their workflows. | Approve the [visual direction](#visual-direction) first. Validate what deserves space on Home. Avoid duplicate data entry and a general settings area without a demonstrated need. |
 
 ### Exit criteria

@@ -16,6 +16,8 @@ export type TutorFormValues = {
   lastName: string;
   preferredDisplayName: string;
   institutionalIdentifier: string;
+  /** Hours as typed in the form; empty when the Tutor has no weekly obligation. */
+  weeklyRequiredHours: string;
   applicationEmail: string;
   primaryCareerId: string;
   subjectIds: string[];

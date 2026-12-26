@@ -5,7 +5,7 @@ import { FormField, StatusBadge, CareerBadge } from "@/shared/components";
 import type { SafeTutorDetail, SafeTutorListItem } from "./tutor-service";
 import type { TutorsCatalogOptions } from "./tutor-screen-types";
 import type { TutorFormValues } from "./tutor-presentation-types";
-import { stateVariants, statusLabel } from "./tutor-screen-utils";
+import { stateVariants, statusLabel, weeklyHoursErrorMessage } from "./tutor-screen-utils";
 
 interface TutorFormFieldsProps {
   catalogOptions: TutorsCatalogOptions;
@@ -22,11 +22,13 @@ interface TutorFormFieldsProps {
   handleCareerChange: (value: string) => void;
   toggleSubject: (id: string) => void;
   toggleScholarshipReference: (id: string) => void;
+  weeklyHoursInvalid: boolean;
+  onWeeklyHoursInvalid: () => void;
 }
 
 export function TutorFormFields({ catalogOptions, detailLoading, detailUnavailable, fieldErrors,
   form, isAdd, isView, record, scholarshipOptions, subjectOptions, updateForm,
-  handleCareerChange, toggleSubject, toggleScholarshipReference }: TutorFormFieldsProps) {
+  handleCareerChange, toggleSubject, toggleScholarshipReference, weeklyHoursInvalid, onWeeklyHoursInvalid }: TutorFormFieldsProps) {
   const selectedCareer = catalogOptions.careers.find((career) => career.id === form.primaryCareerId);
   return <>
   <section aria-labelledby="tutor-identity-heading">
@@ -66,6 +68,24 @@ export function TutorFormFields({ catalogOptions, detailLoading, detailUnavailab
           onChange={(event) => updateForm("institutionalIdentifier", event.target.value)}
           placeholder="Legajo o identificador institucional"
           value={form.institutionalIdentifier}
+        />
+      </FormField>
+      <FormField
+        id="tutor-weekly-hours" label="Horas semanales obligatorias (opcional)"
+        description="Se compara con el horario planificado. No modifica el saldo."
+        error={(weeklyHoursInvalid || fieldErrors.weeklyRequiredMinutes) && weeklyHoursErrorMessage}
+      >
+        <Input
+          disabled={isView || detailLoading || detailUnavailable}
+          inputMode="decimal" max="168" min="0.5" step="0.5" type="number"
+          onChange={(event) => updateForm("weeklyRequiredHours", event.target.value)}
+          onInvalid={(event) => {
+            // The field message replaces the browser's bubble, which also moved the focus.
+            event.preventDefault();
+            event.currentTarget.focus();
+            onWeeklyHoursInvalid();
+          }}
+          value={form.weeklyRequiredHours}
         />
       </FormField>
     </div>
