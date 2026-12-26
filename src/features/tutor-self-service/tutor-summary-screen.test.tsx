@@ -16,7 +16,7 @@ describe("TutorSummaryScreen", () => {
     render(<TutorSummaryScreen data={tutorSelfServiceSummaryReady} />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Mi resumen" })).toBeInTheDocument();
-    expect(screen.getByText("1 h 15 min")).toBeInTheDocument();
+    expect(screen.getByText("−1 h 15 min")).toBeInTheDocument();
     expect(screen.getByText("Debe horas").closest('[data-slot="status-badge"]')).toHaveAttribute(
       "data-variant",
       "danger",

@@ -1,7 +1,7 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 export type HourMovementDirection = "CREDIT" | "DEBIT";
-export type HourBalanceState = "current" | "owes";
+export type HourBalanceState = "inFavor" | "settled" | "owes";
 export type HourMovementReversalState = "CONFIRMED" | "REVERSED" | "REVERSAL";
 
 export function calculateSignedHourMinutes(
@@ -14,7 +14,11 @@ export function calculateSignedHourMinutes(
 export function deriveHourBalanceState(
   signedBalanceMinutes: number,
 ): HourBalanceState {
-  return signedBalanceMinutes >= 0 ? "current" : "owes";
+  if (signedBalanceMinutes === 0) {
+    return "settled";
+  }
+
+  return signedBalanceMinutes > 0 ? "inFavor" : "owes";
 }
 
 export function computeSignedBalanceMinutes(

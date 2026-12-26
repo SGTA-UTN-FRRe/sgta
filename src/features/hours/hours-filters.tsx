@@ -1,4 +1,5 @@
 import { FilterBar } from "@/shared/components/filter-bar";
+import { balanceStatusLabels } from "./balance-status";
 import type { SafeHourCategory } from "./hour-service";
 import type { BalanceFilter } from "./hours-screen-utils";
 
@@ -26,7 +27,7 @@ export function HoursFilters({ categories, category, categoryLabel, disabled, on
         search={{ id: "hours-search", label: "Buscar tutor", value: search, placeholder: searchPlaceholder, onChange: onSearchChange }}
         filters={[
           { id: "hours-status", label: statusLabel, value: status === "all" ? "" : status,
-            options: [{ value: "", label: "Todos" }, { value: "current", label: "Al día" }, { value: "owes", label: "Debe horas" }],
+            options: [{ value: "", label: "Todos" }, ...Object.entries(balanceStatusLabels).map(([value, label]) => ({ value, label }))],
             onChange: (value) => onStatusChange((value || "all") as BalanceFilter) },
           { id: "hours-category", label: categoryLabel, value: category,
             options: [{ value: "", label: "Todas" }, ...categories.map((entry) => ({ value: entry.id, label: entry.name }))], onChange: onCategoryChange },

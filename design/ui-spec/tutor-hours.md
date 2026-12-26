@@ -9,7 +9,7 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 ## Content order
 
 1. Page header with `Saldo de horas y movimientos del período actual.`
-2. Balance panel: `Saldo actual` as BalanceStatus (see [Horas](hours.md)), the unsigned duration with `Al día` or `Debe horas`. The balance covers the active period: movements without a cycle and movements of a cycle that is still open; movements of a closed cycle are not shown or counted.
+2. Balance panel: `Saldo actual` as BalanceStatus (see [Horas](hours.md)), the signed duration with `A favor`, `Sin deuda registrada`, or `Debe horas`. The balance covers the active period: movements without a cycle and movements of a cycle that is still open; movements of a closed cycle are not shown or counted.
 3. `Historial de movimientos` with `Movimientos del período actual, ordenados del más reciente al más antiguo.`, then the movements, newest first. Each movement shows its category, its direction (`Crédito` or `Débito`) with its long date, its signed duration (for example `+1 h 30 min`), and its note (`Sin nota` when absent).
 4. When the history contains reversals, an `Estado` column marks the original with `Movimiento revertido` and the compensation with `Reversión registrada`, each with a link to the other movement (`Ver reversión vinculada` or `Ver movimiento original`) while that movement is displayed. Movements without a reversal show no status.
 
@@ -22,8 +22,8 @@ Mis horas
 Saldo de horas y movimientos del período actual.
 
 Saldo actual
-2 h 30 min
-(Al día)
++2 h 30 min
+(A favor)
 
 (clock) Historial de movimientos
 Movimientos del período actual, ordenados del más reciente al más antiguo.

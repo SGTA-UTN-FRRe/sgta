@@ -141,7 +141,7 @@ export const tutorSelfServiceHoursReady: Extract<
 > = {
   balance: {
     signedBalanceMinutes: 60,
-    state: "current",
+    state: "inFavor",
   },
   historyComplete: true,
   movements: [

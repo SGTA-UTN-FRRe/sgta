@@ -52,7 +52,7 @@ test.describe("authenticated Tutor self-service", () => {
     expect(summaryResponse.status()).toBe(200);
     const summary = await summaryResponse.json();
     expect(summary).toMatchObject({
-      balance: { state: "current" },
+      balance: { state: "inFavor" },
       state: "ready",
       tutor: {
         displayName: "Ada",
@@ -100,7 +100,7 @@ test.describe("authenticated Tutor self-service", () => {
     expect(hoursResponse.status()).toBe(200);
     const hours = await hoursResponse.json();
     expect(hours).toMatchObject({
-      balance: { state: "current" },
+      balance: { state: "inFavor" },
       historyComplete: true,
       state: "ready",
     });
@@ -144,7 +144,7 @@ test.describe("authenticated Tutor self-service", () => {
         page.getByRole("heading", { level: 1, name: "Mi resumen" }),
       ).toBeVisible();
       await expect(page.getByText("Algorithms", { exact: true })).toBeVisible();
-      await expect(page.getByText("30 min", { exact: true })).toBeVisible();
+      await expect(page.getByText("+30 min", { exact: true })).toBeVisible();
       const academic = page.getByRole("region", { name: "Información académica" });
       await expect(academic.getByText("Institutional Scholarship", { exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: "Tutores", exact: true })).toHaveCount(0);
@@ -205,7 +205,7 @@ test.describe("authenticated Tutor self-service", () => {
         page.getByRole("heading", { level: 1, name: "Mis horas" }),
       ).toBeVisible();
       await expect(page.getByRole("heading", { level: 2, name: "Saldo actual" })).toBeVisible();
-      await expect(page.getByText("Al día", { exact: true })).toBeVisible();
+      await expect(page.getByText("A favor", { exact: true })).toBeVisible();
       const movementHistory = page.getByRole(
         viewport.width < 768 ? "list" : "table",
         { name: "Historial de movimientos" },

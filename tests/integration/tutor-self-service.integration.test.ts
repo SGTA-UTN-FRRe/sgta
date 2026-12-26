@@ -377,7 +377,7 @@ describe("Tutor self-service integration", () => {
         { id: secondScholarship.id, type: "Another Self-Service Reference" },
         { id: scholarship.id, type: "Self-Service Reference", knownRequiredHours: 120 },
       ],
-      balance: { signedBalanceMinutes: 105, state: "current" },
+      balance: { signedBalanceMinutes: 105, state: "inFavor" },
     });
     expect(summary).not.toHaveProperty("cycle");
     expect(summary).not.toHaveProperty("membership");
@@ -427,12 +427,12 @@ describe("Tutor self-service integration", () => {
 
     expect(firstHours).toMatchObject({
       state: "ready",
-      balance: { signedBalanceMinutes: 105, state: "current" },
+      balance: { signedBalanceMinutes: 105, state: "inFavor" },
       historyComplete: true,
     });
     expect(secondHours).toMatchObject({
       state: "ready",
-      balance: { signedBalanceMinutes: 60, state: "current" },
+      balance: { signedBalanceMinutes: 60, state: "inFavor" },
     });
     if (firstHours.state !== "ready" || secondHours.state !== "ready") {
       throw new Error("Expected linked Tutor hour models to be ready.");
@@ -646,7 +646,7 @@ describe("Tutor self-service integration", () => {
     });
     await expect(getTutorSelfServiceHours(database, tutorIdentity.id)).resolves.toMatchObject({
       state: "ready",
-      balance: { signedBalanceMinutes: 180, state: "current" },
+      balance: { signedBalanceMinutes: 180, state: "inFavor" },
     });
 
     await database

@@ -21,6 +21,7 @@ import {
   deriveHourBalanceState,
   deriveMovementReversalState,
   signedHourMovementMinutesSql,
+  type HourBalanceState,
 } from "@/shared/hour-balance";
 import {
   activity,
@@ -158,7 +159,7 @@ export type SafeHourTutor = {
 export type SafeHourBalance = {
   tutor: SafeHourTutor;
   signedBalanceMinutes: number;
-  state: "current" | "owes";
+  state: HourBalanceState;
 };
 
 export type SafeHourActivityOrigin = {

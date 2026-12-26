@@ -9,7 +9,7 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 ## Content order
 
 1. Page header with the secondary `Categorías` and `Ver movimientos`, and `Registrar movimiento`.
-2. Search and filters: `Buscar tutor`, `Estado` (`Todos`, `Al día`, `Debe horas`), `Categoría` (`Todas` or an active category), the result count, and `Limpiar filtros` while a search or filter is active. In Compact, `Estado` and `Categoría` move into the shared `Filtros` sheet.
+2. Search and filters: `Buscar tutor`, `Estado` (`Todos`, `A favor`, `Sin deuda registrada`, `Debe horas`), `Categoría` (`Todas` or an active category), the result count, and `Limpiar filtros` while a search or filter is active. In Compact, `Estado` and `Categoría` move into the shared `Filtros` sheet.
 3. Tutor balance list: Tutor, Saldo, Estado, and the row action `Ver movimientos`.
 4. Selected Tutor history, in a sheet.
 5. Movement dialog.
@@ -25,7 +25,7 @@ Consultar saldos y registrar movimientos de horas.
 [Buscar tutor] [Estado] [Categoría]
 
 | Tutor               Saldo          Estado       |
-| Husak, Guillermo    1 h 30 min     Debe horas   |
+| Husak, Guillermo    −1 h 30 min    Debe horas   |
 ```
 
 ## Responsive exceptions
@@ -57,7 +57,8 @@ Consultar saldos y registrar movimientos de horas.
 | Required action | `Configurar categorías de horas`; `Configurar categorías` |
 | Dialog submit | Registrar movimientos; Reconocer recuperación for recovery |
 | Owes label | Debe horas |
-| Current label | Al día |
+| In favor label | A favor |
+| Settled label | Sin deuda registrada |
 | Reverse action | Revertir movimiento |
 | Empty | Todavía no hay saldos |
 | Search empty | No encontramos saldos |
@@ -68,14 +69,20 @@ Consultar saldos y registrar movimientos de horas.
 
 ## Pattern: BalanceStatus
 
-Explains a current hour state with the duration and the state label together, so the meaning never depends on a sign or a color:
+Explains a current hour state with the signed duration and the state label together, so the meaning never depends on the sign or a color alone:
 
 ```text
-1 h 15 min
+−1 h 15 min
 Debe horas
 ```
 
-`Debe horas` applies to a balance below zero; `Al día` applies to zero or a positive balance. Zero reads `0 min` and never uses a status color. Signs are reserved for movements, per DESIGN › Visual rules.
+| Balance | State value | Label | Badge variant | Example |
+| --- | --- | --- | --- | --- |
+| Above zero | `inFavor` | `A favor` | `success` | `+1 h 30 min` |
+| Zero | `settled` | `Sin deuda registrada` | `neutral` | `0 min` |
+| Below zero | `owes` | `Debe horas` | `danger` | `−1 h 30 min` |
+
+Zero has no sign and never uses a status color. `Sin deuda registrada` describes only the recorded movements; it says nothing about attendance or scholarship compliance. Horas, its history sheet, and the Tutor views share this pattern.
 
 ## Pattern: BulkTutorSelector
 
@@ -145,7 +152,7 @@ Confirmed movement values are never edited in place. `Revertir movimiento` lives
 
 ## Accessibility
 
-- The balance is accompanied by `Al día` or `Debe horas`.
+- The balance is accompanied by `A favor`, `Sin deuda registrada`, or `Debe horas`.
 - Dialog fields have visible labels.
 - Tutor checkboxes expose the full Tutor name.
 - The select-all mixed state is announced.

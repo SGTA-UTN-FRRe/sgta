@@ -45,7 +45,7 @@ const summary = {
     subjects: [],
   },
   scholarshipReferences: [],
-  balance: { signedBalanceMinutes: 0, state: "current" as const },
+  balance: { signedBalanceMinutes: 0, state: "settled" as const },
   nextDuty: null,
 };
 

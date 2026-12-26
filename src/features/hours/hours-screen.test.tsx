@@ -25,7 +25,7 @@ describe("HoursScreen", () => {
     fetchMock.mockReset();
   });
 
-  it("renders unsigned balances with text statuses in a shared table and Compact list", () => {
+  it("renders signed balances with text statuses in a shared table and Compact list", () => {
     render(<HoursScreen data={data} />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Horas" })).toBeInTheDocument();
@@ -39,8 +39,9 @@ describe("HoursScreen", () => {
       data.searchPlaceholder,
     );
     expect(screen.getAllByRole("table")).toHaveLength(1);
-    expect(screen.getAllByText("2 h 30 min")).not.toHaveLength(0);
-    expect(screen.getAllByText("Al día")).not.toHaveLength(0);
+    expect(screen.getAllByText("+2 h 30 min")).not.toHaveLength(0);
+    expect(screen.getAllByText("−1 h 30 min")).not.toHaveLength(0);
+    expect(screen.getAllByText("A favor", { selector: "[data-slot=status-badge] span" })).not.toHaveLength(0);
     expect(screen.getAllByText("Debe horas")).not.toHaveLength(0);
     const name = data.balances[0].tutor.formalName;
     const links = screen.getAllByRole("link", { name: `Ver tutor ${name}` });
@@ -64,6 +65,12 @@ describe("HoursScreen", () => {
 
     expect(screen.queryByText("Benítez, Marina")).not.toBeInTheDocument();
     expect(screen.getAllByText("Acosta, Tomás")).not.toHaveLength(0);
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "A favor");
+    expect(screen.queryByText("Acosta, Tomás")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Benítez, Marina")).not.toHaveLength(0);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "Sin deuda registrada");
+    expect(screen.getByRole("heading", { name: "No encontramos saldos" })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "");
     await user.selectOptions(
@@ -227,7 +234,7 @@ describe("HoursScreen", () => {
       ),
     );
     expect(screen.queryByRole("dialog", { name: "Registrar movimiento" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("4 h")).not.toHaveLength(0);
+    expect(screen.getAllByText("+4 h")).not.toHaveLength(0);
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       "/api/admin/hours/movements",
@@ -308,7 +315,7 @@ describe("HoursScreen", () => {
       expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Origen:"))).toHaveTextContent(/Origen: Reun/),
     );
     expect(screen.getAllByRole("status").find((element) => element.textContent?.includes("Origen:"))).toHaveTextContent(/No se pudo actualizar/);
-    expect(screen.getAllByText("4 h")).not.toHaveLength(0);
+    expect(screen.getAllByText("+4 h")).not.toHaveLength(0);
   });
 
   it("keeps valid transaction input and states that nothing was recorded on failure", async () => {

@@ -358,12 +358,12 @@ describe("hours integration", () => {
         expect.objectContaining({
           tutor: expect.objectContaining({ id: domainTutors[0]!.id }),
           signedBalanceMinutes: 50,
-          state: "current",
+          state: "inFavor",
         }),
         expect.objectContaining({
           tutor: expect.objectContaining({ id: domainTutors[1]!.id }),
           signedBalanceMinutes: 135,
-          state: "current",
+          state: "inFavor",
         }),
       ]),
     );
@@ -750,7 +750,7 @@ describe("hours integration", () => {
     );
     await expect(listHourMovements(database, {})).resolves.toHaveLength(2);
     await expect(listHourBalances(database, { kind: "active" })).resolves.toEqual([
-      expect.objectContaining({ signedBalanceMinutes: 0, state: "current" }),
+      expect.objectContaining({ signedBalanceMinutes: 0, state: "settled" }),
     ]);
     await expect(listHourMovements(database, { cycleId: openCycleId })).resolves.toEqual([
       expect.objectContaining({

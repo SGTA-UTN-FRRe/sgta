@@ -42,6 +42,7 @@ import {
   computeSignedBalanceMinutes,
   deriveHourBalanceState,
   deriveMovementReversalState,
+  type HourBalanceState,
 } from "@/shared/hour-balance";
 
 import {
@@ -187,7 +188,7 @@ export type TutorSelfServiceHours =
       state: "ready";
       balance: {
         signedBalanceMinutes: number;
-        state: "current" | "owes";
+        state: HourBalanceState;
       };
       movements: TutorSelfServiceMovement[];
       historyComplete: true;
@@ -201,7 +202,7 @@ export type TutorSelfServiceSummary =
       scholarshipReferences: TutorSelfServiceScholarshipReference[];
       balance: {
         signedBalanceMinutes: number;
-        state: "current" | "owes";
+        state: HourBalanceState;
       };
       nextDuty: TutorSelfServiceScheduleAssignment | null;
     };

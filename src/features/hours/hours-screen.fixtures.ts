@@ -152,7 +152,7 @@ export const hoursScreenData = {
     {
       tutor: tutorMarina,
       signedBalanceMinutes: 150,
-      state: "current" as const,
+      state: "inFavor" as const,
     },
     {
       tutor: tutorTomas,
@@ -162,7 +162,7 @@ export const hoursScreenData = {
     {
       tutor: tutorLucia,
       signedBalanceMinutes: 45,
-      state: "current" as const,
+      state: "inFavor" as const,
     },
   ],
   eligibleTutors: [tutorMarina, tutorTomas, tutorLucia],

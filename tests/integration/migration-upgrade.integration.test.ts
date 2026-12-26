@@ -620,7 +620,7 @@ async function expectRetainedServicesReconcile(db: DatabaseHandle["db"], pool: P
       { id: scopedIds.firstReference, type: "Beca A" },
       { id: scopedIds.secondReference, type: "Beca B" },
     ],
-    balance: { signedBalanceMinutes: 0, state: "current" },
+    balance: { signedBalanceMinutes: 0, state: "settled" },
     nextDuty: { id: scopedIds.openAssignment, date: "2027-04-06" },
   });
   const tutorHours = await getTutorSelfServiceHours(db, scopedIds.tutorUser);

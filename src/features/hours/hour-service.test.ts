@@ -21,7 +21,7 @@ describe("hour service boundary", () => {
   it("derives signed movement and balance state without persisting a balance", () => {
     expect(calculateSignedHourMinutes("CREDIT", 90)).toBe(90);
     expect(calculateSignedHourMinutes("DEBIT", 45)).toBe(-45);
-    expect(deriveHourBalanceState(0)).toBe("current");
+    expect(deriveHourBalanceState(0)).toBe("settled");
     expect(deriveHourBalanceState(-1)).toBe("owes");
   });
 
