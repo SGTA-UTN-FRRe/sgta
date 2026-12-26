@@ -12,7 +12,7 @@ reference catalogs, schedules, and hour movements. Tutors get a protected,
 read-only view of their own summary, schedule, and hours. Formal scholarship
 certification and full production operations are not part of the current runtime.
 
-**Status:** development is focused on completing the core workflows: hour adjustments,
+**Status:** development is focused on completing the core workflows:
 calendars, tutors, catalogs, and access. See
 [Functional status](docs/PROJECT.md#functional-status) for what works today and the
 [Development roadmap](docs/DEVELOPMENT-ROADMAP.md#current-focus) for the current focus.
@@ -31,7 +31,7 @@ calendars, tutors, catalogs, and access. See
 
 ![Weekly schedule matrix with tutors color-coded by career and slots covered by one tutor marked](docs/screenshots/schedules.png)
 
-![Hour balances by tutor, with status labels for tutors who are up to date or owe hours](docs/screenshots/hours.png)
+![Hour balances by tutor, with status labels and the planned week compared with each weekly obligation](docs/screenshots/hours.png)
 
 ![Tutor summary with the signed-in tutor's balance, next duty, subjects, career, and scholarship references](docs/screenshots/tutor-summary.png)
 

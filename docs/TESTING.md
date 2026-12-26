@@ -102,13 +102,13 @@ intended change, run `corepack pnpm db:generate` and review the migration.
 
 ## End-to-end verification
 
-The browser suite covers public login and protected-route redirects, responsive
-Admin pages and navigation, Tutor owner-scoped reads, schedule plan switching
-and assignment editing, week copy and image export, and hour movement
-registration/reversal. It runs with one worker in the single `chromium` project of
-[`playwright.config.ts`](../playwright.config.ts) because authenticated journeys
-share a mutable database. Accessibility scenarios scan supported Admin and Tutor
-layouts and representative states.
+The browser suite covers public login and protected-route redirects, responsive Admin
+pages and navigation, Tutor owner-scoped reads, schedule plan switching, assignment
+editing, week copy and image export, and individual and group hour movements, a lost
+response, reversal, and credit reset. It runs with one worker in the single
+`chromium` project of [`playwright.config.ts`](../playwright.config.ts) because
+authenticated journeys share a mutable database. Accessibility scenarios scan
+supported Admin and Tutor layouts and representative states.
 
 The E2E server creates its own PostgreSQL container, Better Auth sessions, and
 synthetic records. It does not use `TEST_DATABASE_URL` or production Google
@@ -122,9 +122,26 @@ unchanged, that a week with another special plan is rejected, and that the expor
 PNG changes with the edit and is byte-identical after the reload. Anonymous and
 Tutor requests for the image are denied.
 
-### Weekly calendar demonstration
+The hours scenarios in
+[`admin-hours-journey.spec.ts`](../tests/e2e/admin-hours-journey.spec.ts) read every
+balance again after a reload:
 
-This manual walkthrough needs Docker, port 3000, and only the synthetic
+- **Lost response.** The server stores a movement but the browser never receives the
+  answer. The dialog says that the result could not be confirmed, and submitting the
+  same draft again leaves one movement.
+- **Reversal.** Reversing a movement restores the balance and keeps the original in the
+  history as reversed.
+- **Reset.** A credit reset leaves the positive balances at zero and an existing debt
+  unchanged. Reversing each reset movement restores its balance. This scenario runs last
+  in its file because it offsets every seeded balance before restoring it.
+
+[`hours.integration.test.ts`](../tests/integration/hours.integration.test.ts) covers what
+a browser cannot show reliably: repeated and competing submissions, resets that compete
+with a credit or a reversal, denied requests, and rollback when the audit fails.
+
+### Manual demonstrations
+
+These walkthroughs need Docker, port 3000, and only the synthetic
 [screenshot seed](#screenshots). Build and start the disposable demo server:
 
 ```bash
@@ -142,6 +159,11 @@ server, and expires one hour after the server starts:
 document.cookie = "better-auth.session_token=demo-admin-session-token.6dyYKkCHxTG1Cu3ydWFQfcnedGaWlMpdAicMRK9I0Ms=";
 ```
 
+Stop the server with `Ctrl+C`. Its database is discarded, so the next start begins
+from the same seed.
+
+#### Weekly calendar
+
 1. **Copy.** Open <http://localhost:3000/admin/schedules>. With `Horario regular 2026`
    selected, choose `Copiar semana` and confirm the suggested week,
    `Semana del 21/09/2026`. The copy becomes the selected plan.
@@ -154,8 +176,29 @@ document.cookie = "better-auth.session_token=demo-admin-session-token.6dyYKkCHxT
    `horario-2026-09-21.png` shows Lucía on `LUN 21/09` at `08:00–10:30` with
    `ISI · Virtual`.
 
-Stop the server with `Ctrl+C`. Its database is discarded, so the next start begins
-from the same seed.
+#### Hour adjustments
+
+The balances below are those of a freshly started server.
+
+1. **Adjust one Tutor.** Open <http://localhost:3000/admin/hours> and choose `Ajustar`
+   on the row of Acosta, Martín. Keep `Crédito` and `1 h`, select the category
+   `Guardia de tutoría`, and choose `Registrar movimientos`. The balance changes from
+   `0 min` to `+1 h`.
+2. **Adjust a group.** Choose `Registrar movimiento`. Select `Débito`, the category
+   `Guardia de tutoría`, `30 min`, and the Tutors Quiroga, Tomás and Romero, Valentina.
+   Check the summary and choose `Registrar movimientos`. The balances change to `−4 h`
+   and `−2 h 30 min`.
+3. **Reverse.** Choose `Ver movimientos` in the header. On the `+1 h` movement of
+   Acosta, Martín, choose `Revertir movimiento` and `Confirmar reversión`. The original
+   stays in the history as `Revertido`, and Horas shows `0 min` again.
+4. **Reset.** In Horas, choose `Reiniciar créditos` and the category
+   `Guardia de tutoría`. The dialog lists five Tutors and `Total a compensar: 16 h 30 min.`
+   After `Confirmar reinicio` those five read `0 min`, the two debts keep their amount,
+   and the action disappears.
+5. **Compare the week.** `Semana` reads `8 h de 10 h` for Acosta, Martín and
+   `Sin obligación cargada` for Medina, Florencia. In Tutores, edit Acosta, Martín, set
+   `Horas semanales obligatorias (opcional)` to `8`, and choose `Guardar cambios`. Horas
+   now reads `8 h de 8 h`, and the balance is still `0 min`.
 
 ### Reliability
 
