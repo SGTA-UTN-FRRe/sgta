@@ -4,13 +4,13 @@ Global rules, system states, and the route inventory live in [UI-SPEC](../UI-SPE
 
 - Route: `/admin/hours`. Access: Admin.
 - Purpose and success condition: explain each Tutor's current hour status and register traceable individual or bulk movements, so the Admin knows who owes hours and records a justified change efficiently; every displayed balance can be explained by movement history.
-- Primary action: `Registrar movimiento`, which opens the movement dialog. Secondary: `Categorías`, which opens the hour category catalog sheet, `Ver movimientos` (links to [Movimientos](movements.md)), search, filters, and each row's contextual history. Reversing a confirmed movement happens in [Movimientos](movements.md); Horas shows reversal state read-only.
+- Primary action: `Registrar movimiento`, which opens the movement dialog with the current draft; `Ajustar` on a row opens it with only that Tutor selected. Secondary: `Categorías`, which opens the hour category catalog sheet, `Ver movimientos` (links to [Movimientos](movements.md)), search, filters, and each row's contextual history. Reversing a confirmed movement happens in [Movimientos](movements.md); Horas shows reversal state read-only.
 
 ## Content order
 
 1. Page header with the secondary `Categorías` and `Ver movimientos`, and `Registrar movimiento`.
 2. Search and filters: `Buscar tutor`, `Estado` (`Todos`, `A favor`, `Sin deuda registrada`, `Debe horas`), `Categoría` (`Todas` or an active category), the result count, and `Limpiar filtros` while a search or filter is active. In Compact, `Estado` and `Categoría` move into the shared `Filtros` sheet.
-3. Tutor balance list: Tutor, Saldo, Estado, and the row action `Ver movimientos`.
+3. Tutor balance list: Tutor, Saldo, Estado, and the row actions `Ajustar` and `Ver movimientos`.
 4. Selected Tutor history, in a sheet.
 5. Movement dialog.
 
@@ -24,13 +24,14 @@ Consultar saldos y registrar movimientos de horas.
 
 [Buscar tutor] [Estado] [Categoría]
 
-| Tutor               Saldo          Estado       |
-| Husak, Guillermo    −1 h 30 min    Debe horas   |
+| Tutor               Saldo          Estado       Acciones                    |
+| Husak, Guillermo    −1 h 30 min    Debe horas   [Ajustar] [Ver movimientos] |
 ```
 
 ## Responsive exceptions
 
 - Compact places `Estado` on its own line below `Saldo`.
+- Compact and Medium stack the row actions.
 - Medium: the table with the movement dialog and the history sheet. The header actions sit below the title and wrap until Wide.
 - Compact: each row becomes a structured balance item with the balance prominent; history opens as a full-height sheet, and the movement dialog becomes full height with its title and actions fixed while the form scrolls.
 
@@ -43,8 +44,8 @@ Consultar saldos y registrar movimientos de horas.
 | empty | An active category and eligible Tutors but no balance with a category, because the active period has no movements. `hours-screen.test.tsx` renders it in "starts empty without movements and moves focus to the heading after the first one". | `Todavía no hay saldos` is visible. | `Todavía no hay saldos` with `Todavía no hay saldos cargados.` and `Registrar movimiento`. | `Registrar movimiento` opens the movement dialog. |
 | search-empty | Enter a search that matches no Tutor or career. `hours-screen.test.tsx` renders the state in "exposes loading, empty, search-empty, error, success, and required states". | `No encontramos saldos` is visible. | `No encontramos saldos` with `No hay resultados para la búsqueda actual.` and `Limpiar filtros`. Clearing announces `Se limpiaron la búsqueda y los filtros.` | `Limpiar filtros` restores the full list. |
 | error | The server read of balances or history fails. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | An alert reads `No se pudieron cargar las horas`. | A load failure shows `No se pudieron cargar las horas` with `Reintentar para volver a consultar los saldos.` and `Reintentar`. History loads show `No se pudo cargar el historial` with `Reintentar` inside the sheet. Transactions show `No se pudo completar la operación. Intentar nuevamente.` at the top of the dialog form, with `No se registró ningún movimiento.` before the reason, and preserve the input. | `Reintentar` reads again; after a failed transaction, submit the preserved form again. |
-| success | Submit `Registrar movimientos`. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers selected meeting credit and reverses it from movement history". | A `status` reads `Movimiento registrado`. | `Movimiento registrado` with `Se registraron movimientos para <n> tutores. Origen: <origen>.`; if the refreshed view cannot load, the notice adds that Horas must be reloaded to show the updated balance. | None |
-| required-action | No hour category is active. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | `Configurar categorías de horas` is visible. | An inline notice with its resolution action replaces the list: no active category (`Configurar categorías de horas`, `Crear o activar una categoría de horas antes de registrar movimientos.`, and `Configurar categorías`, which opens the `Categorías de horas` sheet), or no eligible Tutor (`No hay tutores elegibles`, `Revisar tutores`, a link to Tutores). The header shows the same action in place of `Registrar movimiento` and `Ver movimientos`, and keeps `Categorías` only beside `Revisar tutores`. Once a category is active, the list replaces the notice without reloading the page. Inside the dialog, `No hay categoría de recuperación activa` blocks `Reconocer recuperación`, `No hay categorías activas disponibles para registrar movimientos.` blocks `Movimiento` when only recovery categories are active, and `No hay tutores elegibles disponibles para registrar movimientos.` replaces an empty Tutor list. | `Configurar categorías` opens the `Categorías de horas` sheet; `Revisar tutores` opens Tutores. |
+| success | Submit `Registrar movimientos`. `tests/e2e/admin-hours-journey.spec.ts` does it in "registers group and individual adjustments and reverses them from movement history". | A `status` reads `Movimiento registrado`. | `Movimiento registrado` with `Se registraron movimientos para <n> tutores. Categoría: <nombre>.`; if the refreshed view cannot load, the notice adds that Horas must be reloaded to show the updated balance. | None |
+| required-action | No hour category is active. `hours-screen.test.tsx` renders it in "exposes loading, empty, search-empty, error, success, and required states". | `Configurar categorías de horas` is visible. | An inline notice with its resolution action replaces the list: no active category (`Configurar categorías de horas`, `Crear o activar una categoría de horas antes de registrar movimientos.`, and `Configurar categorías`, which opens the `Categorías de horas` sheet), or no eligible Tutor (`No hay tutores elegibles`, `Revisar tutores`, a link to Tutores). The header shows the same action in place of `Registrar movimiento` and `Ver movimientos`, and keeps `Categorías` only beside `Revisar tutores`. Once a category is active, the list replaces the notice without reloading the page. Inside the dialog, `No hay categorías activas disponibles para registrar movimientos.` blocks the submission when the last active category is inactivated, and `No hay tutores elegibles disponibles para registrar movimientos.` replaces an empty Tutor list. | `Configurar categorías` opens the `Categorías de horas` sheet; `Revisar tutores` opens Tutores. |
 
 ## Copy
 
@@ -54,9 +55,10 @@ Consultar saldos y registrar movimientos de horas.
 | Description | Consultar saldos y registrar movimientos de horas. |
 | Primary action | Registrar movimiento |
 | Secondary and row action | Ver movimientos |
+| Row adjustment | Ajustar |
 | Catalog action | Categorías |
 | Required action | `Configurar categorías de horas`; `Configurar categorías` |
-| Dialog submit | Registrar movimientos; Reconocer recuperación for recovery |
+| Dialog submit | Registrar movimientos |
 | Owes label | Debe horas |
 | In favor label | A favor |
 | Settled label | Sin deuda registrada |
@@ -89,7 +91,9 @@ Zero has no sign and never uses a status color. `Sin deuda registrada` describes
 
 Selects several Tutors for one shared administrative movement: search, select all eligible, deselect exceptions, a visible selected count, a keyboard-operable checkbox list, and a predictable mixed state.
 
-- Every eligible Tutor starts selected.
+- The selection starts empty, and is empty again after a successful submission. A Tutor is selected only by the row action `Ajustar`, an individual checkbox, or `Seleccionar todos`.
+- Without a selection the count reads `Seleccionar al menos un tutor.` and the dialog cannot be submitted.
+- Reading the workspace again keeps the selection and drops only the Tutors who are no longer eligible.
 - `Buscar tutor` narrows only the visible list by name or career and never changes the selection. While a search is active, the count reads `<n> de <total> tutores seleccionados; la selección incluye los tutores ocultos por la búsqueda.`
 - `Seleccionar todos` acts on every eligible Tutor, visible or not, and shows the mixed state when only some are selected.
 - Each row shows the formal name and career.
@@ -98,26 +102,25 @@ Selects several Tutors for one shared administrative movement: search, select al
 
 | Field | Type | Required | Rule |
 | --- | --- | :---: | --- |
-| Tipo de registro | Segmented choice | Yes | `Movimiento` or `Reconocer recuperación` |
 | Dirección | Segmented choice | Yes | `Crédito` or `Débito` |
-| Categoría | Select | Yes | Active category only |
-| Duración | Hours and minutes | Yes | Total positive minutes; defaults to 1 h 30 min |
+| Categoría | Select | Yes | Every active category, by name; each one accepts credits and debits. Starts at `Seleccionar categoría`, and is preselected only when exactly one category is active |
+| Duración | Segmented choice | Yes | `30 min`, `1 h`, `2 h`, or `Otra`; defaults to `1 h`. `Otra` reveals `Horas` and `Minutos`, filled with the last chosen duration; the total must be positive |
 | Fecha | Date | Yes | Any valid date; defaults to today in Argentina |
 | Nota | Text | No | Short explanatory note |
 | Tutores | BulkTutorSelector | Yes | At least one eligible Tutor |
 
 Selection behavior:
 
+- `Registrar movimiento` keeps the current draft and its selection. `Ajustar` selects only the Tutor of its row and keeps the rest of the draft.
 - `Seleccionar todos` selects every eligible Tutor; individual exceptions can be deselected.
 - The selected count stays visible.
 - Tutors hidden by the dialog search stay selected, and the count says so.
-- `Reconocer recuperación` selects the active recovery category and records a credit through the same atomic transaction; recovery and activity categories cannot be submitted as debits.
-- Activity and recovery categories expose their source kind in the selection summary and in the persisted movement history.
+- The category is the reason of the movement. New movements have no activity origin and read `Carga manual` in the history.
 
 The dialog shows an explicit summary before submit:
 
 ```text
-Registrar movimiento - Crédito - Reunión de equipo - Reunión - 1 h 30 min - 12 tutores - 14/09/2026
+Registrar movimiento · Crédito · Reunión de equipo · 1 h · 12 tutores · 14/09/2026
 ```
 
 Success commits one traceable movement per affected Tutor in one atomic transaction; balances update only after the whole transaction succeeds, and the confirmation reports the affected Tutor count.
@@ -131,7 +134,7 @@ Dismissal: `Cancelar`, the close control, and Escape close the dialog and keep t
 `Ver movimientos` on a row opens a right sheet titled with the Tutor's formal name and described as `Movimientos del período actual. El saldo se calcula a partir de los movimientos confirmados.` It shows:
 
 1. `Saldo` with the BalanceStatus pattern.
-2. `Movimientos` with the total record count and the Tutor's newest 50 movements, newest first: date and category; direction, signed duration, and origin (`Carga manual` or the activity kind); a status badge (`Confirmado`, `Revertido`, or `Reversión`); note (`Sin nota` when absent) and actor; the registered activity origin and date when present; and, for reversed movements, `El movimiento original se conserva sin editar y se muestra como revertido.`
+2. `Movimientos` with the total record count and the Tutor's newest 50 movements, newest first: date and category; direction, signed duration, and origin (`Carga manual`, or the activity kind of a movement from an earlier release); a status badge (`Confirmado`, `Revertido`, or `Reversión`); note (`Sin nota` when absent) and actor; the registered activity origin and date when present; and, for reversed movements, `El movimiento original se conserva sin editar y se muestra como revertido.`
 3. A footer with the history footer copy, `Se muestran los 50 movimientos más recientes.` when the Tutor has more, and a `Ver movimientos` link to Movimientos filtered by Tutor in the active period.
 
 Loading shows `Cargando movimientos…`; empty shows `Todavía no hay movimientos` with `Todavía no hay movimientos para este tutor en el período actual.`
@@ -140,10 +143,10 @@ Loading shows `Cargando movimientos…`; empty shows `Todavía no hay movimiento
 
 `Categorías` in the header, and `Configurar categorías` in the missing-category notice, open a right sheet titled `Categorías de horas`, described as `Configurar las categorías disponibles para registrar movimientos de horas. Las categorías inactivas se conservan para consultar el historial.`, that manages the hour category catalog. It follows the shell, content order, data, form and row, state, copy, responsive, and accessibility rules of the [catalog sheets](subjects.md#catalog-sheets) in Materias; `hour-category-sheet.test.tsx` covers its states.
 
-- Fields: `Nombre de categoría` and `Origen de actividad (opcional)`: `Sin origen de actividad`, `Reunión`, `Taller`, `Extraordinaria`, or `Recuperación`. Columns `Categoría`, `Origen de actividad`, `Estado`.
+- Field: `Nombre de categoría`. Columns `Categoría`, `Estado`.
 - Actions and names: `Agregar categoría de horas`; the edit form is named `Editar categoría <nombre>`; row actions `Editar categoría <nombre>` and `Activar categoría <nombre>` or `Inactivar categoría <nombre>`.
 - Empty: `Todavía no hay categorías de horas registradas.`
-- Save errors include `Ya existe una categoría de horas con ese nombre.` and `Seleccionar un origen de actividad válido para la categoría.`
+- Save errors include `Ya existe una categoría de horas con ese nombre.`
 - Success: `La categoría de horas se creó correctamente.`, `La categoría de horas se actualizó correctamente.`, `La categoría de horas se activó correctamente.`, `La categoría de horas se inactivó y se conservaron sus movimientos.`
 - After any successful mutation, Horas reads its workspace again, so the `Categoría` filter and the movement dialog offer the updated active categories.
 
@@ -158,7 +161,7 @@ Confirmed movement values are never edited in place. `Revertir movimiento` lives
 - Tutor checkboxes expose the full Tutor name.
 - The select-all mixed state is announced.
 - The error summary moves focus only when needed.
-- The row action and the history link are named `Ver movimientos de <Tutor>`.
+- The row actions are named `Ajustar horas de <Tutor>` and `Ver movimientos de <Tutor>`; the history link repeats the second name.
 - The history sheet is named by the Tutor, contains focus, closes with Escape, and returns focus to its trigger.
 - The reversal confirmation in Movimientos is a named modal with focus return.
 
@@ -166,6 +169,7 @@ Confirmed movement values are never edited in place. `Revertir movimiento` lives
 
 - [ ] A balance is never directly editable.
 - [ ] Every balance is explainable from movement history.
+- [ ] Nobody is affected by a movement without having been selected.
 - [ ] Bulk select all and deselect exceptions are efficient and accessible.
 - [ ] The transaction summary is explicit before submit.
 - [ ] Confirmed movements are corrected through traceable reversal, never value overwrite.

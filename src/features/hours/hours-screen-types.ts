@@ -4,8 +4,6 @@ import type {
   SafeHourTutor,
 } from "@/features/hours/hour-service";
 
-export type HourMovementOperation = "MOVEMENT" | "RECOVERY";
-
 export type HoursScreenState =
   | "default"
   | "loading"

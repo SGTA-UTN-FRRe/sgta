@@ -41,7 +41,6 @@ const admin = {
 const category = {
   id: "33333333-3333-4333-8333-333333333333",
   name: "Team meeting",
-  activityKind: "MEETING" as const,
   status: "ACTIVE" as const,
   createdAt: "2027-01-01T00:00:00.000Z",
   updatedAt: "2027-01-01T00:00:00.000Z",
@@ -94,7 +93,7 @@ describe("Admin hour category collection routes", () => {
     expect(mocks.listHourCategories).toHaveBeenCalledWith({}, "ACTIVE");
   });
 
-  it("rejects unknown query keys and unsupported activity kinds", async () => {
+  it("rejects unknown query keys and the retired activity kind", async () => {
     mocks.requireApiRole.mockResolvedValue(admin);
 
     const invalidQuery = await GET(
@@ -103,11 +102,12 @@ describe("Admin hour category collection routes", () => {
       ),
     );
     const invalidBody = await POST(
-      requestWithBody({ name: "Recovery", activityKind: "SCHEDULE" }),
+      requestWithBody({ name: "Recovery", activityKind: "RECOVERY" }),
     );
 
     expect(invalidQuery.status).toBe(400);
     expect(invalidBody.status).toBe(400);
+    await expect(invalidBody.json()).resolves.toMatchObject({ error: "invalid_request" });
     expect(mocks.listHourCategories).not.toHaveBeenCalled();
     expect(mocks.createHourCategory).not.toHaveBeenCalled();
   });
@@ -121,7 +121,7 @@ describe("Admin hour category collection routes", () => {
 
     const response = await POST(
       requestWithBody(
-        { name: " Team meeting ", activityKind: "MEETING" },
+        { name: " Team meeting " },
         {
           "x-request-id": "category-1",
           "x-forwarded-for": "203.0.113.20",
@@ -133,7 +133,7 @@ describe("Admin hour category collection routes", () => {
     await expect(response.json()).resolves.toEqual({ category });
     expect(mocks.createHourCategory).toHaveBeenCalledWith(
       database,
-      { name: "Team meeting", activityKind: "MEETING" },
+      { name: "Team meeting" },
       {
         actorId: admin.id,
         requestId: "category-1",

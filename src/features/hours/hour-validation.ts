@@ -50,7 +50,6 @@ export const hourActivityKindSchema = z.enum([
 export const hourMovementDirectionSchema = z.enum(["CREDIT", "DEBIT"]);
 export const hourMovementSourceSchema = z.enum(["MANUAL", ...hourActivityKindSchema.options]);
 export const hourMovementReversalStateSchema = z.enum(["CONFIRMED", "REVERSED", "REVERSAL"]);
-export const hourMovementOperationSchema = z.enum(["MOVEMENT", "RECOVERY"]);
 export const hourCategoryStatusSchema = z.enum(["ALL", "ACTIVE", "INACTIVE"]);
 export const hourRecordStatusSchema = z.enum(["ACTIVE", "INACTIVE"]);
 
@@ -110,25 +109,10 @@ function addDuplicateIssues(
 export const createHourCategoryInputSchema = z
   .object({
     name: requiredText(MAX_CATEGORY_NAME_LENGTH),
-    activityKind: hourActivityKindSchema.nullable().optional().default(null),
   })
   .strict();
 
-export const updateHourCategoryInputSchema = z
-  .object({
-    name: requiredText(MAX_CATEGORY_NAME_LENGTH).optional(),
-    activityKind: hourActivityKindSchema.nullable().optional(),
-  })
-  .strict()
-  .superRefine((input, context) => {
-    if (input.name === undefined && input.activityKind === undefined) {
-      context.addIssue({
-        code: "custom",
-        path: [],
-        message: "name or activityKind is required",
-      });
-    }
-  });
+export const updateHourCategoryInputSchema = createHourCategoryInputSchema;
 
 export const hourCategoryStatusTransitionSchema = z
   .object({
@@ -198,11 +182,6 @@ export const recordBulkHourMovementInputSchema = z
   })
   .strict();
 
-export const recordHourMovementRequestSchema =
-  recordBulkHourMovementInputSchema.extend({
-    operation: hourMovementOperationSchema.default("MOVEMENT"),
-  });
-
 export const hourMovementHistoryInputSchema = z
   .object({
     cycleId: hourIdSchema.optional(),
@@ -247,12 +226,6 @@ export type RecordBulkHourMovementInput = z.input<
 export type ParsedRecordBulkHourMovementInput = z.output<
   typeof recordBulkHourMovementInputSchema
 >;
-export type RecordHourMovementRequestInput = z.input<
-  typeof recordHourMovementRequestSchema
->;
-export type ParsedRecordHourMovementRequestInput = z.output<
-  typeof recordHourMovementRequestSchema
->;
 export type HourMovementHistoryInput = z.input<
   typeof hourMovementHistoryInputSchema
 >;
@@ -282,12 +255,6 @@ export function parseRecordBulkHourMovementInput(
   input: unknown,
 ): ParsedRecordBulkHourMovementInput {
   return recordBulkHourMovementInputSchema.parse(input);
-}
-
-export function parseRecordHourMovementRequest(
-  input: unknown,
-): ParsedRecordHourMovementRequestInput {
-  return recordHourMovementRequestSchema.parse(input);
 }
 
 export function parseHourMovementHistoryInput(

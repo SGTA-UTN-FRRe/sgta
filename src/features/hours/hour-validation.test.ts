@@ -53,18 +53,13 @@ describe("hour validation", () => {
     ).toThrow();
   });
 
-  it("limits activity kinds to the persisted domain enum", () => {
-    expect(
-      createHourCategoryInputSchema.parse({
-        name: "Recovery",
-        activityKind: "RECOVERY",
-      }),
-    ).toMatchObject({ name: "Recovery", activityKind: "RECOVERY" });
+  it("takes only a name for a category", () => {
+    expect(createHourCategoryInputSchema.parse({ name: " Recovery " })).toEqual({ name: "Recovery" });
 
     expect(() =>
       createHourCategoryInputSchema.parse({
-        name: "Unsupported",
-        activityKind: "SCHEDULE",
+        name: "Recovery",
+        activityKind: "RECOVERY",
       }),
     ).toThrow();
   });

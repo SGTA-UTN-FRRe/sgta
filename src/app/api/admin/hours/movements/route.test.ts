@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getDatabase: vi.fn(),
   listHourMovements: vi.fn(),
-  recognizeRecovery: vi.fn(),
   recordBulkHourMovement: vi.fn(),
   requireApiRole: vi.fn(),
 }));
@@ -21,7 +20,6 @@ vi.mock("@/features/hours/hour-service", async (importOriginal) => {
   return {
     ...actual,
     listHourMovements: mocks.listHourMovements,
-    recognizeRecovery: mocks.recognizeRecovery,
     recordBulkHourMovement: mocks.recordBulkHourMovement,
   };
 });
@@ -143,7 +141,11 @@ describe("Admin hour movement collection routes", () => {
     );
 
     expect(invalidBody.status).toBe(400);
+    const operationBody = await POST(requestWithBody({ ...validBody, operation: "RECOVERY" }));
+
     expect(cycleBody.status).toBe(400);
+    expect(operationBody.status).toBe(400);
+    await expect(operationBody.json()).resolves.toMatchObject({ error: "invalid_request" });
     expect(mocks.listHourMovements).not.toHaveBeenCalled();
     expect(mocks.recordBulkHourMovement).not.toHaveBeenCalled();
   });
@@ -153,10 +155,7 @@ describe("Admin hour movement collection routes", () => {
     const database = {};
     mocks.requireApiRole.mockResolvedValue(admin);
     mocks.getDatabase.mockReturnValue(database);
-    mocks.recordBulkHourMovement.mockResolvedValue({
-      origin: null,
-      movements: [movement],
-    });
+    mocks.recordBulkHourMovement.mockResolvedValue({ movements: [movement] });
 
     const response = await POST(
       requestWithBody(validBody, {
@@ -178,26 +177,6 @@ describe("Admin hour movement collection routes", () => {
         ipAddress: "203.0.113.10",
       },
     );
-  });
-
-  it("routes explicit recovery recognition through the recovery service", async () => {
-    mocks.requireApiRole.mockResolvedValue(admin);
-    mocks.recognizeRecovery.mockResolvedValue({
-      origin: { kind: "RECOVERY" },
-      movements: [movement],
-    });
-
-    const response = await POST(
-      requestWithBody({ ...validBody, operation: "RECOVERY" }),
-    );
-
-    expect(response.status).toBe(201);
-    expect(mocks.recognizeRecovery).toHaveBeenCalledWith(
-      {},
-      { ...validBody, duration: 90 },
-      { actorId: admin.id, requestId: undefined, ipAddress: undefined },
-    );
-    expect(mocks.recordBulkHourMovement).not.toHaveBeenCalled();
   });
 
   it("maps reversal and transaction conflicts to safe HTTP responses", async () => {

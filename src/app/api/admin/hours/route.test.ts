@@ -47,7 +47,6 @@ const workspace = {
     {
       id: "33333333-3333-4333-8333-333333333333",
       name: "Meeting",
-      activityKind: "MEETING" as const,
       status: "ACTIVE" as const,
       createdAt: "2027-01-01T00:00:00.000Z",
       updatedAt: "2027-01-01T00:00:00.000Z",

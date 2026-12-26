@@ -9,7 +9,7 @@ import { cn } from "@/shared/utils";
 import { BalanceStatus } from "./balance-status";
 import { movementHistoryHref } from "./hour-navigation";
 import type { SafeHourBalance, SafeHourMovementPage } from "./hour-service";
-import { directionLabels, formatDate, formatMovementOrigin, formatActivityKind } from "./hours-screen-utils";
+import { directionLabels, formatActivityKind, formatDate, formatOrigin } from "./movement-history-utils";
 
 export function MovementHistorySheet({
   balance,
@@ -83,7 +83,7 @@ export function MovementHistorySheet({
                           {formatDate(entry.movementDate)} · {entry.category.name}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {directionLabels[entry.direction]} · {formatDuration(entry.signedDurationMinutes, { signed: true })} · {formatMovementOrigin(entry)}
+                          {directionLabels[entry.direction]} · {formatDuration(entry.signedDurationMinutes, { signed: true })} · {formatOrigin(entry)}
                         </p>
                       </div>
                       <StatusBadge

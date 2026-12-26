@@ -1,11 +1,11 @@
-import type { SafeHourMovement } from "./hour-service";
+import type { SafeHourActivityOrigin, SafeHourMovement } from "./hour-service";
 import type { HoursStateDetail } from "./hours-screen-types";
 import type { MovementHistoryScreenState } from "./movement-history-screen";
 import type { StatusBadgeVariant } from "@/shared/components/status-badge";
 import { movementHistoryHref } from "./hour-navigation";
 import { HISTORY_PAGE_SIZE, MAX_HISTORY_PAGE_SIZE } from "./hour-history-limits";
 
-export type ActivityKind = NonNullable<SafeHourMovement["category"]["activityKind"]>;
+export type ActivityKind = SafeHourActivityOrigin["kind"];
 export type DirectionFilter = "ALL" | SafeHourMovement["direction"];
 export type SourceFilter = "ALL" | "MANUAL" | ActivityKind;
 export type ReversalFilter = "ALL" | SafeHourMovement["reversalState"];
